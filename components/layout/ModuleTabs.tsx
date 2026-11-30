@@ -45,7 +45,7 @@ export function ModuleTabs() {
   if (!tabData) return null;
 
   return (
-    <div className="mb-4 flex-shrink-0">
+    <div className="mb-4 hidden flex-shrink-0 lg:block">
       <nav
         aria-label="Navigasi sub-modul"
         className="custom-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-neutral-200/70 bg-neutral-100/90 p-1 dark:border-neutral-800 dark:bg-neutral-800/70"

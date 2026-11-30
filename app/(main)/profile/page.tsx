@@ -25,6 +25,8 @@ import {
   IconPackage,
   IconClock,
   IconMapPin,
+  IconBuildingWarehouse,
+  IconGift,
 } from '@tabler/icons-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -445,6 +447,19 @@ export default function ProfilePage() {
                   </Link>
 
                   <Link
+                    href="/warehouse/master"
+                    className="flex items-center gap-3 border-b border-neutral-100 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+                  >
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-cyan-50 dark:bg-cyan-900/30">
+                      <IconBuildingWarehouse className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+                    </div>
+                    <div className="flex-1 text-sm font-semibold text-neutral-900 dark:text-white">
+                      Master Gudang
+                    </div>
+                    <IconChevronRight className="h-4 w-4 text-neutral-400" />
+                  </Link>
+
+                  <Link
                     href="/users"
                     className="flex items-center gap-3 border-b border-neutral-100 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
                   >
@@ -523,6 +538,19 @@ export default function ProfilePage() {
                   </Link>
 
                   <Link
+                    href="/loyalty"
+                    className="flex items-center gap-3 border-b border-neutral-100 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+                  >
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-fuchsia-50 dark:bg-fuchsia-900/30">
+                      <IconGift className="h-5 w-5 text-fuchsia-600 dark:text-fuchsia-400" />
+                    </div>
+                    <div className="flex-1 text-sm font-semibold text-neutral-900 dark:text-white">
+                      App Loyalty
+                    </div>
+                    <IconChevronRight className="h-4 w-4 text-neutral-400" />
+                  </Link>
+
+                  <Link
                     href="/master/label-templates"
                     className="flex items-center gap-3 border-b border-neutral-100 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
                   >
@@ -574,7 +602,7 @@ export default function ProfilePage() {
             )}
 
             {/* Keuangan & Laporan */}
-            {isAdminUser && (
+            {(isAdminUser || hasRole('finance')) && (
               <div className="flex flex-col overflow-hidden rounded-2xl border border-neutral-100 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
                 <div className="px-4 pt-3 pb-1">
                   <p className="text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
@@ -583,13 +611,25 @@ export default function ProfilePage() {
                 </div>
                   <Link
                     href="/finance/ledger"
-                    className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                    className="flex items-center gap-3 border-b border-neutral-100 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
                   >
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-900/30">
                       <IconReport className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                     </div>
                     <div className="flex-1 text-sm font-semibold text-neutral-900 dark:text-white">
                       Buku Besar (Ledger)
+                    </div>
+                    <IconChevronRight className="h-4 w-4 text-neutral-400" />
+                  </Link>
+                  <Link
+                    href="/inventory/reports/difference"
+                    className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  >
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-50 dark:bg-violet-900/30">
+                      <IconReport className="h-5 w-5 text-violet-600 dark:text-violet-400" />
+                    </div>
+                    <div className="flex-1 text-sm font-semibold text-neutral-900 dark:text-white">
+                      Laporan Selisih
                     </div>
                     <IconChevronRight className="h-4 w-4 text-neutral-400" />
                   </Link>

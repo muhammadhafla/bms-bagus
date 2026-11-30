@@ -39,6 +39,7 @@ export { TextareaInput } from './TextareaInput';
 export { ConfirmDialog } from './ConfirmDialog';
 export { default as Tooltip } from './Tooltip';
 export { default as EmptyState } from './EmptyState';
+export { ErrorFallback, type ErrorFallbackProps } from './ErrorFallback';
 export { default as Footer } from './Footer';
 export { SlideOver } from './SlideOver';
 export { Modal } from './Modal';

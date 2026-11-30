@@ -62,6 +62,8 @@ export function useSidebarState() {
         typeof value === 'function'
           ? (value as (p: SidebarState[K]) => SidebarState[K])(current[key])
           : value;
+      if (Object.is(current[key], nextValue)) return;
+
       const nextState: SidebarState = { ...current, [key]: nextValue };
       const serialized = JSON.stringify(nextState);
       cachedRaw = serialized;
@@ -74,19 +76,38 @@ export function useSidebarState() {
     [],
   );
 
+  const setSidebarCollapsed = useCallback(
+    (v: boolean | ((p: boolean) => boolean)) => setField('sidebarCollapsed', v),
+    [setField],
+  );
+  const setOperasionalExpanded = useCallback(
+    (v: boolean | ((p: boolean) => boolean)) => setField('operasionalExpanded', v),
+    [setField],
+  );
+  const setInventoryExpanded = useCallback(
+    (v: boolean | ((p: boolean) => boolean)) => setField('inventoryExpanded', v),
+    [setField],
+  );
+  const setFinanceExpanded = useCallback(
+    (v: boolean | ((p: boolean) => boolean)) => setField('financeExpanded', v),
+    [setField],
+  );
+  const setSettingsExpanded = useCallback(
+    (v: boolean | ((p: boolean) => boolean)) => setField('settingsExpanded', v),
+    [setField],
+  );
+  const setAutoHideEnabled = useCallback(
+    (v: boolean | ((p: boolean) => boolean)) => setField('autoHideEnabled', v),
+    [setField],
+  );
+
   return {
     ...state,
-    setSidebarCollapsed: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('sidebarCollapsed', v),
-    setOperasionalExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('operasionalExpanded', v),
-    setInventoryExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('inventoryExpanded', v),
-    setFinanceExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('financeExpanded', v),
-    setSettingsExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('settingsExpanded', v),
-    setAutoHideEnabled: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('autoHideEnabled', v),
+    setSidebarCollapsed,
+    setOperasionalExpanded,
+    setInventoryExpanded,
+    setFinanceExpanded,
+    setSettingsExpanded,
+    setAutoHideEnabled,
   };
 }

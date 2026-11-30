@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useMemo } from 'react';
 import { useSidebarState as useSidebarZustand } from '@/hooks/useSidebarState';
 
 interface SidebarContextType {
@@ -62,36 +62,60 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const sidebarWidth = autoHideEnabled ? (sidebarHovered ? 'lg:w-56' : 'lg:w-16') : 'lg:w-56';
   const contentMargin = autoHideEnabled ? (sidebarHovered ? 'lg:ml-56' : 'lg:ml-16') : 'lg:ml-56';
 
+  const value = useMemo(
+    () => ({
+      sidebarHovered,
+      setSidebarHovered,
+      userMenuOpen,
+      setUserMenuOpen,
+      logoutConfirmOpen,
+      setLogoutConfirmOpen,
+      isLoggingOut,
+      setIsLoggingOut,
+      mobileMenuOpen,
+      setMobileMenuOpen,
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      operasionalExpanded,
+      setOperasionalExpanded,
+      inventoryExpanded,
+      setInventoryExpanded,
+      financeExpanded,
+      setFinanceExpanded,
+      settingsExpanded,
+      setSettingsExpanded,
+      autoHideEnabled,
+      setAutoHideEnabled,
+      isSidebarVisible,
+      sidebarWidth,
+      contentMargin,
+    }),
+    [
+      sidebarHovered,
+      userMenuOpen,
+      logoutConfirmOpen,
+      isLoggingOut,
+      mobileMenuOpen,
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      operasionalExpanded,
+      setOperasionalExpanded,
+      inventoryExpanded,
+      setInventoryExpanded,
+      financeExpanded,
+      setFinanceExpanded,
+      settingsExpanded,
+      setSettingsExpanded,
+      autoHideEnabled,
+      setAutoHideEnabled,
+      isSidebarVisible,
+      sidebarWidth,
+      contentMargin,
+    ],
+  );
+
   return (
-    <SidebarContext.Provider
-      value={{
-        sidebarHovered,
-        setSidebarHovered,
-        userMenuOpen,
-        setUserMenuOpen,
-        logoutConfirmOpen,
-        setLogoutConfirmOpen,
-        isLoggingOut,
-        setIsLoggingOut,
-        mobileMenuOpen,
-        setMobileMenuOpen,
-        sidebarCollapsed,
-        setSidebarCollapsed,
-        operasionalExpanded,
-        setOperasionalExpanded,
-        inventoryExpanded,
-        setInventoryExpanded,
-        financeExpanded,
-        setFinanceExpanded,
-        settingsExpanded,
-        setSettingsExpanded,
-        autoHideEnabled,
-        setAutoHideEnabled,
-        isSidebarVisible,
-        sidebarWidth,
-        contentMargin,
-      }}
-    >
+    <SidebarContext.Provider value={value}>
       {children}
     </SidebarContext.Provider>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useCallback, useMemo } from 'react';
+import React, { useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -25,6 +25,7 @@ import {
 import { useSidebarContext } from './SidebarProvider';
 import { CommandPaletteTrigger } from '@/components/ui/CommandPalette';
 import {
+  NavSection,
   RolePermissions,
   getSidebarItemsForSection,
   isSidebarItemActive,
@@ -204,14 +205,21 @@ export function Sidebar() {
     setMobileMenuOpen(false);
   }, [pathname, setMobileMenuOpen]);
 
-  // Auto-expand only the section matching current route
+  // Auto-expand only the section matching current route (guarded to fire once per section change)
   const activeSection = useMemo(
     () => getActiveSectionByPathname(pathname || ''),
     [pathname],
   );
+  const lastAutoExpandedSectionRef = useRef<NavSection | null>(null);
 
   useEffect(() => {
-    if (!activeSection || activeSection === 'dashboard') return;
+    if (!activeSection || activeSection === 'dashboard') {
+      lastAutoExpandedSectionRef.current = activeSection;
+      return;
+    }
+    if (lastAutoExpandedSectionRef.current === activeSection) return;
+    lastAutoExpandedSectionRef.current = activeSection;
+
     switch (activeSection) {
       case 'operasional':
         setOperasionalExpanded(true);

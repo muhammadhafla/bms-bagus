@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, ReactNode } from 'react';
+import { useState, useRef, useCallback, ReactNode } from 'react';
+import { Portal } from '@/components/ui/Portal';
 
 interface TooltipProps {
   content: string;
   children: ReactNode;
   position?: 'top' | 'right' | 'bottom' | 'left';
   className?: string;
+  usePortal?: boolean;
 }
 
 const positionClasses = {
@@ -32,26 +34,77 @@ const positionClasses = {
   },
 };
 
-export default function Tooltip({ content, children, position = 'top', className }: TooltipProps) {
+const portalTransformClasses: Record<'top' | 'right' | 'bottom' | 'left', string> = {
+  top: '-translate-x-1/2 -translate-y-full',
+  right: '-translate-y-1/2',
+  bottom: '-translate-x-1/2',
+  left: '-translate-x-full -translate-y-1/2',
+};
+
+export default function Tooltip({
+  content,
+  children,
+  position = 'top',
+  className,
+  usePortal = false,
+}: TooltipProps) {
   const [show, setShow] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
   const classes = positionClasses[position] || positionClasses.top;
+
+  const updateCoords = useCallback(() => {
+    if (!usePortal || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const gap = 8;
+    if (position === 'right') {
+      setCoords({ top: rect.top + rect.height / 2, left: rect.right + gap });
+    } else if (position === 'left') {
+      setCoords({ top: rect.top + rect.height / 2, left: rect.left - gap });
+    } else if (position === 'bottom') {
+      setCoords({ top: rect.bottom + gap, left: rect.left + rect.width / 2 });
+    } else {
+      setCoords({ top: rect.top - gap, left: rect.left + rect.width / 2 });
+    }
+  }, [usePortal, position]);
+
+  const handleOpen = () => {
+    updateCoords();
+    setShow(true);
+  };
+
+  const handleClose = () => {
+    setShow(false);
+  };
 
   return (
     <div
+      ref={triggerRef}
       className={`relative inline-block ${className || ''}`.trim()}
-      onMouseEnter={() => setShow(true)}
-      onMouseLeave={() => setShow(false)}
-      onFocus={() => setShow(true)}
-      onBlur={() => setShow(false)}
+      onMouseEnter={handleOpen}
+      onMouseLeave={handleClose}
+      onFocus={handleOpen}
+      onBlur={handleClose}
     >
       {children}
-      {show && (
+      {show && !usePortal && (
         <div
-          className={`animate-fade-in absolute z-50 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs whitespace-nowrap text-white dark:bg-neutral-700 ${classes.panel}`}
+          className={`animate-fade-in pointer-events-none absolute z-50 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs whitespace-nowrap text-white dark:bg-neutral-700 ${classes.panel}`}
         >
           {content}
           <div className={`absolute ${classes.arrow}`} />
         </div>
+      )}
+      {show && usePortal && coords && (
+        <Portal>
+          <div
+            style={{ top: coords.top, left: coords.left }}
+            className={`animate-fade-in pointer-events-none fixed z-[60] rounded-lg bg-neutral-900 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow-lg dark:bg-neutral-700 ${portalTransformClasses[position]}`}
+          >
+            {content}
+            <div className={`absolute ${classes.arrow}`} />
+          </div>
+        </Portal>
       )}
     </div>
   );

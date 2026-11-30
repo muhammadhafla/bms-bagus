@@ -15,23 +15,17 @@ interface SidebarContextType {
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
 
-  // Expose zustand state for convenience
+  // Expose persisted sidebar state
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (v: boolean | ((prev: boolean) => boolean)) => void;
   operasionalExpanded: boolean;
   setOperasionalExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
   inventoryExpanded: boolean;
   setInventoryExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
-  warehouseExpanded: boolean;
-  setWarehouseExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
   financeExpanded: boolean;
   setFinanceExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
-  payrollExpanded: boolean;
-  setPayrollExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
-  reportsExpanded: boolean;
-  setReportsExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
-  masterExpanded: boolean;
-  setMasterExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
+  settingsExpanded: boolean;
+  setSettingsExpanded: (v: boolean | ((prev: boolean) => boolean)) => void;
   autoHideEnabled: boolean;
   setAutoHideEnabled: (v: boolean | ((prev: boolean) => boolean)) => void;
 
@@ -56,16 +50,10 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     setOperasionalExpanded,
     inventoryExpanded,
     setInventoryExpanded,
-    warehouseExpanded,
-    setWarehouseExpanded,
     financeExpanded,
     setFinanceExpanded,
-    payrollExpanded,
-    setPayrollExpanded,
-    reportsExpanded,
-    setReportsExpanded,
-    masterExpanded,
-    setMasterExpanded,
+    settingsExpanded,
+    setSettingsExpanded,
     autoHideEnabled,
     setAutoHideEnabled,
   } = useSidebarZustand();
@@ -93,16 +81,10 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
         setOperasionalExpanded,
         inventoryExpanded,
         setInventoryExpanded,
-        warehouseExpanded,
-        setWarehouseExpanded,
         financeExpanded,
         setFinanceExpanded,
-        payrollExpanded,
-        setPayrollExpanded,
-        reportsExpanded,
-        setReportsExpanded,
-        masterExpanded,
-        setMasterExpanded,
+        settingsExpanded,
+        setSettingsExpanded,
         autoHideEnabled,
         setAutoHideEnabled,
         isSidebarVisible,

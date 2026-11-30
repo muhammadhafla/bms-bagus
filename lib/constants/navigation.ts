@@ -39,21 +39,33 @@ export type NavSection =
   | 'dashboard'
   | 'operasional'
   | 'inventory'
-  | 'warehouse'
   | 'finance'
-  | 'payroll'
-  | 'reports'
-  | 'master';
+  | 'settings';
+
+export type ModuleTabGroup =
+  | 'produk-kategori'
+  | 'stok-opname'
+  | 'label-cetak'
+  | 'keuangan'
+  | 'hr-payroll'
+  | 'member-loyalty'
+  | 'pengaturan';
 
 export interface AppNavItem {
   id: string;
   href: string;
   title: string;
+  sidebarTitle?: string;
   subtitle?: string;
   icon: React.ElementType;
   section: NavSection;
+  showInSidebar?: boolean;
+  tabGroup?: ModuleTabGroup;
+  tabLabel?: string;
+  detailPathPrefixes?: string[];
   keywords?: string[];
   isAllowedForRole?: (perms: RolePermissions) => boolean;
+  hideInSidebarForRole?: (perms: RolePermissions) => boolean;
   isSuggestedForRole?: (perms: RolePermissions) => boolean;
 }
 
@@ -63,7 +75,7 @@ export interface AppNavItem {
  * Seluruh modul dan rute menu aplikasi didaftarkan di sini.
  * Penambahan rute baru di sini akan OTOMATIS:
  * 1. Terdeteksi dan dapat dicari di Command Palette (Ctrl+K).
- * 2. Muncul di grup yang sesuai pada Sidebar navigasi.
+ * 2. Muncul di Sidebar (bila `showInSidebar !== false`) & ModuleTabs (bila memiliki `tabGroup`).
  */
 export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
   // --- DASHBOARD ---
@@ -83,11 +95,11 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
   {
     id: 'nav-purchasing',
     href: '/purchasing',
-    title: 'Transaksi Baru',
-    subtitle: 'Pengadaan barang & transaksi kasir masuk',
+    title: 'Pembelian Stok',
+    subtitle: 'Pengadaan barang dari supplier & stok masuk',
     icon: IconShoppingCart,
     section: 'operasional',
-    keywords: ['pembelian', 'purchasing', 'order supplier', 'beli stok'],
+    keywords: ['pembelian', 'purchasing', 'transaksi baru', 'order supplier', 'beli stok'],
     isAllowedForRole: (p) => p.isAdminUser || p.isKepalaGudang || p.isFinanceUser,
   },
   {
@@ -117,6 +129,7 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     subtitle: 'Voucher potongan harga, bundling, & promo belanja',
     icon: IconTicket,
     section: 'operasional',
+    detailPathPrefixes: ['/inventory/promo/'],
     keywords: ['promo', 'diskon', 'voucher', 'potongan harga', 'sale'],
     isAllowedForRole: (p) => p.isAdminUser,
   },
@@ -131,70 +144,41 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     isSuggestedForRole: (p) => p.isAdminUser || p.isKepalaGudang,
     isAllowedForRole: (p) => p.isAdminUser || p.isKepalaGudang,
   },
-  {
-    id: 'nav-wa-bridge',
-    href: '/admin/wa-bridge',
-    title: 'WhatsApp Bridge',
-    subtitle: 'Monitoring gateway notifikasi WhatsApp otomatis',
-    icon: IconBrandWhatsapp,
-    section: 'operasional',
-    keywords: ['whatsapp', 'wa bridge', 'notifikasi wa', 'pesan otomatis', 'gateway'],
-    isAllowedForRole: (p) => p.isAdminUser,
-  },
 
-  // --- INVENTORY ---
+  // --- PRODUK & GUDANG ---
   {
     id: 'nav-inventory',
     href: '/inventory',
     title: 'Katalog Produk',
+    tabLabel: 'Katalog Produk',
     subtitle: 'Daftar master produk, SKU, barcode, dan harga',
     icon: IconPackage,
     section: 'inventory',
+    tabGroup: 'produk-kategori',
     keywords: ['produk', 'katalog', 'barang', 'sku', 'barcode', 'harga jual', 'inventory'],
     isSuggestedForRole: (p) => p.isAdminUser || p.isWarehouseUser,
     isAllowedForRole: () => true,
   },
   {
-    id: 'nav-stock-opname',
-    href: '/inventory/stock-opname',
-    title: 'Stok Opname',
-    subtitle: 'Audit fisik dan rekonsiliasi selisih stok',
-    icon: IconClipboardCheck,
+    id: 'nav-kategori',
+    href: '/inventory/kategori',
+    title: 'Kategori Barang',
+    tabLabel: 'Kategori Barang',
+    subtitle: 'Hierarki kategori dan klasifikasi produk',
+    icon: IconTags,
     section: 'inventory',
-    keywords: ['opname', 'stock opname', 'audit fisik', 'hitung stok', 'selisih'],
-    isSuggestedForRole: (p) => p.isWarehouseUser,
-    isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
+    showInSidebar: false,
+    tabGroup: 'produk-kategori',
+    keywords: ['kategori barang', 'kelompok produk', 'tags'],
+    isAllowedForRole: (p) => p.isAdminUser || p.isKepalaGudang,
   },
-  {
-    id: 'nav-bulk-print',
-    href: '/bulk-print',
-    title: 'Cetak Massal',
-    subtitle: 'Cetak label barcode termal rak & gantung',
-    icon: IconPrinter,
-    section: 'inventory',
-    keywords: ['cetak barcode', 'print barcode', 'thermal', 'label harga', 'bulk print'],
-    isSuggestedForRole: (p) => p.isWarehouseUser,
-    isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
-  },
-  {
-    id: 'nav-print-history',
-    href: '/print-history',
-    title: 'Riwayat Cetak',
-    subtitle: 'Log dokumen dan cetakan label sebelumnya',
-    icon: IconHistory,
-    section: 'inventory',
-    keywords: ['riwayat cetak', 'log print', 'print history'],
-    isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
-  },
-
-  // --- WAREHOUSE ---
   {
     id: 'nav-warehouse-stocks',
     href: '/warehouse/stocks',
     title: 'Stok per Gudang',
     subtitle: 'Monitoring inventaris antar lokasi gudang & toko',
     icon: IconBuildingWarehouse,
-    section: 'warehouse',
+    section: 'inventory',
     keywords: ['gudang', 'warehouse', 'stok gudang', 'lokasi', 'rak', 'bin'],
     isSuggestedForRole: (p) => p.isWarehouseUser,
     isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
@@ -205,7 +189,8 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     title: 'Mutasi & Transfer',
     subtitle: 'Surat jalan & perpindahan barang antar gudang',
     icon: IconTruck,
-    section: 'warehouse',
+    section: 'inventory',
+    detailPathPrefixes: ['/warehouse/transfers/'],
     keywords: ['transfer', 'mutasi', 'surat jalan', 'kirim barang', 'terima stok'],
     isSuggestedForRole: (p) => p.isWarehouseUser,
     isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
@@ -216,20 +201,90 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     title: 'Pengeluaran Khusus',
     subtitle: 'Barang rusak, kadaluarsa, atau kebutuhan operasional',
     icon: IconTrash,
-    section: 'warehouse',
+    section: 'inventory',
     keywords: ['outbound', 'barang rusak', 'kadaluarsa', 'afkir', 'buang barang'],
     isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
   },
+  {
+    id: 'nav-stock-opname',
+    href: '/inventory/stock-opname',
+    title: 'Stok Opname',
+    tabLabel: 'Stok Opname',
+    subtitle: 'Audit fisik dan rekonsiliasi selisih stok',
+    icon: IconClipboardCheck,
+    section: 'inventory',
+    tabGroup: 'stok-opname',
+    detailPathPrefixes: ['/inventory/stock-opname/'],
+    keywords: ['opname', 'stock opname', 'audit fisik', 'hitung stok', 'selisih'],
+    isSuggestedForRole: (p) => p.isWarehouseUser,
+    isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
+  },
+  {
+    id: 'nav-inventory-reports-difference',
+    href: '/inventory/reports/difference',
+    title: 'Laporan Selisih',
+    tabLabel: 'Laporan Selisih',
+    subtitle: 'Audit selisih stok opname vs fisik',
+    icon: IconReport,
+    section: 'inventory',
+    showInSidebar: false,
+    tabGroup: 'stok-opname',
+    keywords: ['selisih stok', 'laporan selisih', 'audit opname'],
+    isAllowedForRole: (p) => p.isAdminUser || p.isFinanceUser,
+  },
+  {
+    id: 'nav-bulk-print',
+    href: '/bulk-print',
+    title: 'Cetak Massal',
+    sidebarTitle: 'Cetak Label',
+    tabLabel: 'Cetak Massal',
+    subtitle: 'Cetak label barcode termal rak & gantung',
+    icon: IconPrinter,
+    section: 'inventory',
+    tabGroup: 'label-cetak',
+    keywords: ['cetak barcode', 'print barcode', 'thermal', 'label harga', 'bulk print', 'cetak label'],
+    isSuggestedForRole: (p) => p.isWarehouseUser,
+    isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
+  },
+  {
+    id: 'nav-print-history',
+    href: '/print-history',
+    title: 'Riwayat Cetak',
+    tabLabel: 'Riwayat Cetak',
+    subtitle: 'Log dokumen dan cetakan label sebelumnya',
+    icon: IconHistory,
+    section: 'inventory',
+    showInSidebar: false,
+    tabGroup: 'label-cetak',
+    keywords: ['riwayat cetak', 'log print', 'print history'],
+    isAllowedForRole: (p) => p.isWarehouseUser || p.isAdminUser,
+  },
+  {
+    id: 'nav-label-templates',
+    href: '/master/label-templates',
+    title: 'Template Label',
+    tabLabel: 'Template Label',
+    subtitle: 'Desain visual ukuran & tata letak stiker harga',
+    icon: IconTags,
+    section: 'inventory',
+    showInSidebar: false,
+    tabGroup: 'label-cetak',
+    keywords: ['template label', 'desain barcode', 'ukuran label', 'kustom stiker'],
+    isAllowedForRole: (p) => p.isAdminUser,
+  },
 
-  // --- FINANCE ---
+  // --- KEUANGAN & SDM ---
   {
     id: 'nav-finance-cash-flow',
     href: '/finance/cash-flow',
     title: 'Arus Kas',
+    sidebarTitle: 'Keuangan',
+    tabLabel: 'Arus Kas',
     subtitle: 'Rekapitulasi kas masuk & kas keluar berkala',
     icon: IconReport,
     section: 'finance',
-    keywords: ['arus kas', 'cash flow', 'kas masuk', 'kas keluar', 'aliran uang'],
+    tabGroup: 'keuangan',
+    keywords: ['arus kas', 'cash flow', 'kas masuk', 'kas keluar', 'aliran uang', 'keuangan'],
     isSuggestedForRole: (p) => p.isFinanceUser,
     isAllowedForRole: (p) => p.isFinanceUser || p.isAdminUser,
   },
@@ -237,9 +292,12 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     id: 'nav-finance-operasional',
     href: '/finance/operasional',
     title: 'Pengeluaran',
+    tabLabel: 'Pengeluaran',
     subtitle: 'Pencatatan pengeluaran harian, listrik, & perlengkapan',
     icon: IconReceipt,
     section: 'finance',
+    showInSidebar: false,
+    tabGroup: 'keuangan',
     keywords: ['biaya operasional', 'pengeluaran', 'beban', 'listrik', 'biaya toko'],
     isAllowedForRole: (p) => p.isFinanceUser || p.isAdminUser,
   },
@@ -247,45 +305,80 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     id: 'nav-finance-ledger',
     href: '/finance/ledger',
     title: 'Buku Besar',
+    tabLabel: 'Buku Besar',
     subtitle: 'Jurnal keuangan toko otomatis dari penjualan & operasional',
     icon: IconBook,
     section: 'finance',
+    showInSidebar: false,
+    tabGroup: 'keuangan',
     keywords: ['buku besar', 'ledger', 'jurnal', 'keuangan', 'debit kredit', 'saldo'],
     isSuggestedForRole: (p) => p.isFinanceUser,
     isAllowedForRole: (p) => p.isFinanceUser || p.isAdminUser,
   },
-
-  // --- PAYROLL (ADMIN) ---
+  {
+    id: 'nav-analytics',
+    href: '/analytics',
+    title: 'Analisis & Laporan',
+    subtitle: 'Grafik omset, laba rugi, dan produk terlaris',
+    icon: IconChartBar,
+    section: 'finance',
+    keywords: ['analitik', 'analytics', 'grafik penjualan', 'laba rugi', 'profit', 'laporan'],
+    isSuggestedForRole: (p) => p.isAdminUser,
+    isAllowedForRole: (p) => p.isAdminUser || p.isFinanceUser,
+  },
+  {
+    id: 'nav-payroll-gaji-admin',
+    href: '/admin/payroll/gaji',
+    title: 'Penggajian',
+    sidebarTitle: 'HR & Payroll',
+    tabLabel: 'Penggajian',
+    subtitle: 'Hitung gaji pokok, tunjangan, denda telat, & slip gaji',
+    icon: IconReport,
+    section: 'finance',
+    tabGroup: 'hr-payroll',
+    detailPathPrefixes: ['/admin/payroll/gaji/'],
+    keywords: ['payroll', 'penggajian', 'dashboard keuangan', 'gaji karyawan', 'slip gaji', 'proses gaji'],
+    isAllowedForRole: (p) => p.isAdminUser || p.isFinanceUser,
+  },
   {
     id: 'nav-payroll-kehadiran',
     href: '/admin/payroll/kehadiran',
     title: 'Data Kehadiran',
+    tabLabel: 'Kehadiran',
     subtitle: 'Rekap jam masuk, keterlambatan, & pulang awal staf',
     icon: IconClock,
-    section: 'payroll',
+    section: 'finance',
+    showInSidebar: false,
+    tabGroup: 'hr-payroll',
     keywords: ['kehadiran', 'absensi staf', 'telat', 'pulang awal', 'jam kerja'],
-    isAllowedForRole: (p) => p.isAdminUser,
+    isAllowedForRole: (p) => p.isAdminUser || p.isFinanceUser,
   },
   {
     id: 'nav-payroll-kasbon-approval',
     href: '/admin/payroll/kasbon',
     title: 'Persetujuan Kasbon',
+    tabLabel: 'Kasbon',
     subtitle: 'Pengajuan EWA & pinjaman mandiri karyawan',
     icon: IconWallet,
-    section: 'payroll',
+    section: 'finance',
+    showInSidebar: false,
+    tabGroup: 'hr-payroll',
     keywords: ['kasbon', 'approval kasbon', 'ewa', 'pinjaman', 'gaji harian'],
-    isSuggestedForRole: (p) => p.isAdminUser,
-    isAllowedForRole: (p) => p.isAdminUser,
+    isSuggestedForRole: (p) => p.isAdminUser || p.isFinanceUser,
+    isAllowedForRole: (p) => p.isAdminUser || p.isFinanceUser,
   },
   {
-    id: 'nav-payroll-gaji-admin',
-    href: '/admin/payroll/gaji',
-    title: 'Dashboard Keuangan',
-    subtitle: 'Hitung gaji pokok, tunjangan, denda telat, & slip gaji',
-    icon: IconReport,
-    section: 'payroll',
-    keywords: ['payroll', 'gaji karyawan', 'slip gaji', 'proses gaji', 'hitung denda'],
-    isAllowedForRole: (p) => p.isAdminUser,
+    id: 'nav-payroll-karyawan',
+    href: '/admin/payroll/karyawan',
+    title: 'Data Karyawan',
+    tabLabel: 'Data Karyawan',
+    subtitle: 'Data profil karyawan, gaji pokok, & tunjangan',
+    icon: IconUsers,
+    section: 'finance',
+    showInSidebar: false,
+    tabGroup: 'hr-payroll',
+    keywords: ['karyawan', 'data staf', 'master karyawan', 'biodata'],
+    isAllowedForRole: (p) => p.isAdminUser || p.isFinanceUser,
   },
 
   // --- PAYROLL (STAFF) ---
@@ -295,9 +388,10 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     title: 'Absensi',
     subtitle: 'Catat absensi masuk & pulang mandiri',
     icon: IconClock,
-    section: 'payroll',
+    section: 'finance',
     keywords: ['absen', 'absensi saya', 'jam masuk', 'jam pulang'],
     isAllowedForRole: () => true,
+    hideInSidebarForRole: (p) => p.isAdminUser || p.isFinanceUser,
   },
   {
     id: 'nav-payroll-dompet',
@@ -305,62 +399,23 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     title: 'Dompet Saya',
     subtitle: 'Lihat slip gaji pribadi & ajukan kasbon berjalan',
     icon: IconWallet,
-    section: 'payroll',
+    section: 'finance',
     keywords: ['dompet', 'slip gaji saya', 'ajukan kasbon', 'gaji saya'],
     isAllowedForRole: () => true,
+    hideInSidebarForRole: (p) => p.isAdminUser || p.isFinanceUser,
   },
 
-  // --- REPORTS ---
-  {
-    id: 'nav-analytics',
-    href: '/analytics',
-    title: 'Analisis & Laporan',
-    subtitle: 'Grafik omset, laba rugi, dan produk terlaris',
-    icon: IconChartBar,
-    section: 'reports',
-    keywords: ['analitik', 'analytics', 'grafik penjualan', 'laba rugi', 'profit', 'laporan'],
-    isSuggestedForRole: (p) => p.isAdminUser,
-    isAllowedForRole: (p) => p.isAdminUser,
-  },
-  {
-    id: 'nav-inventory-reports-difference',
-    href: '/inventory/reports/difference',
-    title: 'Laporan Selisih',
-    subtitle: 'Audit selisih stok opname vs fisik',
-    icon: IconReport,
-    section: 'reports',
-    keywords: ['selisih stok', 'laporan selisih', 'audit opname'],
-    isAllowedForRole: (p) => p.isAdminUser || p.isFinanceUser,
-  },
-
-  // --- MASTER DATA ---
-  {
-    id: 'nav-users',
-    href: '/users',
-    title: 'Data Pengguna',
-    subtitle: 'Kelola akun staf, hak akses, dan gudang tugas',
-    icon: IconUsers,
-    section: 'master',
-    keywords: ['users', 'pengguna', 'akun', 'role', 'hak akses', 'password'],
-    isAllowedForRole: (p) => p.isAdminUser,
-  },
-  {
-    id: 'nav-payroll-karyawan',
-    href: '/admin/payroll/karyawan',
-    title: 'Data Karyawan',
-    subtitle: 'Data profil karyawan, gaji pokok, & tunjangan',
-    icon: IconUsers,
-    section: 'master',
-    keywords: ['karyawan', 'data staf', 'master karyawan', 'biodata'],
-    isAllowedForRole: (p) => p.isAdminUser,
-  },
+  // --- RELASI & PENGATURAN ---
   {
     id: 'nav-members',
     href: '/members',
     title: 'Master Member',
+    sidebarTitle: 'Member & Loyalty',
+    tabLabel: 'Master Member',
     subtitle: 'Data pelanggan, nomor kontak, & saldo poin',
     icon: IconUsersGroup,
-    section: 'master',
+    section: 'settings',
+    tabGroup: 'member-loyalty',
     keywords: ['member', 'pelanggan', 'customer', 'loyalty', 'poin member'],
     isAllowedForRole: (p) => p.isAdminUser || p.isKasir,
   },
@@ -368,9 +423,12 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     id: 'nav-members-tiers',
     href: '/members/tiers',
     title: 'Konfigurasi Tier',
+    tabLabel: 'Konfigurasi Tier',
     subtitle: 'Pengaturan level reward (Classic, Silver, Gold, Platinum)',
     icon: IconSettings,
-    section: 'master',
+    section: 'settings',
+    showInSidebar: false,
+    tabGroup: 'member-loyalty',
     keywords: ['tier member', 'level member', 'poin reward', 'diskon member'],
     isAllowedForRole: (p) => p.isAdminUser,
   },
@@ -378,21 +436,14 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     id: 'nav-loyalty',
     href: '/loyalty',
     title: 'App Loyalty',
+    tabLabel: 'App Loyalty',
     subtitle: 'Katalog reward, voucher, anggaran, & broadcast FCM Kawan Bagus',
     icon: IconGift,
-    section: 'master',
+    section: 'settings',
+    showInSidebar: false,
+    tabGroup: 'member-loyalty',
     keywords: ['loyalty', 'kawan bagus', 'reward', 'voucher', 'poin', 'broadcast fcm', 'diskon member'],
     isAllowedForRole: (p) => p.isAdminUser,
-  },
-  {
-    id: 'nav-kategori',
-    href: '/inventory/kategori',
-    title: 'Kategori Barang',
-    subtitle: 'Hierarki kategori dan klasifikasi produk',
-    icon: IconTags,
-    section: 'master',
-    keywords: ['kategori barang', 'kelompok produk', 'tags'],
-    isAllowedForRole: (p) => p.isAdminUser || p.isKepalaGudang,
   },
   {
     id: 'nav-supplier',
@@ -400,43 +451,135 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     title: 'Data Supplier',
     subtitle: 'Daftar vendor, distributor, dan alamat kontak',
     icon: IconTruck,
-    section: 'master',
+    section: 'settings',
     keywords: ['supplier', 'vendor', 'pemasok', 'distributor'],
     isAllowedForRole: (p) => p.isAdminUser || p.isKepalaGudang,
+  },
+  {
+    id: 'nav-users',
+    href: '/users',
+    title: 'Data Pengguna',
+    sidebarTitle: 'Pengaturan',
+    tabLabel: 'Data Pengguna',
+    subtitle: 'Kelola akun staf, hak akses, dan gudang tugas',
+    icon: IconSettings,
+    section: 'settings',
+    tabGroup: 'pengaturan',
+    keywords: ['users', 'pengguna', 'akun', 'role', 'hak akses', 'password', 'pengaturan'],
+    isAllowedForRole: (p) => p.isAdminUser,
   },
   {
     id: 'nav-warehouse-master',
     href: '/warehouse/master',
     title: 'Master Gudang',
+    tabLabel: 'Master Gudang',
     subtitle: 'Daftar gudang, toko pusat, dan toko cabang',
     icon: IconBuildingWarehouse,
-    section: 'master',
+    section: 'settings',
+    showInSidebar: false,
+    tabGroup: 'pengaturan',
     keywords: ['master gudang', 'tambah gudang', 'cabang', 'outlet'],
-    isAllowedForRole: (p) => p.isAdminUser,
-  },
-  {
-    id: 'nav-label-templates',
-    href: '/master/label-templates',
-    title: 'Template Label',
-    subtitle: 'Desain visual ukuran & tata letak stiker harga',
-    icon: IconTags,
-    section: 'master',
-    keywords: ['template label', 'desain barcode', 'ukuran label', 'kustom stiker'],
     isAllowedForRole: (p) => p.isAdminUser,
   },
   {
     id: 'nav-payroll-lokasi-kerja',
     href: '/admin/payroll/lokasi-kerja',
     title: 'Lokasi Outlet',
+    tabLabel: 'Lokasi Outlet',
     subtitle: 'Geofencing radius absensi dan penempatan kerja',
     icon: IconMapPin,
-    section: 'master',
+    section: 'settings',
+    showInSidebar: false,
+    tabGroup: 'pengaturan',
     keywords: ['lokasi outlet', 'geofencing', 'koordinat kerja', 'lokasi cabang'],
+    isAllowedForRole: (p) => p.isAdminUser,
+  },
+  {
+    id: 'nav-wa-bridge',
+    href: '/admin/wa-bridge',
+    title: 'WhatsApp Bridge',
+    tabLabel: 'WhatsApp Bridge',
+    subtitle: 'Monitoring gateway notifikasi WhatsApp otomatis',
+    icon: IconBrandWhatsapp,
+    section: 'settings',
+    showInSidebar: false,
+    tabGroup: 'pengaturan',
+    keywords: ['whatsapp', 'wa bridge', 'notifikasi wa', 'pesan otomatis', 'gateway'],
     isAllowedForRole: (p) => p.isAdminUser,
   },
 ];
 
-// Helper untuk menyaring item navigasi berdasarkan section
 export const getNavItemsBySection = (section: NavSection): AppNavItem[] => {
   return APP_NAVIGATION_ITEMS.filter((item) => item.section === section);
+};
+
+export const isNavItemAllowed = (item: AppNavItem, perms: RolePermissions): boolean => {
+  if (!item.isAllowedForRole) return true;
+  return item.isAllowedForRole(perms);
+};
+
+export const getSidebarItemsForSection = (
+  section: NavSection,
+  perms: RolePermissions,
+): AppNavItem[] => {
+  return APP_NAVIGATION_ITEMS.filter((item) => {
+    if (item.section !== section) return false;
+    if (item.showInSidebar === false) return false;
+    if (!isNavItemAllowed(item, perms)) return false;
+    if (item.hideInSidebarForRole && item.hideInSidebarForRole(perms)) return false;
+    return true;
+  });
+};
+
+export const isNavItemMatchPathname = (item: AppNavItem, pathname: string): boolean => {
+  if (!pathname) return false;
+  if (pathname === item.href) return true;
+  if (item.detailPathPrefixes?.some((prefix) => pathname.startsWith(prefix))) {
+    return true;
+  }
+  return false;
+};
+
+export const isSidebarItemActive = (item: AppNavItem, pathname: string): boolean => {
+  if (isNavItemMatchPathname(item, pathname)) return true;
+  if (!item.tabGroup) return false;
+  return APP_NAVIGATION_ITEMS.some(
+    (sibling) =>
+      sibling.tabGroup === item.tabGroup && isNavItemMatchPathname(sibling, pathname),
+  );
+};
+
+export const getActiveSectionByPathname = (pathname: string): NavSection | null => {
+  if (!pathname) return null;
+  const matched = APP_NAVIGATION_ITEMS.find((item) => isNavItemMatchPathname(item, pathname));
+  return matched ? matched.section : null;
+};
+
+export const getModuleTabsByPathname = (
+  pathname: string,
+  perms: RolePermissions,
+): { activeTabHref: string; tabs: AppNavItem[] } | null => {
+  if (!pathname) return null;
+
+  // Sembunyikan ModuleTabs pada halaman detail (misal /inventory/stock-opname/[id])
+  const isDetailPage = APP_NAVIGATION_ITEMS.some((item) =>
+    item.detailPathPrefixes?.some((prefix) => pathname.startsWith(prefix)),
+  );
+  if (isDetailPage) return null;
+
+  const currentItem = APP_NAVIGATION_ITEMS.find(
+    (item) => item.href === pathname && Boolean(item.tabGroup),
+  );
+  if (!currentItem || !currentItem.tabGroup) return null;
+
+  const tabs = APP_NAVIGATION_ITEMS.filter(
+    (item) => item.tabGroup === currentItem.tabGroup && isNavItemAllowed(item, perms),
+  );
+
+  if (tabs.length <= 1) return null;
+
+  return {
+    activeTabHref: currentItem.href,
+    tabs,
+  };
 };

@@ -1,20 +1,17 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 const defaultSidebarState = {
-  operasionalExpanded: true,
-  inventoryExpanded: true,
-  warehouseExpanded: true,
-  financeExpanded: true,
-  payrollExpanded: true,
-  reportsExpanded: true,
-  masterExpanded: true,
+  operasionalExpanded: false,
+  inventoryExpanded: false,
+  financeExpanded: false,
+  settingsExpanded: false,
   autoHideEnabled: false,
   sidebarCollapsed: false,
 };
 
 type SidebarState = typeof defaultSidebarState;
 
-const STORAGE_KEY = 'bms-sidebar-state';
+const STORAGE_KEY = 'bms-sidebar-state-v2';
 const sidebarListeners = new Set<() => void>();
 let cachedRaw: string | null = null;
 let cachedSnapshot: SidebarState = defaultSidebarState;
@@ -61,7 +58,10 @@ export function useSidebarState() {
       value: SidebarState[K] | ((p: SidebarState[K]) => SidebarState[K]),
     ) => {
       const current = getSidebarSnapshot();
-      const nextValue = typeof value === 'function' ? (value as (p: SidebarState[K]) => SidebarState[K])(current[key]) : value;
+      const nextValue =
+        typeof value === 'function'
+          ? (value as (p: SidebarState[K]) => SidebarState[K])(current[key])
+          : value;
       const nextState: SidebarState = { ...current, [key]: nextValue };
       const serialized = JSON.stringify(nextState);
       cachedRaw = serialized;
@@ -82,16 +82,10 @@ export function useSidebarState() {
       setField('operasionalExpanded', v),
     setInventoryExpanded: (v: boolean | ((p: boolean) => boolean)) =>
       setField('inventoryExpanded', v),
-    setWarehouseExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('warehouseExpanded', v),
     setFinanceExpanded: (v: boolean | ((p: boolean) => boolean)) =>
       setField('financeExpanded', v),
-    setPayrollExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('payrollExpanded', v),
-    setReportsExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('reportsExpanded', v),
-    setMasterExpanded: (v: boolean | ((p: boolean) => boolean)) =>
-      setField('masterExpanded', v),
+    setSettingsExpanded: (v: boolean | ((p: boolean) => boolean)) =>
+      setField('settingsExpanded', v),
     setAutoHideEnabled: (v: boolean | ((p: boolean) => boolean)) =>
       setField('autoHideEnabled', v),
   };

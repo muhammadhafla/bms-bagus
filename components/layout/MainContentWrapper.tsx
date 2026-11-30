@@ -9,6 +9,7 @@ import BottomNav from '@/components/ui/BottomNav';
 import { Toaster } from 'sonner';
 import { PosAuthRealtimeListener } from './PosAuthRealtimeListener';
 import { CommandPalette } from '@/components/ui/CommandPalette';
+import { ModuleTabs } from './ModuleTabs';
 
 export function MainContentWrapper({ children }: { children: React.ReactNode }) {
   const { contentMargin } = useSidebarContext();
@@ -32,6 +33,7 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
         ) : (
           <main className="relative flex-1 overflow-auto rounded-none border-0 border-neutral-200/50 bg-white p-4 pb-24 shadow-none lg:rounded-[2rem] lg:border lg:p-6 lg:pb-6 lg:shadow-sm dark:border-neutral-800/50 dark:bg-neutral-900">
             <InstallBanner />
+            <ModuleTabs />
             {children}
           </main>
         )}

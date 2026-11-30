@@ -1,0 +1,134 @@
+import { describe, it, expect } from 'vitest';
+import {
+  APP_NAVIGATION_ITEMS,
+  NavSection,
+  RolePermissions,
+  getSidebarItemsForSection,
+  isSidebarItemActive,
+  getActiveSectionByPathname,
+  getModuleTabsByPathname,
+} from './navigation';
+import { getFilteredCommands } from '@/components/ui/CommandPalette/commandItems';
+
+const adminPerms: RolePermissions = {
+  isAdminUser: true,
+  isFinanceUser: true,
+  isWarehouseUser: true,
+  isKepalaGudang: true,
+  isKasir: true,
+};
+
+const financePerms: RolePermissions = {
+  isAdminUser: false,
+  isFinanceUser: true,
+  isWarehouseUser: false,
+  isKepalaGudang: false,
+  isKasir: false,
+};
+
+const kasirPerms: RolePermissions = {
+  isAdminUser: false,
+  isFinanceUser: false,
+  isWarehouseUser: false,
+  isKepalaGudang: false,
+  isKasir: true,
+};
+
+const staffGudangPerms: RolePermissions = {
+  isAdminUser: false,
+  isFinanceUser: false,
+  isWarehouseUser: true,
+  isKepalaGudang: false,
+  isKasir: false,
+};
+
+const SECTIONS: NavSection[] = ['dashboard', 'operasional', 'inventory', 'finance', 'settings'];
+
+describe('Navigation & Sidebar Restructuring', () => {
+  it('reduces admin sidebar items to 18 grouped links across 5 sections', () => {
+    const sidebarItems = SECTIONS.flatMap((section) =>
+      getSidebarItemsForSection(section, adminPerms),
+    );
+    expect(sidebarItems).toHaveLength(18);
+  });
+
+  it('keeps secondary routes hidden from sidebar still searchable in CommandPalette', () => {
+    const allowedCommands = getFilteredCommands(adminPerms).map((c) => c.href);
+    expect(allowedCommands).toContain('/master/label-templates');
+    expect(allowedCommands).toContain('/members/tiers');
+    expect(allowedCommands).toContain('/loyalty');
+    expect(allowedCommands).toContain('/admin/wa-bridge');
+    expect(allowedCommands).toContain('/warehouse/master');
+    expect(allowedCommands).toContain('/inventory/kategori');
+    expect(allowedCommands).toContain('/finance/ledger');
+  });
+
+  it('allows finance role to access admin HR & Payroll items and hides staff payroll links in sidebar', () => {
+    const financeItems = getSidebarItemsForSection('finance', financePerms);
+    const financeHrefs = financeItems.map((i) => i.href);
+
+    expect(financeHrefs).toContain('/admin/payroll/gaji');
+    expect(financeHrefs).not.toContain('/payroll');
+    expect(financeHrefs).not.toContain('/payroll/gaji');
+
+    const payrollTabs = getModuleTabsByPathname('/admin/payroll/gaji', financePerms);
+    expect(payrollTabs?.tabs.map((t) => t.href)).toEqual([
+      '/admin/payroll/gaji',
+      '/admin/payroll/kehadiran',
+      '/admin/payroll/kasbon',
+      '/admin/payroll/karyawan',
+    ]);
+  });
+
+  it('shows Member & Loyalty to kasir in sidebar and hides ModuleTabs when only 1 tab is allowed', () => {
+    const settingsItems = getSidebarItemsForSection('settings', kasirPerms);
+    expect(settingsItems.map((i) => i.href)).toContain('/members');
+
+    const kasirTabs = getModuleTabsByPathname('/members', kasirPerms);
+    expect(kasirTabs).toBeNull();
+
+    const adminTabs = getModuleTabsByPathname('/members', adminPerms);
+    expect(adminTabs?.tabs.map((t) => t.href)).toEqual([
+      '/members',
+      '/members/tiers',
+      '/loyalty',
+    ]);
+  });
+
+  it('highlights parent sidebar item on secondary tab routes and detail routes', () => {
+    const memberSidebarItem = APP_NAVIGATION_ITEMS.find((i) => i.id === 'nav-members')!;
+    const printSidebarItem = APP_NAVIGATION_ITEMS.find((i) => i.id === 'nav-bulk-print')!;
+    const opnameSidebarItem = APP_NAVIGATION_ITEMS.find((i) => i.id === 'nav-stock-opname')!;
+    const settingsSidebarItem = APP_NAVIGATION_ITEMS.find((i) => i.id === 'nav-users')!;
+
+    expect(isSidebarItemActive(memberSidebarItem, '/loyalty')).toBe(true);
+    expect(isSidebarItemActive(memberSidebarItem, '/members/tiers')).toBe(true);
+    expect(isSidebarItemActive(printSidebarItem, '/master/label-templates')).toBe(true);
+    expect(isSidebarItemActive(opnameSidebarItem, '/inventory/reports/difference')).toBe(true);
+    expect(isSidebarItemActive(opnameSidebarItem, '/inventory/stock-opname/abc-123')).toBe(true);
+    expect(isSidebarItemActive(settingsSidebarItem, '/admin/wa-bridge')).toBe(true);
+
+    // Ensure /inventory does not erroneously match /inventory/promo
+    const inventoryItem = APP_NAVIGATION_ITEMS.find((i) => i.id === 'nav-inventory')!;
+    expect(isSidebarItemActive(inventoryItem, '/inventory/promo')).toBe(false);
+    expect(isSidebarItemActive(inventoryItem, '/inventory/kategori')).toBe(true);
+  });
+
+  it('resolves active section accurately for secondary and detail routes', () => {
+    expect(getActiveSectionByPathname('/dashboard')).toBe('dashboard');
+    expect(getActiveSectionByPathname('/inventory/promo/new')).toBe('operasional');
+    expect(getActiveSectionByPathname('/master/label-templates')).toBe('inventory');
+    expect(getActiveSectionByPathname('/inventory/stock-opname/abc-123')).toBe('inventory');
+    expect(getActiveSectionByPathname('/admin/payroll/gaji/emp-1')).toBe('finance');
+    expect(getActiveSectionByPathname('/admin/wa-bridge')).toBe('settings');
+  });
+
+  it('hides ModuleTabs on detail pages and shows role-appropriate tabs on list pages', () => {
+    expect(getModuleTabsByPathname('/inventory/stock-opname/123', adminPerms)).toBeNull();
+    expect(getModuleTabsByPathname('/admin/payroll/gaji/emp-1', adminPerms)).toBeNull();
+    expect(getModuleTabsByPathname('/inventory/stock-opname', staffGudangPerms)).toBeNull();
+    expect(
+      getModuleTabsByPathname('/inventory/stock-opname', adminPerms)?.tabs.map((t) => t.href),
+    ).toEqual(['/inventory/stock-opname', '/inventory/reports/difference']);
+  });
+});

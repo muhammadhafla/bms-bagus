@@ -12,53 +12,33 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useDarkMode } from '@/components/DarkModeProvider';
 import Tooltip from '@/components/ui/Tooltip';
 import {
-  IconLayoutDashboard,
-  IconPackage,
-  IconShoppingCart,
-  IconArrowBack,
-  IconReport,
-  IconReceipt,
-  IconBook,
-  IconClipboardCheck,
   IconUsers,
-  IconUsersGroup,
-  IconSettings,
   IconLogout,
   IconSun,
   IconMoon,
-  IconHistory,
   IconDotsVertical,
   IconMenu2,
   IconChevronRight,
-  IconTruck,
-  IconTags,
-  IconChartBar,
-  IconTicket,
-  IconWallet,
-  IconPrinter,
-  IconClock,
-  IconMapPin,
-  IconBuildingWarehouse,
-  IconTrash,
   IconHelpCircle,
-  IconShieldLock,
-  IconBrandWhatsapp,
 } from '@tabler/icons-react';
 
 import { useSidebarContext } from './SidebarProvider';
 import { CommandPaletteTrigger } from '@/components/ui/CommandPalette';
-import { getNavItemsBySection } from '@/lib/constants/navigation';
+import {
+  RolePermissions,
+  getSidebarItemsForSection,
+  isSidebarItemActive,
+  getActiveSectionByPathname,
+} from '@/lib/constants/navigation';
 
-const DASHBOARD_ITEMS = getNavItemsBySection('dashboard');
-const OPERASIONAL_ITEMS = getNavItemsBySection('operasional');
-const INVENTORY_ITEMS = getNavItemsBySection('inventory');
-const WAREHOUSE_ITEMS = getNavItemsBySection('warehouse');
-const FINANCE_ITEMS = getNavItemsBySection('finance');
-const PAYROLL_ITEMS = getNavItemsBySection('payroll').filter((item) => item.href.startsWith('/admin'));
-const PAYROLL_ITEMS_STAFF = getNavItemsBySection('payroll').filter((item) => !item.href.startsWith('/admin'));
-const REPORT_ITEMS = getNavItemsBySection('reports');
-const MASTER_ITEMS = getNavItemsBySection('master');
+type CollapsibleSectionKey = 'operasional' | 'inventory' | 'finance' | 'settings';
 
+const SIDEBAR_GROUPS: Array<{ key: CollapsibleSectionKey; label: string }> = [
+  { key: 'operasional', label: 'Operasional' },
+  { key: 'inventory', label: 'Produk & Gudang' },
+  { key: 'finance', label: 'Keuangan & SDM' },
+  { key: 'settings', label: 'Relasi & Pengaturan' },
+];
 
 interface SidebarLinkProps {
   href: string;
@@ -69,29 +49,38 @@ interface SidebarLinkProps {
   badge?: number | string;
 }
 
-function SidebarLink({ href, title, icon: Icon, isActive, sidebarCollapsed, badge }: SidebarLinkProps) {
+function SidebarLink({
+  href,
+  title,
+  icon: Icon,
+  isActive,
+  sidebarCollapsed,
+  badge,
+}: SidebarLinkProps) {
   const link = (
     <Link
       href={href}
       aria-current={isActive ? 'page' : undefined}
-      className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+      className={`focus-visible:ring-brand-500 relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all focus-visible:ring-2 focus-visible:outline-none ${
+        sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''
+      } ${
         isActive
           ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300 font-semibold'
           : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
       }`}
     >
       <div className="relative flex-shrink-0">
-        <Icon className={`h-4 w-4 ${sidebarCollapsed ? 'lg:h-3 lg:w-3' : ''}`} />
+        <Icon className="h-4 w-4" stroke={1.75} />
         {badge && sidebarCollapsed && (
-          <span className="absolute -top-1.5 -right-1.5 hidden h-2 w-2 rounded-full bg-amber-500 lg:block animate-ping" />
+          <span className="absolute -top-1.5 -right-1.5 hidden h-2 w-2 animate-ping rounded-full bg-amber-500 lg:block" />
         )}
       </div>
-      <span className={`flex-1 transition-all ${sidebarCollapsed ? 'lg:hidden' : 'lg:block'}`}>
+      <span className={`flex-1 truncate transition-all ${sidebarCollapsed ? 'lg:hidden' : 'lg:block'}`}>
         {title}
       </span>
       {badge ? (
         <span
-          className={`inline-flex items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm animate-pulse ${
+          className={`inline-flex animate-pulse items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm ${
             sidebarCollapsed ? 'lg:hidden' : ''
           }`}
         >
@@ -103,7 +92,12 @@ function SidebarLink({ href, title, icon: Icon, isActive, sidebarCollapsed, badg
 
   if (sidebarCollapsed) {
     return (
-      <Tooltip content={badge ? `${title} (${badge})` : title} position="right" className="block w-full">
+      <Tooltip
+        content={badge ? `${title} (${badge})` : title}
+        position="right"
+        usePortal
+        className="block w-full"
+      >
         {link}
       </Tooltip>
     );
@@ -144,6 +138,17 @@ export function Sidebar() {
   const isKepalaGudang = isKepalaCabang;
   const isKasir = hasRole('kasir') || isAdminUser;
 
+  const perms: RolePermissions = useMemo(
+    () => ({
+      isAdminUser,
+      isFinanceUser,
+      isWarehouseUser,
+      isKepalaGudang,
+      isKasir,
+    }),
+    [isAdminUser, isFinanceUser, isWarehouseUser, isKepalaGudang, isKasir],
+  );
+
   const router = useRouter();
   const pathname = usePathname();
   const { theme, toggleTheme } = useDarkMode();
@@ -154,26 +159,17 @@ export function Sidebar() {
     setUserMenuOpen,
     logoutConfirmOpen,
     setLogoutConfirmOpen,
-    isLoggingOut,
     setIsLoggingOut,
     mobileMenuOpen,
     setMobileMenuOpen,
-    sidebarCollapsed,
-    setSidebarCollapsed,
     operasionalExpanded,
     setOperasionalExpanded,
     inventoryExpanded,
     setInventoryExpanded,
-    warehouseExpanded,
-    setWarehouseExpanded,
     financeExpanded,
     setFinanceExpanded,
-    payrollExpanded,
-    setPayrollExpanded,
-    reportsExpanded,
-    setReportsExpanded,
-    masterExpanded,
-    setMasterExpanded,
+    settingsExpanded,
+    setSettingsExpanded,
     autoHideEnabled,
     setAutoHideEnabled,
     isSidebarVisible,
@@ -208,6 +204,36 @@ export function Sidebar() {
     setMobileMenuOpen(false);
   }, [pathname, setMobileMenuOpen]);
 
+  // Auto-expand only the section matching current route
+  const activeSection = useMemo(
+    () => getActiveSectionByPathname(pathname || ''),
+    [pathname],
+  );
+
+  useEffect(() => {
+    if (!activeSection || activeSection === 'dashboard') return;
+    switch (activeSection) {
+      case 'operasional':
+        setOperasionalExpanded(true);
+        break;
+      case 'inventory':
+        setInventoryExpanded(true);
+        break;
+      case 'finance':
+        setFinanceExpanded(true);
+        break;
+      case 'settings':
+        setSettingsExpanded(true);
+        break;
+    }
+  }, [
+    activeSection,
+    setOperasionalExpanded,
+    setInventoryExpanded,
+    setFinanceExpanded,
+    setSettingsExpanded,
+  ]);
+
   const canAccessPosAuth = isAdminUser || isKepalaGudang;
   const { data: activePosRequests } = useQuery({
     queryKey: ['pos-auth-active'],
@@ -219,31 +245,47 @@ export function Sidebar() {
   });
   const activePosAuthCount = activePosRequests?.length || 0;
 
-  const operasionalItems = useMemo(() => OPERASIONAL_ITEMS.filter(item => {
-    if (item.href === '/purchasing') return isAdminUser || isKepalaGudang || isFinanceUser;
-    if (item.href === '/transactions/history') return isKasir || isAdminUser || isFinanceUser;
-    if (item.href === '/transactions/return') return isKasir || isWarehouseUser || isAdminUser;
-    if (item.href === '/inventory/promo') return isAdminUser;
-    if (item.href === '/admin/pos-auth') return isAdminUser || isKepalaGudang;
-    if (item.href === '/admin/wa-bridge') return isAdminUser;
-    return true;
-  }), [isAdminUser, isKepalaGudang, isFinanceUser, isKasir, isWarehouseUser]);
+  const dashboardItems = useMemo(
+    () => getSidebarItemsForSection('dashboard', perms),
+    [perms],
+  );
 
-  const inventoryItems = useMemo(() => INVENTORY_ITEMS.filter(item => {
-    if (item.href === '/inventory') return true;
-    if (item.href === '/inventory/stock-opname') return isWarehouseUser;
-    if (item.href === '/bulk-print' || item.href === '/print-history') return isWarehouseUser || isAdminUser;
-    return true;
-  }), [isWarehouseUser, isAdminUser]);
+  const groupedItems = useMemo(
+    () => ({
+      operasional: getSidebarItemsForSection('operasional', perms),
+      inventory: getSidebarItemsForSection('inventory', perms),
+      finance: getSidebarItemsForSection('finance', perms),
+      settings: getSidebarItemsForSection('settings', perms),
+    }),
+    [perms],
+  );
 
-  const warehouseItems = useMemo(() => isWarehouseUser ? WAREHOUSE_ITEMS : [], [isWarehouseUser]);
+  const expandedState: Record<CollapsibleSectionKey, boolean> = {
+    operasional: operasionalExpanded,
+    inventory: inventoryExpanded,
+    finance: financeExpanded,
+    settings: settingsExpanded,
+  };
 
-  const masterItems = useMemo(() => MASTER_ITEMS.filter(item => {
-    if (item.href === '/inventory/kategori') return isAdminUser || isKepalaGudang;
-    if (item.href === '/purchasing/supplier') return isAdminUser || isKepalaGudang;
-    if (item.href === '/warehouse/master') return isAdminUser;
-    return isAdminUser;
-  }), [isAdminUser, isKepalaGudang]);
+  const toggleGroup = useCallback(
+    (key: CollapsibleSectionKey) => {
+      switch (key) {
+        case 'operasional':
+          setOperasionalExpanded((prev: boolean) => !prev);
+          break;
+        case 'inventory':
+          setInventoryExpanded((prev: boolean) => !prev);
+          break;
+        case 'finance':
+          setFinanceExpanded((prev: boolean) => !prev);
+          break;
+        case 'settings':
+          setSettingsExpanded((prev: boolean) => !prev);
+          break;
+      }
+    },
+    [setOperasionalExpanded, setInventoryExpanded, setFinanceExpanded, setSettingsExpanded],
+  );
 
   const handleSignOut = useCallback(() => {
     setIsLoggingOut(true);
@@ -254,6 +296,8 @@ export function Sidebar() {
   if (pathname?.startsWith('/help')) {
     return null;
   }
+
+  const isCollapsedDesktop = !isSidebarVisible && !mobileMenuOpen;
 
   return (
     <>
@@ -269,7 +313,11 @@ export function Sidebar() {
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex transform flex-col overflow-x-hidden transition-all duration-300 ease-in-out ${mobileMenuOpen ? 'translate-x-0 bg-neutral-50 shadow-xl dark:bg-neutral-950' : '-translate-x-full lg:translate-x-0'} ${sidebarWidth} `}
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 transform flex-col overflow-x-hidden transition-all duration-300 ease-in-out ${
+          mobileMenuOpen
+            ? 'translate-x-0 bg-neutral-50 shadow-xl dark:bg-neutral-950'
+            : '-translate-x-full lg:translate-x-0'
+        } ${sidebarWidth}`}
         aria-label="Sidebar navigation"
         onMouseEnter={() => autoHideEnabled && setSidebarHovered(true)}
         onMouseLeave={() => autoHideEnabled && setSidebarHovered(false)}
@@ -283,7 +331,9 @@ export function Sidebar() {
             className={`flex items-center ${isSidebarVisible ? 'gap-3' : 'gap-0'} ${!isSidebarVisible ? 'lg:justify-center' : ''}`}
           >
             <div
-              className={`relative flex items-center justify-center transition-all ${!isSidebarVisible && autoHideEnabled ? 'lg:h-6 lg:w-6' : 'h-10 w-10'} dark:rounded-xl dark:bg-white`}
+              className={`relative flex items-center justify-center transition-all ${
+                !isSidebarVisible && autoHideEnabled ? 'lg:h-6 lg:w-6' : 'h-10 w-10'
+              } dark:rounded-xl dark:bg-white`}
             >
               <Image
                 src="/images/logo.svg"
@@ -298,7 +348,11 @@ export function Sidebar() {
           {isSidebarVisible && (
             <button
               onClick={() => setAutoHideEnabled((prev: boolean) => !prev)}
-              className={`hidden rounded-lg p-2 transition-colors lg:block ${autoHideEnabled ? 'bg-brand-100 dark:bg-brand-900 text-brand-600 dark:text-brand-400' : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'}`}
+              className={`focus-visible:ring-brand-500 hidden rounded-lg p-2 transition-colors focus-visible:ring-2 focus-visible:outline-none lg:block ${
+                autoHideEnabled
+                  ? 'bg-brand-100 dark:bg-brand-900 text-brand-600 dark:text-brand-400'
+                  : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+              }`}
               aria-label={autoHideEnabled ? 'Disable auto-hide' : 'Enable auto-hide'}
             >
               {autoHideEnabled ? (
@@ -328,49 +382,41 @@ export function Sidebar() {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3 py-4">
-          {/* Main Navigation */}
+        <nav className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-3 py-3">
+          {/* Utama (Dashboard) */}
           <div className="space-y-1">
-            {DASHBOARD_ITEMS.map((item) => (
+            {dashboardItems.map((item) => (
               <SidebarLink
                 key={item.href}
                 href={item.href}
-                title={item.title}
+                title={item.sidebarTitle || item.title}
                 icon={item.icon}
-                isActive={pathname === item.href}
+                isActive={isSidebarItemActive(item, pathname || '')}
                 sidebarCollapsed={!isSidebarVisible}
               />
             ))}
           </div>
 
-          {/* Operasional Group */}
-          {operasionalItems.length > 0 && (
-            <div className="space-y-1">
-              {(isSidebarVisible || mobileMenuOpen) && (
-                <button
-                  type="button"
-                  onClick={() => setOperasionalExpanded((prev: boolean) => !prev)}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 dark:text-neutral-500 dark:hover:bg-neutral-800/50"
-                  aria-expanded={operasionalExpanded}
+          {/* 4 Collapsible Groups (or flat icon sections when collapsed) */}
+          {SIDEBAR_GROUPS.map((group) => {
+            const items = groupedItems[group.key];
+            if (items.length === 0) return null;
+            const isExpanded = expandedState[group.key];
+
+            if (isCollapsedDesktop) {
+              return (
+                <div
+                  key={group.key}
+                  className="space-y-1 border-t border-neutral-200/60 pt-2 dark:border-neutral-800/60"
                 >
-                  <span className="flex-1 text-left">Operasional</span>
-                  {isSidebarVisible && (
-                    <IconChevronRight
-                      className={`h-3 w-3 transition-transform ${operasionalExpanded ? 'rotate-90' : ''}`}
-                    />
-                  )}
-                </button>
-              )}
-              {operasionalExpanded && (isSidebarVisible || mobileMenuOpen) ? (
-                <div className="space-y-1 pl-2">
-                  {operasionalItems.map((item) => (
+                  {items.map((item) => (
                     <SidebarLink
                       key={item.href}
                       href={item.href}
-                      title={item.title}
+                      title={item.sidebarTitle || item.title}
                       icon={item.icon}
-                      isActive={pathname === item.href}
-                      sidebarCollapsed={!isSidebarVisible}
+                      isActive={isSidebarItemActive(item, pathname || '')}
+                      sidebarCollapsed
                       badge={
                         item.href === '/admin/pos-auth' && activePosAuthCount > 0
                           ? activePosAuthCount
@@ -379,238 +425,56 @@ export function Sidebar() {
                     />
                   ))}
                 </div>
-              ) : null}
-            </div>
-          )}
+              );
+            }
 
-          {/* Inventory Group */}
-          <div className="space-y-1">
-            {(isSidebarVisible || mobileMenuOpen) && (
-              <button
-                type="button"
-                onClick={() => setInventoryExpanded((prev: boolean) => !prev)}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 dark:text-neutral-500 dark:hover:bg-neutral-800/50"
-                aria-expanded={inventoryExpanded}
-              >
-                <span className="flex-1 text-left">Produk & Katalog</span>
-                {isSidebarVisible && (
-                  <IconChevronRight
-                    className={`h-3 w-3 transition-transform ${inventoryExpanded ? 'rotate-90' : ''}`}
-                  />
+            return (
+              <div key={group.key} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.key)}
+                  className="focus-visible:ring-brand-500 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 focus-visible:ring-2 focus-visible:outline-none dark:text-neutral-500 dark:hover:bg-neutral-800/50"
+                  aria-expanded={isExpanded}
+                >
+                  <span className="flex-1 text-left">{group.label}</span>
+                  {isSidebarVisible && (
+                    <IconChevronRight
+                      className={`h-3 w-3 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
+                    />
+                  )}
+                </button>
+                {isExpanded && (
+                  <div className="space-y-1 pl-2">
+                    {items.map((item) => (
+                      <SidebarLink
+                        key={item.href}
+                        href={item.href}
+                        title={item.sidebarTitle || item.title}
+                        icon={item.icon}
+                        isActive={isSidebarItemActive(item, pathname || '')}
+                        sidebarCollapsed={!isSidebarVisible}
+                        badge={
+                          item.href === '/admin/pos-auth' && activePosAuthCount > 0
+                            ? activePosAuthCount
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </div>
                 )}
-              </button>
-            )}
-            {inventoryExpanded && (isSidebarVisible || mobileMenuOpen) ? (
-              <div className="space-y-1 pl-2">
-                {inventoryItems.map((item) => (
-                  <SidebarLink
-                    key={item.href}
-                    href={item.href}
-                    title={item.title}
-                    icon={item.icon}
-                    isActive={pathname === item.href}
-                    sidebarCollapsed={!isSidebarVisible}
-                  />
-                ))}
               </div>
-            ) : null}
-          </div>
-
-          {/* Warehouse Group */}
-          {warehouseItems.length > 0 && (
-            <div className="space-y-1">
-              {(isSidebarVisible || mobileMenuOpen) && (
-                <button
-                  type="button"
-                  onClick={() => setWarehouseExpanded((prev: boolean) => !prev)}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 dark:text-neutral-500 dark:hover:bg-neutral-800/50"
-                  aria-expanded={warehouseExpanded}
-                >
-                  <span className="flex-1 text-left">Gudang & Logistik</span>
-                  {isSidebarVisible && (
-                    <IconChevronRight
-                      className={`h-3 w-3 transition-transform ${warehouseExpanded ? 'rotate-90' : ''}`}
-                    />
-                  )}
-                </button>
-              )}
-              {warehouseExpanded && (isSidebarVisible || mobileMenuOpen) ? (
-                <div className="space-y-1 pl-2">
-                  {warehouseItems.map((item) => (
-                    <SidebarLink
-                      key={item.href}
-                      href={item.href}
-                      title={item.title}
-                      icon={item.icon}
-                      isActive={pathname === item.href}
-                      sidebarCollapsed={!isSidebarVisible}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* Laporan Group */}
-          {(isAdminUser || isFinanceUser) && (
-            <div className="space-y-1">
-              {(isSidebarVisible || mobileMenuOpen) && (
-                <button
-                  type="button"
-                  onClick={() => setReportsExpanded((prev: boolean) => !prev)}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 dark:text-neutral-500 dark:hover:bg-neutral-800/50"
-                  aria-expanded={reportsExpanded}
-                >
-                  <span className="flex-1 text-left">Laporan & Analitik</span>
-                  {isSidebarVisible && (
-                    <IconChevronRight
-                      className={`h-3 w-3 transition-transform ${reportsExpanded ? 'rotate-90' : ''}`}
-                    />
-                  )}
-                </button>
-              )}
-              {reportsExpanded && (isSidebarVisible || mobileMenuOpen) ? (
-                <div className="space-y-1 pl-2">
-                  {REPORT_ITEMS.map((item) => (
-                    <SidebarLink
-                      key={item.href}
-                      href={item.href}
-                      title={item.title}
-                      icon={item.icon}
-                      isActive={pathname === item.href}
-                      sidebarCollapsed={!isSidebarVisible}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* HR & Payroll Group */}
-          <div className="space-y-1">
-            {(isSidebarVisible || mobileMenuOpen) && (
-              <button
-                type="button"
-                onClick={() => setPayrollExpanded((prev: boolean) => !prev)}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 dark:text-neutral-500 dark:hover:bg-neutral-800/50"
-                aria-expanded={payrollExpanded}
-              >
-                <span className="flex-1 text-left">HR & Payroll</span>
-                {isSidebarVisible && (
-                  <IconChevronRight
-                    className={`h-3 w-3 transition-transform ${payrollExpanded ? 'rotate-90' : ''}`}
-                  />
-                )}
-              </button>
-            )}
-            {payrollExpanded && (isSidebarVisible || mobileMenuOpen) ? (
-              <div className="space-y-1 pl-2">
-                {(isAdminUser || isFinanceUser ? PAYROLL_ITEMS : PAYROLL_ITEMS_STAFF).map((item) => (
-                  <SidebarLink
-                    key={item.href}
-                    href={item.href}
-                    title={item.title}
-                    icon={item.icon}
-                    isActive={pathname === item.href}
-                    sidebarCollapsed={!isSidebarVisible}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          {/* Finance Group */}
-          {(isAdminUser || isFinanceUser) && (
-            <div className="space-y-1">
-              {(isSidebarVisible || mobileMenuOpen) && (
-                <button
-                  type="button"
-                  onClick={() => setFinanceExpanded((prev: boolean) => !prev)}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 dark:text-neutral-500 dark:hover:bg-neutral-800/50"
-                  aria-expanded={financeExpanded}
-                >
-                  <span className="flex-1 text-left">Keuangan</span>
-                  {isSidebarVisible && (
-                    <IconChevronRight
-                      className={`h-3 w-3 transition-transform ${financeExpanded ? 'rotate-90' : ''}`}
-                    />
-                  )}
-                </button>
-              )}
-              {financeExpanded && (isSidebarVisible || mobileMenuOpen) ? (
-                <div className="space-y-1 pl-2">
-                  {FINANCE_ITEMS.map((item) => (
-                    <SidebarLink
-                      key={item.href}
-                      href={item.href}
-                      title={item.title}
-                      icon={item.icon}
-                      isActive={pathname === item.href}
-                      sidebarCollapsed={!isSidebarVisible}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* Master Data Group */}
-          {masterItems.length > 0 && (
-            <div className="space-y-1">
-              {(isSidebarVisible || mobileMenuOpen) && (
-                <button
-                  type="button"
-                  onClick={() => setMasterExpanded((prev: boolean) => !prev)}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-200/50 dark:text-neutral-500 dark:hover:bg-neutral-800/50"
-                  aria-expanded={masterExpanded}
-                >
-                  <span className="flex-1 text-left">Data Master & Pengaturan</span>
-                  {isSidebarVisible && (
-                    <IconChevronRight
-                      className={`h-3 w-3 transition-transform ${masterExpanded ? 'rotate-90' : ''}`}
-                    />
-                  )}
-                </button>
-              )}
-              {masterExpanded && (isSidebarVisible || mobileMenuOpen) ? (
-                <div className="space-y-1 pl-2">
-                  {masterItems.map((item) => (
-                    <SidebarLink
-                      key={item.href}
-                      href={item.href}
-                      title={item.title}
-                      icon={item.icon}
-                      isActive={pathname === item.href}
-                      sidebarCollapsed={!isSidebarVisible}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* Pusat Bantuan & Panduan Sistem */}
-          <div className="pt-2 mt-2 border-t border-neutral-200/60 dark:border-neutral-800/60">
-            <SidebarLink
-              href="/help"
-              title="Pusat Bantuan & Role"
-              icon={IconHelpCircle}
-              isActive={pathname === '/help'}
-              sidebarCollapsed={!isSidebarVisible}
-            />
-          </div>
+            );
+          })}
         </nav>
 
         {/* Sidebar Footer: User Dropup Menu */}
         <div id="user-menu-container" className="relative p-3">
-          {/* User Menu Trigger */}
           <button
             onClick={() => setUserMenuOpen(!userMenuOpen)}
-            className="relative flex w-full items-center gap-3 rounded-lg p-2 transition-all hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="focus-visible:ring-brand-500 relative flex w-full items-center gap-3 rounded-lg p-2 transition-all hover:bg-neutral-100 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-neutral-800"
             aria-label="Open user menu"
             aria-expanded={userMenuOpen}
           >
-            {/* Avatar */}
             {profile?.avatar_url ? (
               <div className="relative h-8 w-8 flex-shrink-0 overflow-hidden rounded-full border border-neutral-200 dark:border-neutral-700">
                 <Image
@@ -641,10 +505,8 @@ export function Sidebar() {
             {isSidebarVisible && <IconDotsVertical className="h-4 w-4 text-neutral-400" />}
           </button>
 
-          {/* Dropup Menu */}
           {userMenuOpen && (
             <div className="absolute right-2 bottom-full left-2 z-50 mb-2 rounded-lg border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-              {/* Account Info Section */}
               <div className="border-b border-neutral-200 px-3 py-2 dark:border-neutral-700">
                 <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
                   {profile?.nama || 'User'}
@@ -655,7 +517,6 @@ export function Sidebar() {
                 </p>
               </div>
 
-              {/* Profile Link */}
               <Link
                 href="/profile"
                 onClick={() => setUserMenuOpen(false)}
@@ -665,17 +526,15 @@ export function Sidebar() {
                 <span>Edit Profil</span>
               </Link>
 
-              {/* Help & Role Guide Link */}
               <Link
                 href="/help"
                 onClick={() => setUserMenuOpen(false)}
                 className="flex w-full items-center gap-3 px-3 py-2 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
               >
-                <IconHelpCircle className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+                <IconHelpCircle className="text-brand-600 dark:text-brand-400 h-4 w-4" />
                 <span>Pusat Bantuan & Role</span>
               </Link>
 
-              {/* Theme Toggle */}
               <button
                 onClick={() => {
                   toggleTheme();
@@ -691,7 +550,6 @@ export function Sidebar() {
                 <span>{theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}</span>
               </button>
 
-              {/* Logout */}
               <button
                 onClick={() => {
                   setUserMenuOpen(false);

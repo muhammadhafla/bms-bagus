@@ -217,7 +217,7 @@ export default function StockOpnameListPage() {
           </div>
         }
       >
-        <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)] lg:min-h-0">
+        <div className="flex min-h-[calc(100vh-5.5rem)] flex-col lg:h-[calc(100vh-5.5rem)] lg:min-h-0">
           {/* Header Area */}
           <div className="animate-fade-in-up mb-2 flex-shrink-0 lg:mb-4">
             <div className="mb-2 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

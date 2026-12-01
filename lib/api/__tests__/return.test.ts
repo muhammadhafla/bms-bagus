@@ -19,7 +19,7 @@ vi.mock('@/lib/utils', () => ({
   sanitizeSearchQuery: (q: string) => q,
 }));
 
-import { returnApi } from '../return';
+import { returnApi, calculateAutoFifoBatches, type BatchAllocationItem } from '../return';
 
 describe('returnApi', () => {
   beforeEach(() => {
@@ -92,5 +92,75 @@ describe('returnApi', () => {
         p_created_by: 'user-1',
       }),
     );
+  });
+
+  describe('submitBatchReturn', () => {
+    it('returns error when unauthenticated', async () => {
+      getUserMock.mockResolvedValue({ data: { user: null } });
+      const res = await returnApi.submitBatchReturn({
+        supplier_id: 'sup-1',
+        supplier_nama: 'Supplier A',
+        tanggal: '2026-01-15',
+        items: [{ pembelian_item_id: 'pi-1', inventory_id: 'inv-1', qty: 2 }],
+      });
+      expect(res.data).toBeNull();
+      expect(res.error?.message).toBe('User not authenticated');
+    });
+
+    it('normalizes array, object, and string RPC return_id responses', async () => {
+      rpcMock.mockResolvedValueOnce({ data: [{ return_id: 'ret-arr' }], error: null });
+      const arrRes = await returnApi.submitBatchReturn({
+        supplier_id: 'sup-1',
+        supplier_nama: 'Supplier A',
+        tanggal: '2026-01-15',
+        items: [{ pembelian_item_id: 'pi-1', inventory_id: 'inv-1', qty: 1 }],
+      });
+      expect(arrRes).toEqual({ data: 'ret-arr', error: null });
+
+      rpcMock.mockResolvedValueOnce({ data: { id: 'ret-obj' }, error: null });
+      const objRes = await returnApi.submitBatchReturn({
+        supplier_id: 'sup-1',
+        supplier_nama: 'Supplier A',
+        tanggal: '2026-01-15',
+        items: [{ pembelian_item_id: 'pi-1', inventory_id: 'inv-1', qty: 1 }],
+      });
+      expect(objRes).toEqual({ data: 'ret-obj', error: null });
+
+      rpcMock.mockResolvedValueOnce({ data: 'ret-str', error: null });
+      const strRes = await returnApi.submitBatchReturn({
+        supplier_id: 'sup-1',
+        supplier_nama: 'Supplier A',
+        tanggal: '2026-01-15',
+        items: [{ pembelian_item_id: 'pi-1', inventory_id: 'inv-1', qty: 1 }],
+      });
+      expect(strRes).toEqual({ data: 'ret-str', error: null });
+    });
+  });
+
+  describe('calculateAutoFifoBatches', () => {
+    const makeBatch = (id: string, qtyRemaining: number): BatchAllocationItem => ({
+      pembelian_item_id: id,
+      pembelian_id: `p-${id}`,
+      tanggal_pembelian: '2026-01-01',
+      harga_beli: 10000,
+      diskon: 0,
+      qty_original: qtyRemaining,
+      qty_returned: 0,
+      qty_remaining: qtyRemaining,
+      allocated_qty: 0,
+    });
+
+    it('allocates target qty across batches in FIFO order', () => {
+      const batches = [makeBatch('b1', 3), makeBatch('b2', 5), makeBatch('b3', 4)];
+      const allocated = calculateAutoFifoBatches(batches, 6);
+      expect(allocated.map((b) => b.allocated_qty)).toEqual([3, 3, 0]);
+    });
+
+    it('handles zero, negative, and over-limit target quantities cleanly', () => {
+      const batches = [makeBatch('b1', 3), makeBatch('b2', 2)];
+      expect(calculateAutoFifoBatches(batches, 0).map((b) => b.allocated_qty)).toEqual([0, 0]);
+      expect(calculateAutoFifoBatches(batches, -5).map((b) => b.allocated_qty)).toEqual([0, 0]);
+      expect(calculateAutoFifoBatches(batches, 100).map((b) => b.allocated_qty)).toEqual([3, 2]);
+    });
   });
 });

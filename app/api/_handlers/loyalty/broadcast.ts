@@ -162,6 +162,7 @@ export async function POST(request: Request) {
     let sentCount = 0;
     let failedCount = 0;
     const errors: string[] = [];
+    const invalidTokens: string[] = [];
 
     // Kirim pesan ke masing-masing token
     await Promise.all(
@@ -207,8 +208,22 @@ export async function POST(request: Request) {
             sentCount++;
           } else {
             failedCount++;
-            const errRes = await fcmRes.json();
-            errors.push(errRes?.error?.message || 'Gagal kirim');
+            const errRes = await fcmRes.json().catch(() => null);
+            const errMsg: string = errRes?.error?.message || `HTTP ${fcmRes.status}`;
+            const hasUnregisteredDetail = Array.isArray(errRes?.error?.details)
+              ? errRes.error.details.some((d: any) => d?.errorCode === 'UNREGISTERED')
+              : false;
+
+            if (
+              fcmRes.status === 404 ||
+              hasUnregisteredDetail ||
+              errMsg.includes('UNREGISTERED') ||
+              errMsg.includes('Requested entity was not found')
+            ) {
+              invalidTokens.push(fcmToken);
+            }
+
+            errors.push(errMsg);
           }
         } catch (err: any) {
           failedCount++;
@@ -216,6 +231,16 @@ export async function POST(request: Request) {
         }
       }),
     );
+
+    if (invalidTokens.length > 0) {
+      const { error: cleanupError } = await supabaseAdmin
+        .from('member_fcm_tokens')
+        .delete()
+        .in('fcm_token', invalidTokens);
+      if (cleanupError) {
+        console.warn('[loyalty/broadcast] Gagal membersihkan token FCM invalid:', cleanupError);
+      }
+    }
 
     if (errors.length > 0) {
       console.warn('[loyalty/broadcast] Sebagian pengiriman FCM gagal:', errors.slice(0, 5));

@@ -141,6 +141,38 @@ describe('usePembelianStore', () => {
 
       expect(store.items).toHaveLength(1);
     });
+
+    it('updates or removes only the targeted lineId when multiple price variants share the same item id', () => {
+      getStore().addItem(createMockItem({ id: 'dup', harga_beli: 10000, diskon: 0 }));
+      getStore().addItem(createMockItem({ id: 'dup', harga_beli: 12000, diskon: 0 }));
+      expect(getStore().items).toHaveLength(2);
+
+      const [firstRow, secondRow] = getStore().items;
+      expect(firstRow.lineId).toBeTruthy();
+      expect(secondRow.lineId).toBeTruthy();
+      expect(firstRow.lineId).not.toBe(secondRow.lineId);
+
+      getStore().updateQty(firstRow.lineId!, 4);
+      getStore().updateHargaBeli(secondRow.lineId!, 15000);
+      expect(getStore().items[0].qty).toBe(4);
+      expect(getStore().items[0].harga_beli).toBe(10000);
+      expect(getStore().items[1].qty).toBe(1);
+      expect(getStore().items[1].harga_beli).toBe(15000);
+      expect(getStore().items[1].lineId).toBe(secondRow.lineId);
+
+      getStore().removeItem(firstRow.lineId!);
+      expect(getStore().items).toHaveLength(1);
+      expect(getStore().items[0].lineId).toBe(secondRow.lineId);
+    });
+
+    it('still removes all matching rows when called with raw item.id for backwards compatibility', () => {
+      getStore().addItem(createMockItem({ id: 'dup', harga_beli: 10000, diskon: 0 }));
+      getStore().addItem(createMockItem({ id: 'dup', harga_beli: 12000, diskon: 0 }));
+      expect(getStore().items).toHaveLength(2);
+
+      getStore().removeItem('dup');
+      expect(getStore().items).toHaveLength(0);
+    });
   });
 
   describe('setSupplier', () => {

@@ -34,3 +34,7 @@ public/fallback-*.js.map
 .agents/
 graphify-out/
 tmp_safequery_scan.txt
+
+# Playwright E2E artifacts
+playwright-report/
+test-results/

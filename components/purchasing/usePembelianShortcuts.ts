@@ -55,7 +55,7 @@ export function usePembelianShortcuts({
   useHotkeys('delete', (e) => {
     e.preventDefault();
     if (selectedIndex !== null && items[selectedIndex]) {
-      removeItem(items[selectedIndex].id);
+      removeItem(items[selectedIndex].lineId ?? items[selectedIndex].id);
       setSelectedIndex((prev) => (prev === null ? null : Math.max(0, prev - 1)));
     }
   }, { enableOnFormTags: true, enabled }, [items, selectedIndex, enabled, removeItem, setSelectedIndex]);

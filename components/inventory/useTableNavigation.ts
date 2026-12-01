@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react';
 
 type EditMode = 'qty' | 'harga' | 'harga_jual' | null;
 
-interface TableNavigationProps<T extends { id: string }> {
+interface TableNavigationProps<T extends { id: string; lineId?: string }> {
   items: T[];
   onRemoveItem?: (id: string) => void;
   onUpdateQty?: (id: string, value: number) => void;
@@ -11,7 +11,7 @@ interface TableNavigationProps<T extends { id: string }> {
   focusInput: () => void;
 }
 
-export function useTableNavigation<T extends { id: string }>({
+export function useTableNavigation<T extends { id: string; lineId?: string }>({
   items,
   onRemoveItem,
   onUpdateQty,
@@ -23,6 +23,24 @@ export function useTableNavigation<T extends { id: string }>({
   const [editMode, setEditMode] = useState<EditMode>(null);
   const [editValue, setEditValue] = useState<number>(0);
 
+  const applyRowEdit = useCallback(
+    (item: T, mode: EditMode, value: number) => {
+      const targetId = item.lineId ?? item.id;
+      if (mode === 'qty' && onUpdateQty) {
+        if (value === 0 && onRemoveItem) {
+          onRemoveItem(targetId);
+        } else {
+          onUpdateQty(targetId, value);
+        }
+      } else if (mode === 'harga' && onUpdateHarga) {
+        onUpdateHarga(targetId, value);
+      } else if (mode === 'harga_jual' && onUpdateHargaJual) {
+        onUpdateHargaJual(targetId, value);
+      }
+    },
+    [onRemoveItem, onUpdateQty, onUpdateHarga, onUpdateHargaJual],
+  );
+
   const handleEditSubmit = useCallback(() => {
     if (selectedIndex === null || !editMode) return;
 
@@ -32,32 +50,12 @@ export function useTableNavigation<T extends { id: string }>({
     const item = items[selectedIndex];
     if (!item) return;
 
-    if (editMode === 'qty' && onUpdateQty) {
-      if (value === 0 && onRemoveItem) {
-        onRemoveItem(item.id);
-      } else {
-        onUpdateQty(item.id, value);
-      }
-    } else if (editMode === 'harga' && onUpdateHarga) {
-      onUpdateHarga(item.id, value);
-    } else if (editMode === 'harga_jual' && onUpdateHargaJual) {
-      onUpdateHargaJual(item.id, value);
-    }
+    applyRowEdit(item, editMode, value);
 
     setEditMode(null);
     setSelectedIndex(null);
     focusInput();
-  }, [
-    items,
-    selectedIndex,
-    editMode,
-    editValue,
-    onUpdateQty,
-    onUpdateHarga,
-    onUpdateHargaJual,
-    onRemoveItem,
-    focusInput,
-  ]);
+  }, [items, selectedIndex, editMode, editValue, applyRowEdit, focusInput]);
 
   const handleEditKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>, index: number) => {
@@ -67,16 +65,9 @@ export function useTableNavigation<T extends { id: string }>({
 
         const value = editValue;
         const item = items[index];
-        
+
         if (item && !isNaN(value) && value >= 0) {
-          if (editMode === 'qty' && onUpdateQty) {
-            if (value === 0 && onRemoveItem) onRemoveItem(item.id);
-            else onUpdateQty(item.id, value);
-          } else if (editMode === 'harga' && onUpdateHarga) {
-            onUpdateHarga(item.id, value);
-          } else if (editMode === 'harga_jual' && onUpdateHargaJual) {
-            onUpdateHargaJual(item.id, value);
-          }
+          applyRowEdit(item, editMode, value);
         }
 
         let nextIndex = index;
@@ -127,10 +118,10 @@ export function useTableNavigation<T extends { id: string }>({
       items,
       editMode,
       editValue,
+      applyRowEdit,
       onUpdateQty,
       onUpdateHarga,
       onUpdateHargaJual,
-      onRemoveItem,
       focusInput,
     ]
   );

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { DateRangePicker } from './DateRangePicker';
 
@@ -61,5 +61,70 @@ describe('DateRangePicker Accessibility', () => {
     const popover = screen.getByRole('dialog');
     expect(popover).toBeInTheDocument();
     expect(popover).toHaveAttribute('aria-label', 'Pilih rentang tanggal');
+  });
+
+  it('closes popover when Escape key is pressed', async () => {
+    render(
+      <DateRangePicker
+        startDate="2026-07-01"
+        endDate="2026-07-07"
+        onChange={vi.fn()}
+        label="Pilih Periode Laporan"
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /1 Jul - 7 Jul/i });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('traps focus inside popover and restores focus to trigger when closed', async () => {
+    render(
+      <DateRangePicker
+        startDate="2026-07-01"
+        endDate="2026-07-07"
+        onChange={vi.fn()}
+        label="Pilih Periode Laporan"
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /1 Jul - 7 Jul/i });
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    const popover = screen.getByRole('dialog');
+    const focusable = Array.from(
+      popover.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    expect(focusable.length).toBeGreaterThan(1);
+
+    const firstFocusable = focusable[0];
+    const lastFocusable = focusable[focusable.length - 1];
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(firstFocusable);
+    });
+
+    lastFocusable.focus();
+    fireEvent.keyDown(document, { key: 'Tab', bubbles: true, cancelable: true });
+    expect(document.activeElement).toBe(firstFocusable);
+
+    firstFocusable.focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    expect(document.activeElement).toBe(lastFocusable);
+
+    fireEvent.click(screen.getByRole('button', { name: /Tutup dialog/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 });

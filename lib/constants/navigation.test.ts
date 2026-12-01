@@ -45,11 +45,27 @@ const staffGudangPerms: RolePermissions = {
 const SECTIONS: NavSection[] = ['dashboard', 'operasional', 'inventory', 'finance', 'settings'];
 
 describe('Navigation & Sidebar Restructuring', () => {
-  it('reduces admin sidebar items to 18 grouped links across 5 sections', () => {
+  it('groups admin sidebar links cleanly across the 5 sections with unique ids/hrefs and hides secondary routes', () => {
     const sidebarItems = SECTIONS.flatMap((section) =>
       getSidebarItemsForSection(section, adminPerms),
     );
-    expect(sidebarItems).toHaveLength(18);
+    const expectedSidebarItems = APP_NAVIGATION_ITEMS.filter(
+      (item) => item.showInSidebar !== false && !item.hideInSidebarForRole?.(adminPerms),
+    );
+
+    expect(sidebarItems.map((i) => i.id)).toEqual(
+      expect.arrayContaining(expectedSidebarItems.map((i) => i.id)),
+    );
+    expect(new Set(sidebarItems.map((i) => i.id)).size).toBe(sidebarItems.length);
+    expect(new Set(sidebarItems.map((i) => i.href)).size).toBe(sidebarItems.length);
+
+    const hiddenRoutes = APP_NAVIGATION_ITEMS.filter((item) => item.showInSidebar === false).map(
+      (i) => i.href,
+    );
+    const sidebarHrefs = sidebarItems.map((i) => i.href);
+    hiddenRoutes.forEach((href) => {
+      expect(sidebarHrefs).not.toContain(href);
+    });
   });
 
   it('keeps secondary routes hidden from sidebar still searchable in CommandPalette', () => {

@@ -109,7 +109,7 @@ export const ItemCart = React.memo(function ItemCart({
 
             return (
               <tr
-                key={`${item.id}-${index}`}
+                key={item.lineId ?? `${item.id}-${index}`}
                 className={`transition-colors ${selectedIndex === index ? 'bg-brand-50/50 dark:bg-brand-900/30' : 'hover:bg-white/50 dark:hover:bg-neutral-800/50'}`}
               >
                 <td className="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400">
@@ -324,7 +324,7 @@ export const ItemCart = React.memo(function ItemCart({
                 )}
                 <td className="px-4 py-3 text-center">
                   <button
-                    onClick={() => removeItem(item.id)}
+                    onClick={() => removeItem(item.lineId ?? item.id)}
                     className="btn-press rounded-xl p-2 text-lg text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-900/30 dark:hover:text-red-300"
                   >
                     <IconX size={18} />
@@ -351,11 +351,11 @@ export const ItemCart = React.memo(function ItemCart({
 
           return (
             <div
-              key={`${item.id}-${index}-mobile`}
+              key={item.lineId ? `${item.lineId}-mobile` : `${item.id}-${index}-mobile`}
               className="relative rounded-2xl border border-neutral-200/50 bg-white/50 p-2.5 shadow-sm backdrop-blur-md transition-all sm:p-4 dark:border-neutral-800/50 dark:bg-neutral-950/50"
             >
               <button
-                onClick={() => removeItem(item.id)}
+                onClick={() => removeItem(item.lineId ?? item.id)}
                 className="btn-press absolute top-3 right-3 rounded-xl p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-900/30 dark:hover:text-red-300"
               >
                 <IconX size={18} />

@@ -14,6 +14,8 @@ vi.mock('@/lib/api/auth-guard', () => ({
 }));
 
 import { POST as createPrintJob } from '../_handlers/print/create';
+import { GET as getPrintHistory } from '../_handlers/print/history';
+import { GET as getPendingPrintJobs } from '../_handlers/print/jobs-pending';
 import { PATCH as updatePrintJob } from '../_handlers/print/job-by-id';
 import { GET as getTemplates, POST as createTemplate } from '../_handlers/templates/index';
 import { PUT as updateTemplate, DELETE as deleteTemplate } from '../_handlers/templates/by-id';
@@ -66,6 +68,51 @@ describe('API /api/print & /api/templates', () => {
         }),
       );
       expect(res.status).toBe(400);
+    });
+
+    it('rejects cross-branch gudang_id for non-admin with 403 and creates job on valid request', async () => {
+      const otherBranch = '999e4567-e89b-42d3-a456-426614174999';
+      const forbiddenRes = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            payload_json: { barcode: '123' },
+            gudang_id: otherBranch,
+          }),
+        }),
+      );
+      expect(forbiddenRes.status).toBe(403);
+
+      const insertMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'job-1', gudang_id: VALID_UUID, status: 'Pending' },
+            error: null,
+          }),
+        }),
+      });
+      createAdminClientMock.mockReturnValue({
+        from: () => ({ insert: insertMock }),
+      });
+
+      const okRes = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            payload_json: { barcode: '123' },
+          }),
+        }),
+      );
+      expect(okRes.status).toBe(200);
+      expect(insertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          template_id: VALID_UUID,
+          gudang_id: VALID_UUID,
+          status: 'Pending',
+        }),
+      );
     });
   });
 
@@ -124,6 +171,128 @@ describe('API /api/print & /api/templates', () => {
       );
       expect(forbiddenRes.status).toBe(403);
     });
+
+    it('updates job to Done with printed_at and resets fields when reverted to Pending', async () => {
+      const updateMock = vi.fn().mockReturnValue({
+        eq: () => ({
+          select: () => ({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: { id: VALID_UUID, status: 'Done' },
+              error: null,
+            }),
+          }),
+        }),
+      });
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: VALID_UUID, gudang_id: VALID_UUID, status: 'Printing' },
+                error: null,
+              }),
+            }),
+          }),
+          update: updateMock,
+        }),
+      });
+
+      const doneRes = await updatePrintJob(
+        new Request(`http://localhost/api/print/jobs/${VALID_UUID}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'Done', device_name: 'Thermal-1' }),
+        }),
+        { params: Promise.resolve({ id: VALID_UUID }) },
+      );
+      expect(doneRes.status).toBe(200);
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'Done',
+          device_name: 'Thermal-1',
+          printed_at: expect.any(String),
+        }),
+      );
+
+      updateMock.mockClear();
+      const pendingRes = await updatePrintJob(
+        new Request(`http://localhost/api/print/jobs/${VALID_UUID}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'Pending' }),
+        }),
+        { params: Promise.resolve({ id: VALID_UUID }) },
+      );
+      expect(pendingRes.status).toBe(200);
+      expect(updateMock).toHaveBeenCalledWith({
+        status: 'Pending',
+        device_name: null,
+        error_message: null,
+        printed_at: null,
+      });
+    });
+  });
+
+  describe('GET /api/print/history & /api/print/jobs/pending', () => {
+    it('validates history filters, isolates non-admin branch, and returns paginated history', async () => {
+      const badDate = await getPrintHistory(
+        new Request('http://localhost/api/print/history?startDate=01-01-2026'),
+      );
+      expect(badDate.status).toBe(400);
+
+      const crossBranch = await getPrintHistory(
+        new Request(
+          'http://localhost/api/print/history?gudang_id=999e4567-e89b-42d3-a456-426614174999',
+        ),
+      );
+      expect(crossBranch.status).toBe(403);
+
+      const rangeMock = vi.fn().mockResolvedValue({
+        data: [{ id: 'job-1', status: 'Done' }],
+        error: null,
+        count: 1,
+      });
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              order: () => ({ range: rangeMock }),
+            }),
+          }),
+        }),
+      });
+
+      const okRes = await getPrintHistory(new Request('http://localhost/api/print/history'));
+      expect(okRes.status).toBe(200);
+      expect(await okRes.json()).toMatchObject({
+        history: [{ id: 'job-1', status: 'Done' }],
+        pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+      });
+    });
+
+    it('rejects invalid gudang_id and returns pending jobs for authorized branch', async () => {
+      const badRes = await getPendingPrintJobs(
+        new Request('http://localhost/api/print/jobs/pending?gudang_id=bad'),
+      );
+      expect(badRes.status).toBe(400);
+
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                order: vi.fn().mockResolvedValue({
+                  data: [{ id: 'job-pending', status: 'Pending' }],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      });
+
+      const okRes = await getPendingPrintJobs(new Request('http://localhost/api/print/jobs/pending'));
+      expect(okRes.status).toBe(200);
+      expect(await okRes.json()).toEqual({ jobs: [{ id: 'job-pending', status: 'Pending' }] });
+    });
   });
 
   describe('/api/templates & /api/templates/[id]', () => {
@@ -151,14 +320,55 @@ describe('API /api/print & /api/templates', () => {
         }),
       );
       expect(postRes.status).toBe(403);
-    });
 
-    it('rejects DELETE when template is referenced by print jobs', async () => {
+      verifyAdminMock.mockResolvedValue({
+        user: { id: 'admin-1' },
+        profile: { id: 'admin-1', roles: ['admin'], default_gudang_id: null },
+        error: null,
+      });
+      const badBodyRes = await createTemplate(
+        new Request('http://localhost/api/templates', {
+          method: 'POST',
+          body: JSON.stringify({ name: '' }),
+        }),
+      );
+      expect(badBodyRes.status).toBe(400);
+
       createAdminClientMock.mockReturnValue({
         from: () => ({
-          select: () => ({
-            eq: vi.fn().mockResolvedValue({ count: 3, error: null }),
+          insert: () => ({
+            select: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: { id: VALID_UUID, name: 'Label Harga', language: 'TSPL' },
+                error: null,
+              }),
+            }),
           }),
+        }),
+      });
+      const okPostRes = await createTemplate(
+        new Request('http://localhost/api/templates', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: 'Label Harga',
+            language: 'TSPL',
+            content_json: { width: 40 },
+          }),
+        }),
+      );
+      expect(okPostRes.status).toBe(200);
+      expect(await okPostRes.json()).toEqual({
+        template: { id: VALID_UUID, name: 'Label Harga', language: 'TSPL' },
+      });
+    });
+
+    it('rejects DELETE when template is referenced by print jobs and deletes when unused', async () => {
+      const eqCountMock = vi.fn().mockResolvedValue({ count: 3, error: null });
+      const eqDeleteMock = vi.fn().mockResolvedValue({ error: null });
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({ eq: eqCountMock }),
+          delete: () => ({ eq: eqDeleteMock }),
         }),
       });
 
@@ -168,6 +378,14 @@ describe('API /api/print & /api/templates', () => {
       expect(res.status).toBe(400);
       const json = await res.json();
       expect(json.error).toMatch(/used by existing print jobs/);
+
+      eqCountMock.mockResolvedValueOnce({ count: 0, error: null });
+      const okRes = await deleteTemplate(
+        new Request(`http://localhost/api/templates/${VALID_UUID}`),
+        { params: Promise.resolve({ id: VALID_UUID }) },
+      );
+      expect(okRes.status).toBe(200);
+      expect(eqDeleteMock).toHaveBeenCalledWith('id', VALID_UUID);
     });
 
     it('rejects PUT with invalid UUID or malformed body', async () => {

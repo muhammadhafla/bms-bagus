@@ -10,16 +10,16 @@ export function createError(message: string, details?: string): ApiError {
 }
 
 let refreshPromise: Promise<boolean> | null = null;
-async function ensureSession(): Promise<boolean> {
+function ensureSession(): Promise<boolean> {
   if (refreshPromise) return refreshPromise;
 
-  const { useAuthStore } = await import('@/lib/auth');
-  refreshPromise = useAuthStore
-    .getState()
-    .refreshSession()
-    .finally(() => {
-      refreshPromise = null;
-    });
+  // Assign synchronously before dynamic import so concurrent callers in the same tick share one refresh
+  refreshPromise = (async () => {
+    const { useAuthStore } = await import('@/lib/auth');
+    return await useAuthStore.getState().refreshSession();
+  })().finally(() => {
+    refreshPromise = null;
+  });
 
   return refreshPromise;
 }

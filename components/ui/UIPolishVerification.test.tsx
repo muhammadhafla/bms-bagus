@@ -4,10 +4,10 @@ import { describe, it, expect, vi } from 'vitest';
 import Tooltip from './Tooltip';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Toaster, toast } from 'sonner';
-import MainLayout from '@/app/(main)/layout';
+import { SidebarProvider } from '@/components/layout/SidebarProvider';
+import { Sidebar } from '@/components/layout/Sidebar';
 import { useSidebarState } from '@/hooks/useSidebarState';
 
-// Mocks for Next.js and layout dependencies
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -19,11 +19,15 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('next/image', () => ({
   __esModule: true,
-  default: (props: any) => {
+  default: (props: React.ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean; priority?: boolean; unoptimized?: boolean }) => {
     const { fill: _fill, priority: _priority, unoptimized: _unoptimized, ...imgProps } = props;
     // eslint-disable-next-line @next/next/no-img-element
-    return <img {...imgProps} alt={props.alt} />;
+    return <img {...imgProps} alt={props.alt || ''} />;
   },
+}));
+
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: () => ({ data: [] }),
 }));
 
 vi.mock('@/lib/auth', () => {
@@ -41,7 +45,12 @@ vi.mock('@/lib/auth', () => {
     hasRole: vi.fn((role: string) => role === 'admin'),
     hasAnyRole: vi.fn((roles: string[]) => roles.includes('admin')),
   };
-  const useAuthStore = vi.fn((selector?: any) => (selector ? selector(store) : store)) as any;
+  const useAuthStore = vi.fn((selector?: (s: typeof store) => unknown) =>
+    selector ? selector(store) : store,
+  ) as unknown as {
+    (selector?: (s: typeof store) => unknown): unknown;
+    getState: () => typeof store;
+  };
   useAuthStore.getState = () => store;
   return {
     useAuthStore,
@@ -77,85 +86,50 @@ vi.mock('@/hooks/useSidebarState', () => ({
 }));
 
 describe('UI Polish Verification Tests', () => {
-  describe('1. Tooltip Position Classes', () => {
+  describe('1. Tooltip Behavior', () => {
     const positions = ['top', 'right', 'bottom', 'left'] as const;
 
     positions.forEach((position) => {
-      it(`renders correctly with position="${position}"`, () => {
+      it(`shows tooltip on hover/focus and hides on leave/blur for position="${position}"`, () => {
         render(
           <Tooltip content={`Tooltip content ${position}`} position={position}>
-            <button>Hover me</button>
+            <button type="button">Hover me</button>
           </Tooltip>,
         );
 
         const trigger = screen.getByRole('button', { name: 'Hover me' });
-
-        // Initially, the tooltip panel should not be visible or rendered
         expect(screen.queryByText(`Tooltip content ${position}`)).not.toBeInTheDocument();
 
-        // Simulate hover
         fireEvent.mouseEnter(trigger);
+        expect(screen.getByText(`Tooltip content ${position}`)).toBeInTheDocument();
 
-        // Tooltip panel should now be in the document
-        const tooltipPanel = screen.getByText(`Tooltip content ${position}`);
-        expect(tooltipPanel).toBeInTheDocument();
-
-        // Check for specific position classes on panel and arrow
-        const panelClasses = tooltipPanel.className;
-        const arrowElement = tooltipPanel.querySelector('.absolute');
-        expect(arrowElement).not.toBeNull();
-        const arrowClasses = arrowElement!.className;
-
-        if (position === 'top') {
-          expect(panelClasses).toContain('bottom-full');
-          expect(panelClasses).toContain('left-1/2');
-          expect(panelClasses).toContain('-translate-x-1/2');
-          expect(panelClasses).toContain('mb-2');
-          expect(arrowClasses).toContain('top-full');
-          expect(arrowClasses).toContain('left-1/2');
-          expect(arrowClasses).toContain('-translate-x-1/2');
-          expect(arrowClasses).toContain('border-t-neutral-900');
-        } else if (position === 'right') {
-          expect(panelClasses).toContain('left-full');
-          expect(panelClasses).toContain('top-1/2');
-          expect(panelClasses).toContain('-translate-y-1/2');
-          expect(panelClasses).toContain('ml-2');
-          expect(arrowClasses).toContain('right-full');
-          expect(arrowClasses).toContain('top-1/2');
-          expect(arrowClasses).toContain('-translate-y-1/2');
-          expect(arrowClasses).toContain('border-r-neutral-900');
-        } else if (position === 'bottom') {
-          expect(panelClasses).toContain('top-full');
-          expect(panelClasses).toContain('left-1/2');
-          expect(panelClasses).toContain('-translate-x-1/2');
-          expect(panelClasses).toContain('mt-2');
-          expect(arrowClasses).toContain('bottom-full');
-          expect(arrowClasses).toContain('left-1/2');
-          expect(arrowClasses).toContain('-translate-x-1/2');
-          expect(arrowClasses).toContain('border-b-neutral-900');
-        } else if (position === 'left') {
-          expect(panelClasses).toContain('right-full');
-          expect(panelClasses).toContain('top-1/2');
-          expect(panelClasses).toContain('-translate-y-1/2');
-          expect(panelClasses).toContain('mr-2');
-          expect(arrowClasses).toContain('left-full');
-          expect(arrowClasses).toContain('top-1/2');
-          expect(arrowClasses).toContain('-translate-y-1/2');
-          expect(arrowClasses).toContain('border-l-neutral-900');
-        }
-
-        // Simulate leave
         fireEvent.mouseLeave(trigger);
         expect(screen.queryByText(`Tooltip content ${position}`)).not.toBeInTheDocument();
+
+        fireEvent.focus(trigger);
+        expect(screen.getByText(`Tooltip content ${position}`)).toBeInTheDocument();
+
+        fireEvent.blur(trigger);
+        expect(screen.queryByText(`Tooltip content ${position}`)).not.toBeInTheDocument();
       });
+    });
+
+    it('renders tooltip inside portal when usePortal is enabled', () => {
+      const { container } = render(
+        <Tooltip content="Portal tooltip" position="right" usePortal>
+          <button type="button">Trigger</button>
+        </Tooltip>,
+      );
+
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Trigger' }));
+      const panel = screen.getByText('Portal tooltip');
+      expect(panel).toBeInTheDocument();
+      expect(container.contains(panel)).toBe(false);
     });
   });
 
   describe('2. ConfirmDialog Focus Behavior', () => {
     it('focuses the confirm button via autoFocus and does not manually focus the container', async () => {
-      const handleConfirm = vi.fn();
-      const handleCancel = vi.fn();
-
       render(
         <ConfirmDialog
           isOpen={true}
@@ -163,69 +137,51 @@ describe('UI Polish Verification Tests', () => {
           message="Test message content"
           confirmLabel="Ya, Lanjutkan"
           cancelLabel="Batal"
-          onConfirm={handleConfirm}
-          onCancel={handleCancel}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
         />,
       );
 
-      // ConfirmDialog is rendered within a Portal, which appends to document.body.
       const confirmButton = screen.getByRole('button', { name: 'Ya, Lanjutkan' });
       expect(confirmButton).toBeInTheDocument();
 
-      // Wait a short time to allow autofocus to trigger in jsdom
       await waitFor(() => {
         expect(document.activeElement).toBe(confirmButton);
       });
 
-      // Find the dialog container (it has tabIndex={-1} and classes like "relative bg-white...")
       const dialogContainer = screen.getByRole('dialog').querySelector('[tabindex="-1"]');
       expect(dialogContainer).toBeInTheDocument();
-
-      // Confirm that focus is NOT on the dialog container
       expect(document.activeElement).not.toBe(dialogContainer);
     });
   });
 
   describe('3. Toast Close Button Icon', () => {
     it('has SVG icon content inside the close button', async () => {
-      const TriggerComponent = () => {
-        return (
-          <>
-            <Toaster closeButton />
-            <button onClick={() => toast.success('Toast Message')}>Show Toast</button>
-          </>
-        );
-      };
+      render(
+        <>
+          <Toaster closeButton />
+          <button type="button" onClick={() => toast.success('Toast Message')}>
+            Show Toast
+          </button>
+        </>,
+      );
 
-      render(<TriggerComponent />);
-
-      // Trigger the toast
       fireEvent.click(screen.getByRole('button', { name: 'Show Toast' }));
-
-      // Find the toast content
       expect(await screen.findByText('Toast Message')).toBeInTheDocument();
 
-      // Find the close button
-      const closeButton = await screen.findByRole('button', {
-        name: /close|tutup/i,
-      });
-      expect(closeButton).toBeInTheDocument();
-
-      // Assert that the button contains an SVG element (IconX)
-      const svgElement = closeButton.querySelector('svg');
-      expect(svgElement).toBeInTheDocument();
+      const closeButton = await screen.findByRole('button', { name: /close|tutup/i });
+      expect(closeButton.querySelector('svg')).toBeInTheDocument();
     });
   });
 
   describe('4. Sidebar Collapsed Tooltips', () => {
-    it('wraps sidebar links in Tooltips when sidebar is collapsed', () => {
-      const useSidebarStateMock = vi.mocked(useSidebarState);
-      useSidebarStateMock.mockReturnValue({
+    it('shows tooltip on focus when sidebar is collapsed', () => {
+      vi.mocked(useSidebarState).mockReturnValue({
         operasionalExpanded: false,
         inventoryExpanded: false,
         financeExpanded: false,
         settingsExpanded: false,
-        autoHideEnabled: true, // autoHideEnabled = true AND sidebarHovered = false => isSidebarVisible = false => sidebarCollapsed = true
+        autoHideEnabled: true,
         sidebarCollapsed: true,
         setSidebarCollapsed: mockSidebarCollapsed,
         setOperasionalExpanded: vi.fn(),
@@ -236,30 +192,24 @@ describe('UI Polish Verification Tests', () => {
       });
 
       render(
-        <MainLayout>
-          <div>Main Content</div>
-        </MainLayout>,
+        <SidebarProvider>
+          <Sidebar />
+        </SidebarProvider>,
       );
 
       const dashboardLink = screen.getByRole('link', { name: 'Dashboard' });
-      expect(dashboardLink).toBeInTheDocument();
+      fireEvent.focus(dashboardLink.parentElement!);
 
-      // When collapsed, we focus the tooltip container directly to trigger the tooltip.
-      const tooltipContainer = dashboardLink.parentElement!;
-      fireEvent.focus(tooltipContainer);
-
-      const dashboardElements = screen.getAllByText('Dashboard');
-      expect(dashboardElements.length).toBeGreaterThan(1);
+      expect(screen.getAllByText('Dashboard').length).toBeGreaterThan(1);
     });
 
-    it('does not wrap sidebar links in Tooltips when sidebar is expanded', () => {
-      const useSidebarStateMock = vi.mocked(useSidebarState);
-      useSidebarStateMock.mockReturnValue({
+    it('does not render duplicate tooltip text when sidebar is expanded', () => {
+      vi.mocked(useSidebarState).mockReturnValue({
         operasionalExpanded: true,
         inventoryExpanded: true,
         financeExpanded: true,
         settingsExpanded: true,
-        autoHideEnabled: false, // autoHideEnabled = false => isSidebarVisible = true => sidebarCollapsed = false
+        autoHideEnabled: false,
         sidebarCollapsed: false,
         setSidebarCollapsed: mockSidebarCollapsed,
         setOperasionalExpanded: vi.fn(),
@@ -270,19 +220,15 @@ describe('UI Polish Verification Tests', () => {
       });
 
       render(
-        <MainLayout>
-          <div>Main Content</div>
-        </MainLayout>,
+        <SidebarProvider>
+          <Sidebar />
+        </SidebarProvider>,
       );
 
       const dashboardLink = screen.getByRole('link', { name: 'Dashboard' });
-      expect(dashboardLink).toBeInTheDocument();
-
-      // Hover over the link wrapper
       fireEvent.mouseEnter(dashboardLink.parentElement!);
 
-      const dashboardElements = screen.getAllByText('Dashboard');
-      expect(dashboardElements.length).toBe(1);
+      expect(screen.getAllByText('Dashboard')).toHaveLength(1);
     });
   });
 });

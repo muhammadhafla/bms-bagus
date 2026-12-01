@@ -119,4 +119,78 @@ describe('ledgerApi', () => {
       await expect(ledgerApi.getBukuBesarPaginated({ page: 1 })).rejects.toThrow('Query failed');
     });
   });
+
+  describe('pengeluaran_operasional CRUD', () => {
+    it('resolves default gudang_id automatically when omitted in insertPengeluaranOperasional', async () => {
+      const insertMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'exp-1', gudang_id: 'g-default', nominal: 50000 },
+            error: null,
+          }),
+        }),
+      });
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'gudang') {
+          return {
+            select: () => ({
+              eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'g-default' } }) }),
+            }),
+          };
+        }
+        if (table === 'pengeluaran_operasional') {
+          return { insert: insertMock };
+        }
+        return {};
+      });
+
+      const created = await ledgerApi.insertPengeluaranOperasional({
+        tanggal: '2026-11-30',
+        kategori: 'LISTRIK',
+        keterangan: 'Token listrik',
+        nominal: 50000,
+        metode_pembayaran: null,
+        gudang_id: null,
+      });
+
+      expect(insertMock).toHaveBeenCalledWith([
+        expect.objectContaining({ gudang_id: 'g-default', nominal: 50000 }),
+      ]);
+      expect(created.id).toBe('exp-1');
+    });
+
+    it('applies date, category, and gudang filters in getPengeluaranOperasional', async () => {
+      const chain = {
+        order: vi.fn(),
+        gte: vi.fn(),
+        lte: vi.fn(),
+        eq: vi.fn(),
+        then: undefined as unknown,
+      };
+      chain.order.mockReturnValue(chain);
+      chain.gte.mockReturnValue(chain);
+      chain.lte.mockReturnValue(chain);
+      chain.eq.mockReturnValue(chain);
+      Object.assign(chain, {
+        then: (resolve: (val: unknown) => void) =>
+          Promise.resolve({ data: [{ id: 'exp-1' }], error: null }).then(resolve),
+      });
+
+      fromMock.mockReturnValue({
+        select: () => chain,
+      });
+
+      const rows = await ledgerApi.getPengeluaranOperasional(
+        '2026-11-01',
+        '2026-11-30',
+        'LISTRIK',
+        'g-1',
+      );
+      expect(rows).toEqual([{ id: 'exp-1' }]);
+      expect(chain.gte).toHaveBeenCalledWith('tanggal', '2026-11-01');
+      expect(chain.lte).toHaveBeenCalledWith('tanggal', '2026-11-30');
+      expect(chain.eq).toHaveBeenCalledWith('kategori', 'LISTRIK');
+      expect(chain.eq).toHaveBeenCalledWith('gudang_id', 'g-1');
+    });
+  });
 });

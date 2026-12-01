@@ -11,6 +11,12 @@ import {
   levenshteinDistance,
   stringSimilarity,
   generateAutoBarcode,
+  sanitizeSearchQuery,
+  parseUTCDate,
+  formatDateWIB,
+  formatTimeWIB,
+  formatDateTimeWIB,
+  formatDateForInputWIB,
 } from './utils';
 
 describe('formatCurrency', () => {
@@ -62,11 +68,9 @@ describe('parsePrice', () => {
     expect(result).toBeLessThan(1500001);
   });
 
-  it('parse US format with comma separators fallback', () => {
-    // Karena implementasi kini memprioritaskan format Indonesia,
-    // 1,500.000 akan di-parse sebagai 1.500000
-    // Tapi kita sesuaikan test case dengan format Indonesia baru:
+  it('parses Indonesian thousand + decimal format and strips Rp prefix', () => {
     expect(parsePrice('1.500,50')).toBe(1500.5);
+    expect(parsePrice('Rp 2.500.000')).toBe(2500000);
   });
 
   it('return 0 for invalid input', () => {
@@ -194,12 +198,40 @@ describe('handleBarcodeInput', () => {
 });
 
 describe('createDebouncedHandler', () => {
-  it('should create debounced handler with cancel', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T10:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('executes immediately on leading call, coalesces rapid calls, and cancels pending trailing call', () => {
     const fn = vi.fn();
     const handler = createDebouncedHandler(fn, 100);
 
-    expect(typeof handler).toBe('function');
-    expect(typeof handler.cancel).toBe('function');
+    // Leading execution
+    handler('first');
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenLastCalledWith('first');
+
+    // Rapid subsequent calls within delay window should coalesce into trailing call
+    vi.advanceTimersByTime(30);
+    handler('second');
+    handler('third');
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(70);
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(fn).toHaveBeenLastCalledWith('third');
+
+    // Cancel pending trailing invocation
+    vi.advanceTimersByTime(20);
+    handler('cancelled');
+    handler.cancel();
+    vi.advanceTimersByTime(200);
+    expect(fn).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -257,5 +289,45 @@ describe('generateAutoBarcode', () => {
     const b2 = generateAutoBarcode();
     expect(b1).not.toBe(b2);
     expect(b1.startsWith('AUTO-')).toBe(true);
+  });
+});
+
+describe('sanitizeSearchQuery', () => {
+  it('returns empty string for null, undefined, or whitespace', () => {
+    expect(sanitizeSearchQuery(null)).toBe('');
+    expect(sanitizeSearchQuery(undefined)).toBe('');
+    expect(sanitizeSearchQuery('   ')).toBe('');
+  });
+
+  it('strips PostgREST .or() syntax delimiters while preserving normal text', () => {
+    expect(sanitizeSearchQuery('kabel,(100)%\\test')).toBe('kabel  100   test');
+    expect(sanitizeSearchQuery('  Pulpen Biru 0.5  ')).toBe('Pulpen Biru 0.5');
+  });
+});
+
+describe('WIB Date & Time formatting helpers', () => {
+  it('parseUTCDate appends Z to naive ISO timestamps but preserves date-only or offset strings', () => {
+    const naiveTimestamp = parseUTCDate('2026-07-02T02:57:36.000');
+    expect(naiveTimestamp.toISOString()).toBe('2026-07-02T02:57:36.000Z');
+
+    const withOffset = parseUTCDate('2026-07-02T09:57:36+07:00');
+    expect(withOffset.toISOString()).toBe('2026-07-02T02:57:36.000Z');
+
+    const existingDate = new Date('2026-07-02T00:00:00.000Z');
+    expect(parseUTCDate(existingDate)).toBe(existingDate);
+  });
+
+  it('formats date, time, and input date in Asia/Jakarta (WIB) and handles nullish values', () => {
+    expect(formatDateWIB(null)).toBe('-');
+    expect(formatTimeWIB(undefined)).toBe('-');
+    expect(formatDateTimeWIB('')).toBe('-');
+    expect(formatDateForInputWIB(null)).toBe('');
+
+    // 2026-11-24T17:05:09Z -> 2026-11-25 00:05:09 WIB
+    const utcNight = '2026-11-24T17:05:09';
+    expect(formatDateForInputWIB(utcNight)).toBe('2026-11-25');
+    expect(formatTimeWIB(utcNight)).toMatch(/00:05:09|0\.05\.09/);
+    expect(formatDateWIB(utcNight)).toContain('25');
+    expect(formatDateTimeWIB(utcNight)).toContain('25');
   });
 });

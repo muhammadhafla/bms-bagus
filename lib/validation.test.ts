@@ -34,6 +34,28 @@ describe('inventoryItemSchema', () => {
     const data = { nama_barang: '' };
     const result = inventoryItemSchema.safeParse(data);
     expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toContain('nama_barang');
+    }
+  });
+
+  it('should reject invalid UUID for id_kategori and nama_barang exceeding 255 chars', () => {
+    const badCategory = inventoryItemSchema.safeParse({
+      nama_barang: 'Item',
+      id_kategori: 'not-a-uuid',
+    });
+    expect(badCategory.success).toBe(false);
+    if (!badCategory.success) {
+      expect(badCategory.error.issues[0]?.path).toContain('id_kategori');
+    }
+
+    const tooLong = inventoryItemSchema.safeParse({
+      nama_barang: 'A'.repeat(256),
+    });
+    expect(tooLong.success).toBe(false);
+    if (!tooLong.success) {
+      expect(tooLong.error.issues[0]?.path).toContain('nama_barang');
+    }
   });
 });
 
@@ -44,25 +66,25 @@ describe('inventoryUpdateSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  it('should validate negative harga_jual', () => {
+  it('should reject negative harga_jual', () => {
     const data = { harga_jual: -100 };
     const result = inventoryUpdateSchema.safeParse(data);
     expect(result.success).toBe(false);
   });
 
-  it('should validate negative diskon', () => {
+  it('should reject negative diskon', () => {
     const data = { diskon: -50 };
     const result = inventoryUpdateSchema.safeParse(data);
     expect(result.success).toBe(false);
   });
 
-  it('should validate negative minimum_stock', () => {
+  it('should reject negative minimum_stock', () => {
     const data = { minimum_stock: -1 };
     const result = inventoryUpdateSchema.safeParse(data);
     expect(result.success).toBe(false);
   });
 
-  it('should validate non-integer minimum_stock', () => {
+  it('should reject non-integer minimum_stock', () => {
     const data = { minimum_stock: 1.5 };
     const result = inventoryUpdateSchema.safeParse(data);
     expect(result.success).toBe(false);
@@ -155,6 +177,38 @@ describe('pembelianItemSchema', () => {
     const result = pembelianItemSchema.safeParse(data);
     expect(result.success).toBe(true);
   });
+
+  it('should reject inconsistent harga_final compared to harga_beli minus diskon', () => {
+    const result = pembelianItemSchema.safeParse({
+      inventory_id: '123',
+      nama_barang: 'Test Item',
+      qty: 2,
+      harga_beli: 50000,
+      diskon: 5000,
+      harga_final: 40000,
+      subtotal: 80000,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toContain('harga_final');
+    }
+  });
+
+  it('should reject inconsistent subtotal compared to qty times harga_final', () => {
+    const result = pembelianItemSchema.safeParse({
+      inventory_id: '123',
+      nama_barang: 'Test Item',
+      qty: 3,
+      harga_beli: 50000,
+      diskon: 0,
+      harga_final: 50000,
+      subtotal: 100000,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toContain('subtotal');
+    }
+  });
 });
 
 describe('pembelianSubmitSchema', () => {
@@ -204,18 +258,21 @@ describe('pembelianSubmitSchema', () => {
 
   it('should reject empty items array', () => {
     const data = {
-      supplier_id: 'sup-123',
+      supplier_id: '123e4567-e89b-12d3-a456-426614174000',
       tanggal: '2024-01-01',
       items: [],
       total_supplier: 0,
     };
     const result = pembelianSubmitSchema.safeParse(data);
     expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toContain('items');
+    }
   });
 
   it('should reject empty tanggal', () => {
     const data = {
-      supplier_id: 'sup-123',
+      supplier_id: '123e4567-e89b-12d3-a456-426614174000',
       tanggal: '',
       items: [
         {
@@ -224,6 +281,7 @@ describe('pembelianSubmitSchema', () => {
           nama_barang: 'Test Item',
           qty: 10,
           harga_beli: 50000,
+          diskon: 5000,
           harga_final: 45000,
           subtotal: 450000,
         },
@@ -232,6 +290,43 @@ describe('pembelianSubmitSchema', () => {
     };
     const result = pembelianSubmitSchema.safeParse(data);
     expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toContain('tanggal');
+    }
+  });
+
+  it('should reject invalid UUID for supplier_id and gudang_id', () => {
+    const validItem = {
+      inventory_id: '123',
+      nama_barang: 'Test Item',
+      qty: 1,
+      harga_beli: 10000,
+      harga_final: 10000,
+      subtotal: 10000,
+    };
+
+    const badSupplier = pembelianSubmitSchema.safeParse({
+      supplier_id: 'sup-123',
+      tanggal: '2024-01-01',
+      items: [validItem],
+      total_supplier: 10000,
+    });
+    expect(badSupplier.success).toBe(false);
+    if (!badSupplier.success) {
+      expect(badSupplier.error.issues[0]?.path).toContain('supplier_id');
+    }
+
+    const badGudang = pembelianSubmitSchema.safeParse({
+      supplier_id: null,
+      gudang_id: 'gudang-1',
+      tanggal: '2024-01-01',
+      items: [validItem],
+      total_supplier: 10000,
+    });
+    expect(badGudang.success).toBe(false);
+    if (!badGudang.success) {
+      expect(badGudang.error.issues[0]?.path).toContain('gudang_id');
+    }
   });
 });
 

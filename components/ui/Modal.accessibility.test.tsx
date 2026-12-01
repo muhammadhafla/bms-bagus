@@ -65,8 +65,10 @@ describe('Modal Accessibility', () => {
       </Modal>,
     );
 
-    const backdrop = document.querySelector('.bg-black\\/50');
+    const dialog = screen.getByRole('dialog');
+    const backdrop = dialog.previousElementSibling as HTMLElement | null;
     expect(backdrop).toBeInTheDocument();
+    expect(backdrop).toHaveAttribute('aria-hidden', 'true');
     fireEvent.click(backdrop!);
     expect(handleClose).toHaveBeenCalledTimes(1);
   });

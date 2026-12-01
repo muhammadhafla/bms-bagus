@@ -4,9 +4,21 @@ import { InventoryItem } from '@/types/inventory';
 import { getLocalDateString } from '@/lib/utils';
 
 export interface CartItem extends InventoryItem {
+  lineId?: string;
   qty: number;
   harga_final: number;
   subtotal: number;
+}
+
+let cartLineCounter = 0;
+function createCartLineId(itemId: string): string {
+  cartLineCounter += 1;
+  return `${itemId}:${Date.now()}:${cartLineCounter}`;
+}
+
+function isTargetCartItem(items: CartItem[], item: CartItem, targetId: string): boolean {
+  const hasLineIdMatch = items.some((entry) => entry.lineId === targetId);
+  return hasLineIdMatch ? item.lineId === targetId : item.id === targetId;
 }
 
 interface PembelianStore {
@@ -45,20 +57,24 @@ export const usePembelianStore = create<PembelianStore>()(
 
       loadPembelian: (pembelian) =>
         set({
-          items: (pembelian.items || []).map((item: any) => ({
-            id: item.inventory_id || item.id,
-            barcode: item.barcode || item.kode_barcode || item.inventory?.kode_barcode || '',
-            kode_barcode: item.kode_barcode || item.barcode || item.inventory?.kode_barcode || '',
-            nama_barang: item.nama_barang,
-            qty: item.qty,
-            harga_beli: item.harga_beli,
-            harga_beli_terakhir:
-              item.harga_beli_terakhir ?? item.inventory?.harga_beli_terakhir ?? item.harga_beli ?? 0,
-            harga_jual: item.harga_jual,
-            diskon: item.diskon || 0,
-            harga_final: item.harga_final ?? item.harga_beli ?? 0,
-            subtotal: (item.harga_final ?? item.harga_beli ?? 0) * item.qty,
-          })),
+          items: (pembelian.items || []).map((item: any) => {
+            const id = item.inventory_id || item.id;
+            return {
+              lineId: createCartLineId(id),
+              id,
+              barcode: item.barcode || item.kode_barcode || item.inventory?.kode_barcode || '',
+              kode_barcode: item.kode_barcode || item.barcode || item.inventory?.kode_barcode || '',
+              nama_barang: item.nama_barang,
+              qty: item.qty,
+              harga_beli: item.harga_beli,
+              harga_beli_terakhir:
+                item.harga_beli_terakhir ?? item.inventory?.harga_beli_terakhir ?? item.harga_beli ?? 0,
+              harga_jual: item.harga_jual,
+              diskon: item.diskon || 0,
+              harga_final: item.harga_final ?? item.harga_beli ?? 0,
+              subtotal: (item.harga_final ?? item.harga_beli ?? 0) * item.qty,
+            };
+          }),
           supplierId: pembelian.supplier_id,
           tanggal: pembelian.tanggal,
           nomorNota: pembelian.nomor_nota || '',
@@ -93,6 +109,7 @@ export const usePembelianStore = create<PembelianStore>()(
             (item as any).harga_final ?? Math.max(0, (item.harga_beli || 0) - (item.diskon || 0));
           const newItem: CartItem = {
             ...item,
+            lineId: createCartLineId(item.id),
             harga_beli_terakhir: item.harga_beli_terakhir ?? item.harga_beli ?? 0,
             qty: initialQty,
             harga_final,
@@ -105,11 +122,15 @@ export const usePembelianStore = create<PembelianStore>()(
       updateQty: (id, qty) =>
         set((state) => {
           if (qty <= 0) {
-            return { items: state.items.filter((item) => item.id !== id) };
+            return {
+              items: state.items.filter((item) => !isTargetCartItem(state.items, item, id)),
+            };
           }
           return {
             items: state.items.map((item) =>
-              item.id === id ? { ...item, qty, subtotal: qty * item.harga_final } : item,
+              isTargetCartItem(state.items, item, id)
+                ? { ...item, qty, subtotal: qty * item.harga_final }
+                : item,
             ),
           };
         }),
@@ -118,7 +139,7 @@ export const usePembelianStore = create<PembelianStore>()(
         set((state) => {
           return {
             items: state.items.map((item) => {
-              if (item.id !== id) return item;
+              if (!isTargetCartItem(state.items, item, id)) return item;
               const harga_final = Math.max(0, harga - (item.diskon || 0));
               return { ...item, harga_beli: harga, harga_final, subtotal: item.qty * harga_final };
             }),
@@ -129,7 +150,7 @@ export const usePembelianStore = create<PembelianStore>()(
         set((state) => {
           return {
             items: state.items.map((item) => {
-              if (item.id !== id) return item;
+              if (!isTargetCartItem(state.items, item, id)) return item;
               return { ...item, harga_jual: harga };
             }),
           };
@@ -137,7 +158,7 @@ export const usePembelianStore = create<PembelianStore>()(
 
       removeItem: (id) =>
         set((state) => ({
-          items: state.items.filter((item) => item.id !== id),
+          items: state.items.filter((item) => !isTargetCartItem(state.items, item, id)),
         })),
 
       setSupplier: (id) => set({ supplierId: id }),

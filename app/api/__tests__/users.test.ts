@@ -74,6 +74,101 @@ describe('API /api/users*', () => {
       const json = await res.json();
       expect(json.error).toMatch(/Cabang default/);
     });
+
+    it('creates user + profile with normalized username on valid admin payload', async () => {
+      const maybeSingleMock = vi.fn().mockResolvedValue({ data: null });
+      const upsertMock = vi.fn().mockResolvedValue({ error: null });
+      const createUserMock = vi.fn().mockResolvedValue({
+        data: { user: { id: VALID_UUID, email: 'new@example.com' } },
+        error: null,
+      });
+
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({ eq: () => ({ maybeSingle: maybeSingleMock }) }),
+          upsert: upsertMock,
+        }),
+        auth: { admin: { createUser: createUserMock, deleteUser: vi.fn() } },
+      });
+
+      const res = await createUserPost(
+        new Request('http://localhost/api/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: 'new@example.com',
+            password: 'password123',
+            nama: 'Siti',
+            username: 'Siti.Admin!',
+            roles: ['finance'],
+          }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      expect(upsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: VALID_UUID,
+          username: 'siti.admin',
+          roles: ['finance'],
+        }),
+        { onConflict: 'id' },
+      );
+    });
+
+    it('rejects duplicate username with 400 and rolls back auth user if profile upsert fails', async () => {
+      const maybeSingleMock = vi.fn().mockResolvedValue({ data: { id: 'existing-id' } });
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({ eq: () => ({ maybeSingle: maybeSingleMock }) }),
+        }),
+      });
+
+      const dupRes = await createUserPost(
+        new Request('http://localhost/api/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: 'new@example.com',
+            password: 'password123',
+            nama: 'Siti',
+            username: 'taken',
+            roles: ['admin'],
+          }),
+        }),
+      );
+      expect(dupRes.status).toBe(400);
+
+      const deleteAuthUserMock = vi.fn().mockResolvedValue({ error: null });
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({ eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: null }) }) }),
+          upsert: vi.fn().mockResolvedValue({ error: new Error('db constraint') }),
+        }),
+        auth: {
+          admin: {
+            createUser: vi.fn().mockResolvedValue({
+              data: { user: { id: VALID_UUID, email: 'new@example.com' } },
+              error: null,
+            }),
+            deleteUser: deleteAuthUserMock,
+          },
+        },
+      });
+
+      const rollbackRes = await createUserPost(
+        new Request('http://localhost/api/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: 'new@example.com',
+            password: 'password123',
+            nama: 'Siti',
+            roles: ['admin'],
+          }),
+        }),
+      );
+      consoleErrorSpy.mockRestore();
+      expect(rollbackRes.status).toBe(500);
+      expect(deleteAuthUserMock).toHaveBeenCalledWith(VALID_UUID);
+    });
   });
 
   describe('PATCH & DELETE /api/users/[id]', () => {
@@ -104,6 +199,25 @@ describe('API /api/users*', () => {
         params: Promise.resolve({ id: VALID_UUID }),
       });
       expect(delRes.status).toBe(400);
+
+      const deleteAuthMock = vi.fn().mockResolvedValue({ error: null });
+      const deleteProfileEqMock = vi.fn().mockResolvedValue({ error: null });
+      verifyAdminMock.mockResolvedValue({
+        user: { id: '999e4567-e89b-42d3-a456-426614174999' },
+        profile: { id: '999e4567-e89b-42d3-a456-426614174999', roles: ['admin'], default_gudang_id: null },
+        error: null,
+      });
+      createAdminClientMock.mockReturnValue({
+        auth: { admin: { deleteUser: deleteAuthMock } },
+        from: () => ({ delete: () => ({ eq: deleteProfileEqMock }) }),
+      });
+
+      const okDelRes = await deleteUser(new Request(`http://localhost/api/users/${VALID_UUID}`), {
+        params: Promise.resolve({ id: VALID_UUID }),
+      });
+      expect(okDelRes.status).toBe(200);
+      expect(deleteAuthMock).toHaveBeenCalledWith(VALID_UUID);
+      expect(deleteProfileEqMock).toHaveBeenCalledWith('id', VALID_UUID);
     });
 
     it('returns 400 on invalid update payload or updates valid profile', async () => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { DataTable, type Column } from './DataTable/DataTable';
 
@@ -80,4 +80,47 @@ describe('DataTable Accessibility', () => {
       'descending',
     );
   }, 10000);
+
+  it('uses list and listitem roles in mobile view when onRowClick is not provided', () => {
+    render(
+      <DataTable
+        columns={columns}
+        data={data}
+        keyField="id"
+        mobileRender={(item) => <div>{item.name}</div>}
+      />,
+    );
+
+    const list = screen.getByRole('list');
+    expect(list).toBeInTheDocument();
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent('Barang A');
+    expect(items[1]).toHaveTextContent('Barang B');
+  });
+
+  it('uses role="button" with keyboard activation in mobile view when onRowClick is provided', () => {
+    const handleRowClick = vi.fn();
+    render(
+      <DataTable
+        columns={columns}
+        data={data}
+        keyField="id"
+        onRowClick={handleRowClick}
+        mobileRender={(item) => <div>{item.name}</div>}
+      />,
+    );
+
+    const list = screen.getByRole('list');
+    const items = Array.from(list.children);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveAttribute('role', 'button');
+    expect(items[0]).toHaveAttribute('tabIndex', '0');
+
+    fireEvent.keyDown(items[0], { key: 'Enter' });
+    fireEvent.keyDown(items[1], { key: ' ' });
+    expect(handleRowClick).toHaveBeenCalledTimes(2);
+    expect(handleRowClick).toHaveBeenNthCalledWith(1, data[0]);
+    expect(handleRowClick).toHaveBeenNthCalledWith(2, data[1]);
+  });
 });

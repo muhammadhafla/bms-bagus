@@ -94,4 +94,156 @@ describe('stockOpnameApi', () => {
       });
     });
   });
+
+  describe('submitForApproval', () => {
+    it('rejects submission when an item has difference != 0 without reason', async () => {
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname_items') {
+          return {
+            select: () => ({
+              eq: vi.fn().mockResolvedValue({
+                data: [
+                  { difference: 0, reason: null },
+                  { difference: -2, reason: null },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.submitForApproval('op-1');
+      expect(res.data).toBeNull();
+      expect(res.error?.message).toBe('Semua item dengan selisih harus memiliki alasan');
+    });
+
+    it('updates status to pending when all differences have reasons', async () => {
+      const updateSingleMock = vi.fn().mockResolvedValue({
+        data: { id: 'op-1', status: 'pending' },
+        error: null,
+      });
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname_items') {
+          return {
+            select: () => ({
+              eq: vi.fn().mockResolvedValue({
+                data: [{ difference: -2, reason: 'rusak' }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        if (table === 'stock_opname') {
+          return {
+            update: () => ({
+              eq: () => ({
+                select: () => ({ single: updateSingleMock }),
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.submitForApproval('op-1');
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual({ id: 'op-1', status: 'pending' });
+    });
+  });
+
+  describe('create & addItem branch stock resolution', () => {
+    it('resolves gudang_id from profile default or default gudang when omitted in create()', async () => {
+      const insertMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({ data: { id: 'op-new', gudang_id: 'g-def' }, error: null }),
+        }),
+      });
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'profiles') {
+          return {
+            select: () => ({
+              eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: { default_gudang_id: null } }) }),
+            }),
+          };
+        }
+        if (table === 'gudang') {
+          return {
+            select: () => ({
+              eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'g-def' } }) }),
+            }),
+          };
+        }
+        if (table === 'stock_opname') {
+          return { insert: insertMock };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.create({ opname_date: '2026-11-30', note: 'Bulanan' });
+      expect(res.error).toBeNull();
+      expect(insertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          gudang_id: 'g-def',
+          status: 'draft',
+          opname_date: '2026-11-30',
+        }),
+      );
+    });
+
+    it('uses branch inventory_stocks.stok when opname has gudang_id in addItem()', async () => {
+      const insertItemMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'item-new', system_stock: 15, physical_stock: 15 },
+            error: null,
+          }),
+        }),
+      });
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname') {
+          return {
+            select: () => ({
+              eq: () => ({ single: vi.fn().mockResolvedValue({ data: { gudang_id: 'g-1' }, error: null }) }),
+            }),
+          };
+        }
+        if (table === 'inventory') {
+          return {
+            select: () => ({
+              eq: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'inv-1', nama_barang: 'Kertas', stok: 99, kode_barcode: 'K1', unit: 'rim' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'inventory_stocks') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: { stok: 15 }, error: null }) }),
+              }),
+            }),
+          };
+        }
+        if (table === 'stock_opname_items') {
+          return { insert: insertItemMock };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.addItem('op-1', 'inv-1');
+      expect(res.error).toBeNull();
+      expect(insertItemMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          system_stock: 15,
+          physical_stock: 15,
+        }),
+      );
+    });
+  });
 });

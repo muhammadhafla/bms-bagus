@@ -1,0 +1,255 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const {
+  getSessionMock,
+  refreshSessionMock,
+  signInWithPasswordMock,
+  signOutMock,
+  onAuthStateChangeMock,
+  fromMock,
+} = vi.hoisted(() => ({
+  getSessionMock: vi.fn(),
+  refreshSessionMock: vi.fn(),
+  signInWithPasswordMock: vi.fn(),
+  signOutMock: vi.fn(),
+  onAuthStateChangeMock: vi.fn(),
+  fromMock: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: getSessionMock,
+      refreshSession: refreshSessionMock,
+      signInWithPassword: signInWithPasswordMock,
+      signOut: signOutMock,
+      onAuthStateChange: onAuthStateChangeMock,
+    },
+    from: fromMock,
+  },
+}));
+
+import { useAuthStore } from '../auth';
+
+const baseProfile = {
+  id: 'u-1',
+  nama: 'Tester',
+  roles: ['kasir'],
+  default_gudang_id: 'g-1',
+  created_at: '2026-01-01T00:00:00Z',
+};
+
+describe('useAuthStore', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    onAuthStateChangeMock.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } });
+    fromMock.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          single: vi.fn().mockResolvedValue({ data: baseProfile, error: null }),
+        }),
+      }),
+    });
+    useAuthStore.setState({
+      user: null,
+      profile: null,
+      loading: false,
+      initialized: false,
+      isRefreshing: false,
+      sessionExpiryTime: null,
+      sessionWarningShown: false,
+      sessionWarningTimerId: null,
+      initTimeoutId: null,
+      authSubscription: null,
+    });
+  });
+
+  describe('role helpers', () => {
+    it('treats admin as having all roles and resolves kepala_cabang/kepala_gudang alias', () => {
+      useAuthStore.setState({
+        profile: { ...baseProfile, roles: ['admin'] },
+      });
+      expect(useAuthStore.getState().isAdmin()).toBe(true);
+      expect(useAuthStore.getState().hasRole('finance')).toBe(true);
+      expect(useAuthStore.getState().hasAnyRole(['kasir'])).toBe(true);
+      expect(useAuthStore.getState().isStaff()).toBe(false);
+
+      useAuthStore.setState({
+        profile: { ...baseProfile, roles: ['kepala_gudang'] },
+      });
+      expect(useAuthStore.getState().isAdmin()).toBe(false);
+      expect(useAuthStore.getState().hasRole('kepala_cabang')).toBe(true);
+      expect(useAuthStore.getState().isKepalaGudang()).toBe(true);
+      expect(useAuthStore.getState().hasRole('finance')).toBe(false);
+      expect(useAuthStore.getState().isStaff()).toBe(true);
+    });
+
+    it('returns false when profile is missing', () => {
+      expect(useAuthStore.getState().hasRole('kasir')).toBe(false);
+      expect(useAuthStore.getState().hasAnyRole(['kasir'])).toBe(false);
+    });
+  });
+
+  describe('_setProfileIfLatest', () => {
+    it('ignores stale fetch IDs, null profiles, or mismatched users', () => {
+      useAuthStore.setState({ user: { id: 'u-1' } as any, profile: null });
+
+      // Non-latest fetchId should be ignored
+      useAuthStore.getState()._setProfileIfLatest(999, baseProfile, 'u-1');
+      expect(useAuthStore.getState().profile).toBeNull();
+
+      // Mismatched userId should be ignored even with fetchId 0
+      useAuthStore.getState()._setProfileIfLatest(0, baseProfile, 'other-user');
+      expect(useAuthStore.getState().profile).toBeNull();
+
+      // Null profile should be ignored
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      useAuthStore.getState()._setProfileIfLatest(0, null, 'u-1');
+      expect(useAuthStore.getState().profile).toBeNull();
+      errSpy.mockRestore();
+
+      // Matching latest fetchId + user updates profile
+      useAuthStore.getState()._setProfileIfLatest(0, baseProfile, 'u-1');
+      expect(useAuthStore.getState().profile).toEqual(baseProfile);
+    });
+  });
+
+  describe('refreshSession', () => {
+    it('reuses existing fresh session (>2 min remaining) without calling supabase.auth.refreshSession', async () => {
+      const freshExpiresAt = Math.floor(Date.now() / 1000) + 600;
+      useAuthStore.setState({ user: { id: 'u-1' } as any, profile: baseProfile });
+      getSessionMock.mockResolvedValue({
+        data: {
+          session: {
+            user: { id: 'u-1' },
+            expires_at: freshExpiresAt,
+          },
+        },
+      });
+
+      const ok = await useAuthStore.getState().refreshSession();
+      expect(ok).toBe(true);
+      expect(refreshSessionMock).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().isRefreshing).toBe(false);
+      expect(useAuthStore.getState().initialized).toBe(true);
+    });
+
+    it('calls supabase.auth.refreshSession when near expiry and clears auth on failure while online', async () => {
+      const staleExpiresAt = Math.floor(Date.now() / 1000) + 30;
+      useAuthStore.setState({ user: { id: 'u-1' } as any, profile: baseProfile });
+      getSessionMock.mockResolvedValue({
+        data: { session: { user: { id: 'u-1' }, expires_at: staleExpiresAt } },
+      });
+      refreshSessionMock.mockResolvedValue({
+        data: { session: null },
+        error: new Error('Refresh token revoked'),
+      });
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const ok = await useAuthStore.getState().refreshSession();
+      expect(ok).toBe(false);
+      expect(refreshSessionMock).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(useAuthStore.getState().profile).toBeNull();
+      errSpy.mockRestore();
+    });
+  });
+
+  describe('initialize, signIn, signOut & checkAndRefreshSession', () => {
+    it('handles SIGNED_IN and SIGNED_OUT events via initialize() and prevents duplicate subscriptions', async () => {
+      let authCallback!: (event: string, session: any) => Promise<void>;
+      const unsubscribeMock = vi.fn();
+      onAuthStateChangeMock.mockImplementation((cb: any) => {
+        authCallback = cb;
+        return { data: { subscription: { unsubscribe: unsubscribeMock } } };
+      });
+
+      await useAuthStore.getState().initialize();
+      expect(onAuthStateChangeMock).toHaveBeenCalledTimes(1);
+
+      // Re-initializing while active should be a no-op
+      useAuthStore.setState({ initialized: true });
+      await useAuthStore.getState().initialize();
+      expect(onAuthStateChangeMock).toHaveBeenCalledTimes(1);
+
+      await authCallback('SIGNED_IN', {
+        user: { id: 'u-1' },
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+      });
+      await vi.waitFor(() => {
+        expect(useAuthStore.getState().profile).toEqual(baseProfile);
+      });
+
+      await authCallback('SIGNED_OUT', null);
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(useAuthStore.getState().profile).toBeNull();
+
+      useAuthStore.getState().cleanup();
+      expect(unsubscribeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('signIn blocks concurrent attempts, returns error on failure, and sets user on success', async () => {
+      useAuthStore.setState({ loading: true });
+      const concurrent = await useAuthStore.getState().signIn('a@b.com', '123456');
+      expect(concurrent).toEqual({
+        success: false,
+        error: 'Masih memproses permintaan sebelumnya',
+      });
+
+      useAuthStore.setState({ loading: false, isRefreshing: false });
+      signInWithPasswordMock.mockResolvedValueOnce({
+        data: { user: null, session: null },
+        error: { message: 'Invalid login credentials' },
+      });
+      const failed = await useAuthStore.getState().signIn('a@b.com', 'wrong');
+      expect(failed).toEqual({ success: false, error: 'Invalid login credentials' });
+
+      signInWithPasswordMock.mockResolvedValueOnce({
+        data: {
+          user: { id: 'u-1', email: 'a@b.com' },
+          session: { expires_at: Math.floor(Date.now() / 1000) + 3600 },
+        },
+        error: null,
+      });
+      const ok = await useAuthStore.getState().signIn('a@b.com', 'secret123');
+      expect(ok).toEqual({ success: true });
+      expect(useAuthStore.getState().user?.id).toBe('u-1');
+    });
+
+    it('signOut clears state and Supabase auth keys from storage', async () => {
+      window.localStorage.setItem('sb-test-auth-token', 'abc');
+      window.sessionStorage.setItem('supabase.auth.token', 'def');
+      signOutMock.mockResolvedValue({ error: null });
+      useAuthStore.setState({ user: { id: 'u-1' } as any, profile: baseProfile });
+
+      await useAuthStore.getState().signOut();
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(window.localStorage.getItem('sb-test-auth-token')).toBeNull();
+      expect(window.sessionStorage.getItem('supabase.auth.token')).toBeNull();
+    });
+
+    it('checkAndRefreshSession triggers proactive refresh when token expires in under 2 minutes', async () => {
+      const expiringSoon = Math.floor(Date.now() / 1000) + 60;
+      const freshExpires = Math.floor(Date.now() / 1000) + 3600;
+      useAuthStore.setState({ user: { id: 'u-1' } as any, profile: baseProfile });
+
+      getSessionMock
+        .mockResolvedValueOnce({
+          data: { session: { user: { id: 'u-1' }, expires_at: expiringSoon } },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: { session: { user: { id: 'u-1' }, expires_at: expiringSoon } },
+          error: null,
+        });
+      refreshSessionMock.mockResolvedValueOnce({
+        data: { session: { user: { id: 'u-1' }, expires_at: freshExpires } },
+        error: null,
+      });
+
+      const ok = await useAuthStore.getState().checkAndRefreshSession();
+      expect(ok).toBe(true);
+      expect(refreshSessionMock).toHaveBeenCalledTimes(1);
+    });
+  });
+});

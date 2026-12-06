@@ -41,7 +41,7 @@ import { formatDateWIB, parseUTCDate } from '@/lib/utils';
 type StatusFilter = 'all' | 'active' | 'inactive';
 type SortField = 'nama' | 'kontak' | 'alamat' | 'is_active' | 'created_at';
 
-const LIMIT = 10;
+const LIMIT = 50;
 
 function SupplierAccessDenied() {
   return (

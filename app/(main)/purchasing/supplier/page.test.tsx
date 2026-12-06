@@ -281,4 +281,31 @@ describe('SupplierPage', () => {
       expect(supplierApi.setActive).toHaveBeenCalledWith('sup-1', false);
     });
   });
+
+  it('paginates with 50 items per page', async () => {
+    const manySuppliers: Supplier[] = Array.from({ length: 55 }, (_, i) => ({
+      id: `sup-${i + 1}`,
+      nama: `Supplier ${String(i + 1).padStart(2, '0')}`,
+      kontak: null,
+      alamat: null,
+      is_active: true,
+      created_at: null,
+    }));
+    (supplierApi.getAll as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: manySuppliers,
+      error: null,
+    });
+
+    renderWithQueryClient();
+    await waitFor(() => {
+      expect(screen.getAllByText('Supplier 01').length).toBeGreaterThan(0);
+    });
+
+    expect(screen.getAllByText('Supplier 50').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Supplier 51')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(screen.getAllByText('Supplier 51').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Supplier 01')).not.toBeInTheDocument();
+  });
 });

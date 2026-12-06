@@ -23,6 +23,12 @@ export interface DeleteSupplierResult {
   reason?: 'foreign_key';
 }
 
+export interface SupplierCanDeleteResult {
+  can_delete: boolean;
+  pembelian_count: number;
+  return_count: number;
+}
+
 export const supplierApi = {
   async getAll(options?: { activeOnly?: boolean }) {
     return safeQuery<Supplier[]>(async () => {
@@ -122,6 +128,16 @@ export const supplierApi = {
       },
       { isMutation: true },
     );
+  },
+
+  async checkCanDelete(id: string) {
+    return safeQuery<SupplierCanDeleteResult>(async () => {
+      const result = await supabase.rpc('check_supplier_can_delete', { p_id: id });
+      return {
+        data: result.data as unknown as SupplierCanDeleteResult | null,
+        error: result.error as Error | null,
+      };
+    });
   },
 
   async delete(id: string) {

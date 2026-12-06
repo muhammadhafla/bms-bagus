@@ -9,6 +9,7 @@ export {
   type Supplier,
   type SupplierMutationInput,
   type DeleteSupplierResult,
+  type SupplierCanDeleteResult,
 } from './supplier';
 export {
   reportApi,

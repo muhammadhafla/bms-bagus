@@ -3201,6 +3201,7 @@ export type Database = {
         Returns: Json
       }
       check_inventory_can_delete: { Args: { p_id: string }; Returns: Json }
+      check_supplier_can_delete: { Args: { p_id: string }; Returns: Json }
       claim_pos_authorization: { Args: { p_id: string }; Returns: Json }
       create_penjualan: { Args: { p_user: string }; Returns: string }
       create_penjualan_return: {

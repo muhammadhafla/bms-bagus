@@ -43,6 +43,7 @@ vi.mock('@/lib/api/supplier', () => ({
     create: vi.fn(),
     update: vi.fn(),
     setActive: vi.fn(),
+    checkCanDelete: vi.fn(),
     delete: vi.fn(),
   },
 }));
@@ -109,6 +110,10 @@ describe('SupplierPage', () => {
       data: sampleSuppliers,
       error: null,
     });
+    (supplierApi.checkCanDelete as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { can_delete: true, pembelian_count: 0, return_count: 0 },
+      error: null,
+    });
   });
 
   it('shows loading spinner before auth initializes without flashing Akses Ditolak', () => {
@@ -129,7 +134,7 @@ describe('SupplierPage', () => {
     expect(supplierApi.getAll).not.toHaveBeenCalled();
   });
 
-  it('renders suppliers for kepala_gudang with safe WIB dates and filters by status/search', async () => {
+  it('renders suppliers without Aksi column and filters by status/search', async () => {
     renderWithQueryClient();
 
     await waitFor(() => {
@@ -137,6 +142,7 @@ describe('SupplierPage', () => {
     });
 
     expect(screen.queryByText('Invalid Date')).not.toBeInTheDocument();
+    expect(screen.queryByText('Aksi')).not.toBeInTheDocument();
 
     // Filter Non-aktif
     fireEvent.click(screen.getByRole('tab', { name: /Non-aktif/i }));
@@ -153,7 +159,7 @@ describe('SupplierPage', () => {
     expect(screen.getAllByText('CV Lama').length).toBeGreaterThan(0);
   });
 
-  it('blocks case-insensitive duplicate names inline and sends null when clearing kontak/alamat', async () => {
+  it('opens edit modal when clicking row/card, checks duplicates inline, and clears kontak/alamat to null', async () => {
     (supplierApi.update as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { ...sampleSuppliers[0], kontak: null, alamat: null },
       error: null,
@@ -174,11 +180,13 @@ describe('SupplierPage', () => {
     expect(screen.getByText('Nama supplier sudah terdaftar')).toBeInTheDocument();
     expect(supplierApi.create).not.toHaveBeenCalled();
 
-    // Close modal and open edit for PT Maju Jaya
+    // Close modal and click supplier row directly
     fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getAllByText('PT Maju Jaya')[0]);
 
-    const editButtons = screen.getAllByLabelText('Ubah supplier PT Maju Jaya');
-    fireEvent.click(editButtons[0]);
+    await waitFor(() => {
+      expect(screen.getByText('Detail & Ubah Supplier')).toBeInTheDocument();
+    });
 
     fireEvent.change(screen.getByLabelText(/Kontak/i), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText(/Alamat/i), { target: { value: '   ' } });
@@ -195,7 +203,51 @@ describe('SupplierPage', () => {
     expect(toast.success).toHaveBeenCalledWith('Supplier berhasil diperbarui');
   });
 
-  it('offers deactivation fallback when delete hits foreign key conflict', async () => {
+  it('hides delete button inside modal when supplier already has transactions and allows deactivation', async () => {
+    (supplierApi.checkCanDelete as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { can_delete: false, pembelian_count: 4, return_count: 1 },
+      error: null,
+    });
+    (supplierApi.setActive as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...sampleSuppliers[0], is_active: false },
+      error: null,
+    });
+
+    renderWithQueryClient();
+    await waitFor(() => {
+      expect(screen.getAllByText('PT Maju Jaya').length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getAllByText('PT Maju Jaya')[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/4 pembelian, 1 retur/i)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('button', { name: /Hapus Supplier/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Nonaktifkan/i }));
+    expect(screen.getByText('Nonaktifkan Supplier')).toBeInTheDocument();
+
+    // Cancel reopens modal
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+    expect(screen.getByText('Detail & Ubah Supplier')).toBeInTheDocument();
+
+    // Confirm deactivates
+    fireEvent.click(screen.getByRole('button', { name: /Nonaktifkan/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, Nonaktifkan' }));
+
+    await waitFor(() => {
+      expect(supplierApi.setActive).toHaveBeenCalledWith('sup-1', false);
+    });
+    expect(toast.success).toHaveBeenCalledWith('Supplier berhasil dinonaktifkan');
+  });
+
+  it('shows delete button inside modal when supplier has no transactions and handles FK fallback', async () => {
+    (supplierApi.checkCanDelete as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { can_delete: true, pembelian_count: 0, return_count: 0 },
+      error: null,
+    });
     (supplierApi.delete as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { deleted: false, reason: 'foreign_key' },
       error: null,
@@ -210,9 +262,13 @@ describe('SupplierPage', () => {
       expect(screen.getAllByText('PT Maju Jaya').length).toBeGreaterThan(0);
     });
 
-    const deleteButtons = screen.getAllByLabelText('Hapus supplier PT Maju Jaya');
-    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(screen.getAllByText('PT Maju Jaya')[0]);
 
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Hapus Supplier/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Hapus Supplier/i }));
     expect(screen.getByText('Hapus Supplier')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ya, Hapus' }));
 
@@ -224,6 +280,5 @@ describe('SupplierPage', () => {
     await waitFor(() => {
       expect(supplierApi.setActive).toHaveBeenCalledWith('sup-1', false);
     });
-    expect(toast.success).toHaveBeenCalledWith('Supplier berhasil dinonaktifkan');
   });
 });

@@ -111,7 +111,7 @@ export function DataTable<T>({
               key={String(item[keyField])}
               role={onRowClick ? 'button' : 'listitem'}
               tabIndex={onRowClick ? 0 : undefined}
-              className={`${onRowClick ? 'focus:ring-brand-500 cursor-pointer rounded-xl transition-colors hover:bg-neutral-50 focus:bg-neutral-50 focus:ring-2 focus:outline-none focus:ring-inset dark:hover:bg-neutral-800 dark:focus:bg-neutral-800' : ''}`}
+              className={`${onRowClick ? 'group focus:ring-brand-500 cursor-pointer rounded-xl transition-all duration-150 hover:bg-neutral-50 focus:bg-neutral-50 focus:ring-2 focus:outline-none focus:ring-inset active:scale-[0.995] active:bg-neutral-100/80 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 dark:active:bg-neutral-800/80' : ''}`}
               onClick={() => onRowClick?.(item)}
               onKeyDown={(e) => {
                 if (!onRowClick) return;
@@ -189,9 +189,9 @@ export function DataTable<T>({
               <tr
                 key={String(item[keyField])}
                 tabIndex={onRowClick ? 0 : undefined}
-                className={`transition-colors ${
+                className={`transition-colors duration-150 ${
                   onRowClick
-                    ? 'focus:ring-brand-500 cursor-pointer hover:bg-neutral-50 focus:bg-neutral-50 focus:ring-2 focus:outline-none focus:ring-inset dark:hover:bg-neutral-800 dark:focus:bg-neutral-800'
+                    ? 'group focus:ring-brand-500 cursor-pointer hover:bg-neutral-50/90 focus:bg-neutral-50 focus:ring-2 focus:outline-none focus:ring-inset active:bg-neutral-100/70 dark:hover:bg-neutral-800/80 dark:focus:bg-neutral-800 dark:active:bg-neutral-800'
                     : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'
                 }`}
                 onClick={() => onRowClick?.(item)}

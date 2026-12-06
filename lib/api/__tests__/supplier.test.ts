@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { fromMock } = vi.hoisted(() => ({
+const { fromMock, rpcMock } = vi.hoisted(() => ({
   fromMock: vi.fn(),
+  rpcMock: vi.fn(),
 }));
 
 vi.mock('../client', () => ({
   supabase: {
     from: fromMock,
+    rpc: rpcMock,
   },
 }));
 
@@ -115,6 +117,18 @@ describe('supplierApi', () => {
     expect(res.data?.is_active).toBe(false);
     expect(updateMock).toHaveBeenCalledWith({ is_active: false });
     expect(eqMock).toHaveBeenCalledWith('id', 's-1');
+  });
+
+  it('checkCanDelete invokes check_supplier_can_delete RPC', async () => {
+    rpcMock.mockResolvedValue({
+      data: { can_delete: false, pembelian_count: 3, return_count: 1 },
+      error: null,
+    });
+
+    const res = await supplierApi.checkCanDelete('s-1');
+    expect(res.error).toBeNull();
+    expect(rpcMock).toHaveBeenCalledWith('check_supplier_can_delete', { p_id: 's-1' });
+    expect(res.data).toEqual({ can_delete: false, pembelian_count: 3, return_count: 1 });
   });
 
   it('delete returns { deleted: false, reason: "foreign_key" } on Postgres 23503 error', async () => {

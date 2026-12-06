@@ -2,12 +2,11 @@
 
 import { useState, useMemo } from 'react';
 import { toast } from 'sonner';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   IconTruck,
   IconSearch,
   IconPlus,
-  IconEdit,
   IconTrash,
   IconInbox,
   IconX,
@@ -17,12 +16,13 @@ import {
   IconCircleCheck,
   IconEyeOff,
   IconRefresh,
+  IconChevronRight,
+  IconInfoCircle,
 } from '@tabler/icons-react';
 import {
   AmbientLayout,
   Badge,
   Button,
-  CheckboxInput,
   ConfirmDialog,
   DataTable,
   Modal,
@@ -104,13 +104,26 @@ function SupplierContent() {
   const [formNama, setFormNama] = useState('');
   const [formKontak, setFormKontak] = useState('');
   const [formAlamat, setFormAlamat] = useState('');
-  const [formIsActive, setFormIsActive] = useState(true);
   const [formError, setFormError] = useState<{ nama?: string }>({});
 
   // Delete & Deactivate Confirm State
   const [supplierToDelete, setSupplierToDelete] = useState<Supplier | null>(null);
   const [supplierToDeactivate, setSupplierToDeactivate] = useState<Supplier | null>(null);
   const [deactivateReason, setDeactivateReason] = useState<'manual' | 'fk_fallback'>('manual');
+  const [reopenEditOnCancel, setReopenEditOnCancel] = useState(false);
+
+  const { data: canDeleteInfo, isLoading: isCheckingCanDelete } = useQuery({
+    queryKey: ['supplier', 'can-delete', selectedSupplier?.id],
+    queryFn: async () => {
+      const result = await supplierApi.checkCanDelete(selectedSupplier!.id);
+      if (result.error) {
+        throw new Error(result.error.message || 'Gagal memeriksa riwayat transaksi supplier');
+      }
+      return result.data;
+    },
+    enabled: modalOpen && !!selectedSupplier,
+    staleTime: 0,
+  });
 
   const counts = useMemo(() => {
     const total = suppliers.length;
@@ -170,6 +183,8 @@ function SupplierContent() {
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.suppliers.all });
       setSupplierToDeactivate(null);
+      setReopenEditOnCancel(false);
+      setModalOpen(false);
     },
     onError: (err: Error) => {
       toast.error(err.message || 'Gagal memperbarui status supplier');
@@ -194,10 +209,12 @@ function SupplierContent() {
       toast.success('Supplier berhasil dihapus');
       queryClient.invalidateQueries({ queryKey: queryKeys.suppliers.all });
       setSupplierToDelete(null);
+      setReopenEditOnCancel(false);
     },
     onError: (err: Error) => {
       toast.error(err.message || 'Gagal menghapus supplier');
       setSupplierToDelete(null);
+      setReopenEditOnCancel(false);
     },
   });
 
@@ -263,7 +280,6 @@ function SupplierContent() {
     setFormNama('');
     setFormKontak('');
     setFormAlamat('');
-    setFormIsActive(true);
     setFormError({});
     setModalOpen(true);
   };
@@ -273,19 +289,27 @@ function SupplierContent() {
     setFormNama(supplier.nama);
     setFormKontak(supplier.kontak || '');
     setFormAlamat(supplier.alamat || '');
-    setFormIsActive(supplier.is_active !== false);
     setFormError({});
     setModalOpen(true);
   };
 
-  const handleToggleActiveClick = (supplier: Supplier) => {
-    const isCurrentlyActive = supplier.is_active !== false;
-    if (isCurrentlyActive) {
-      setDeactivateReason('manual');
-      setSupplierToDeactivate(supplier);
-    } else {
-      statusMutation.mutate({ id: supplier.id, isActive: true });
+  const handleModalDeactivateClick = () => {
+    if (!selectedSupplier) return;
+    if (selectedSupplier.is_active === false) {
+      statusMutation.mutate({ id: selectedSupplier.id, isActive: true });
+      return;
     }
+    setModalOpen(false);
+    setReopenEditOnCancel(true);
+    setDeactivateReason('manual');
+    setSupplierToDeactivate(selectedSupplier);
+  };
+
+  const handleModalDeleteClick = () => {
+    if (!selectedSupplier) return;
+    setModalOpen(false);
+    setReopenEditOnCancel(true);
+    setSupplierToDelete(selectedSupplier);
   };
 
   const handleSaveSupplier = (e: React.FormEvent) => {
@@ -312,7 +336,7 @@ function SupplierContent() {
       nama: namaTrimmed,
       kontak: formKontak.trim() || null,
       alamat: formAlamat.trim() || null,
-      is_active: selectedSupplier ? formIsActive : true,
+      is_active: selectedSupplier ? selectedSupplier.is_active !== false : true,
     };
 
     saveMutation.mutate({ id: selectedSupplier?.id, payload });
@@ -325,10 +349,10 @@ function SupplierContent() {
       sortable: true,
       render: (item: Supplier) => (
         <span
-          className={`font-semibold ${
+          className={`font-semibold transition-colors duration-150 ${
             item.is_active === false
               ? 'text-neutral-500 line-through dark:text-neutral-400'
-              : 'text-neutral-900 dark:text-neutral-100'
+              : 'text-neutral-900 group-hover:text-brand-600 group-focus-visible:text-brand-600 dark:text-neutral-100 dark:group-hover:text-brand-400 dark:group-focus-visible:text-brand-400'
           }`}
         >
           {item.nama}
@@ -377,60 +401,26 @@ function SupplierContent() {
       header: 'Tanggal Terdaftar',
       sortable: true,
       render: (item: Supplier) => (
-        <span className="text-sm text-neutral-500 dark:text-neutral-400">
-          {formatDateWIB(item.created_at, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-          })}
-        </span>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-neutral-500 dark:text-neutral-400">
+            {formatDateWIB(item.created_at, {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            })}
+          </span>
+          <span className="inline-flex items-center gap-1 text-neutral-300 transition-colors duration-200 group-hover:text-brand-600 group-focus-visible:text-brand-600 dark:text-neutral-600 dark:group-hover:text-brand-400 dark:group-focus-visible:text-brand-400">
+            <span className="text-xs font-semibold opacity-0 transition-opacity duration-200 select-none group-hover:opacity-100 group-focus-visible:opacity-100">
+              Ubah
+            </span>
+            <IconChevronRight
+              size={16}
+              className="transition-transform duration-200 group-hover:translate-x-1 group-focus-visible:translate-x-1"
+              aria-hidden="true"
+            />
+          </span>
+        </div>
       ),
-    },
-    {
-      key: 'aksi',
-      header: 'Aksi',
-      align: 'center' as const,
-      render: (item: Supplier) => {
-        const active = item.is_active !== false;
-        return (
-          <div className="flex justify-center gap-1">
-            <button
-              type="button"
-              onClick={() => handleToggleActiveClick(item)}
-              disabled={statusMutation.isPending}
-              className={`rounded-lg p-2 transition-colors disabled:opacity-50 ${
-                active
-                  ? 'text-amber-600 hover:bg-amber-50 hover:text-amber-700 dark:text-amber-400 dark:hover:bg-amber-950/30 dark:hover:text-amber-300'
-                  : 'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-300'
-              }`}
-              title={active ? 'Nonaktifkan Supplier' : 'Aktifkan Supplier'}
-              aria-label={
-                active ? `Nonaktifkan supplier ${item.nama}` : `Aktifkan supplier ${item.nama}`
-              }
-            >
-              {active ? <IconEyeOff size={18} stroke={2} /> : <IconCircleCheck size={18} stroke={2} />}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleEditClick(item)}
-              className="rounded-lg p-2 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-              title="Ubah Supplier"
-              aria-label={`Ubah supplier ${item.nama}`}
-            >
-              <IconEdit size={18} stroke={2} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSupplierToDelete(item)}
-              className="rounded-lg p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
-              title="Hapus Supplier"
-              aria-label={`Hapus supplier ${item.nama}`}
-            >
-              <IconTrash size={18} stroke={2} />
-            </button>
-          </div>
-        );
-      },
     },
   ];
 
@@ -439,6 +429,8 @@ function SupplierContent() {
     { key: 'active', label: 'Aktif', count: counts.active },
     { key: 'inactive', label: 'Non-aktif', count: counts.inactive },
   ];
+
+  const isModalBusy = saveMutation.isPending || statusMutation.isPending;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -452,7 +444,7 @@ function SupplierContent() {
                 Supplier
               </h1>
               <p className="mt-0.5 hidden text-xs font-medium text-neutral-500 md:block lg:mt-1 lg:text-base dark:text-neutral-400">
-                Kelola data supplier untuk transaksi pembelian dan retur.
+                Klik baris atau kartu supplier untuk mengubah, menonaktifkan, atau menghapus data.
               </p>
             </div>
           </div>
@@ -593,17 +585,18 @@ function SupplierContent() {
               sortKey={sortKey}
               sortDirection={sortDirection}
               onSort={handleSort}
+              onRowClick={handleEditClick}
               className="shadow-elevated rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60"
               mobileRender={(item: Supplier) => {
                 const active = item.is_active !== false;
                 return (
-                  <div className="flex flex-col gap-2.5 p-4">
+                  <div className="flex flex-col gap-2 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div
-                          className={`truncate font-semibold ${
+                          className={`truncate font-semibold transition-colors duration-150 ${
                             active
-                              ? 'text-neutral-900 dark:text-neutral-100'
+                              ? 'text-neutral-900 group-hover:text-brand-600 dark:text-neutral-100 dark:group-hover:text-brand-400'
                               : 'text-neutral-500 line-through dark:text-neutral-400'
                           }`}
                         >
@@ -613,63 +606,29 @@ function SupplierContent() {
                           {item.kontak || '-'}
                         </div>
                       </div>
-                      <Badge variant={active ? 'success' : 'default'} size="sm" dot>
-                        {active ? 'Aktif' : 'Non-aktif'}
-                      </Badge>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Badge variant={active ? 'success' : 'default'} size="sm" dot>
+                          {active ? 'Aktif' : 'Non-aktif'}
+                        </Badge>
+                        <IconChevronRight
+                          size={16}
+                          className="text-neutral-400 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-brand-500"
+                          aria-hidden="true"
+                        />
+                      </div>
                     </div>
 
                     <div className="text-sm text-neutral-700 dark:text-neutral-300">
                       {item.alamat || <span className="text-neutral-400 dark:text-neutral-600">-</span>}
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-neutral-100 pt-2.5 dark:border-neutral-800/60">
-                      <span className="text-xs text-neutral-500">
-                        {formatDateWIB(item.created_at, {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </span>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleActiveClick(item)}
-                          disabled={statusMutation.isPending}
-                          className={`rounded-lg p-2 transition-colors disabled:opacity-50 ${
-                            active
-                              ? 'text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30'
-                              : 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30'
-                          }`}
-                          aria-label={
-                            active
-                              ? `Nonaktifkan supplier ${item.nama}`
-                              : `Aktifkan supplier ${item.nama}`
-                          }
-                        >
-                          {active ? (
-                            <IconEyeOff size={18} stroke={2} />
-                          ) : (
-                            <IconCircleCheck size={18} stroke={2} />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEditClick(item)}
-                          className="rounded-lg p-2 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                          aria-label={`Ubah supplier ${item.nama}`}
-                        >
-                          <IconEdit size={18} stroke={2} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSupplierToDelete(item)}
-                          className="rounded-lg p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
-                          aria-label={`Hapus supplier ${item.nama}`}
-                        >
-                          <IconTrash size={18} stroke={2} />
-                        </button>
-                      </div>
+                    <div className="text-xs text-neutral-500">
+                      Terdaftar:{' '}
+                      {formatDateWIB(item.created_at, {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
                     </div>
                   </div>
                 );
@@ -690,9 +649,9 @@ function SupplierContent() {
       <Modal
         isOpen={modalOpen}
         onClose={() => {
-          if (!saveMutation.isPending) setModalOpen(false);
+          if (!isModalBusy) setModalOpen(false);
         }}
-        title={selectedSupplier ? 'Ubah Data Supplier' : 'Tambah Supplier Baru'}
+        title={selectedSupplier ? 'Detail & Ubah Supplier' : 'Tambah Supplier Baru'}
         size="md"
         isBottomSheetOnMobile
       >
@@ -707,7 +666,7 @@ function SupplierContent() {
             error={formError.nama}
             maxLength={255}
             required
-            disabled={saveMutation.isPending}
+            disabled={isModalBusy}
             autoFocus
           />
           <TextInput
@@ -715,7 +674,7 @@ function SupplierContent() {
             value={formKontak}
             onChange={(e) => setFormKontak(e.target.value)}
             maxLength={100}
-            disabled={saveMutation.isPending}
+            disabled={isModalBusy}
             icon={<IconPhone size={18} />}
           />
           <TextareaInput
@@ -724,26 +683,15 @@ function SupplierContent() {
             onChange={(e) => setFormAlamat(e.target.value)}
             maxLength={500}
             rows={3}
-            disabled={saveMutation.isPending}
+            disabled={isModalBusy}
           />
-
-          {selectedSupplier && (
-            <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-900/60">
-              <CheckboxInput
-                checked={formIsActive}
-                onChange={setFormIsActive}
-                label="Supplier aktif (ditampilkan di pilihan transaksi pembelian)"
-                disabled={saveMutation.isPending}
-              />
-            </div>
-          )}
 
           <div className="border-t border-neutral-100 pt-3 dark:border-neutral-800">
             <Button
               type="submit"
               variant="primary"
               loading={saveMutation.isPending}
-              disabled={saveMutation.isPending}
+              disabled={isModalBusy}
               className="w-full rounded-xl"
               leftIcon={<IconDeviceFloppy size={18} />}
             >
@@ -751,6 +699,62 @@ function SupplierContent() {
             </Button>
           </div>
         </form>
+
+        {selectedSupplier && (
+          <div className="mt-4 space-y-3 border-t border-neutral-200/80 pt-4 dark:border-neutral-800">
+            {isCheckingCanDelete ? (
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                Memeriksa riwayat transaksi supplier...
+              </p>
+            ) : canDeleteInfo && !canDeleteInfo.can_delete ? (
+              <div className="flex items-start gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50 p-3 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-400">
+                <IconInfoCircle size={16} className="mt-0.5 shrink-0 text-neutral-400" />
+                <span>
+                  Supplier ini sudah memiliki riwayat transaksi ({canDeleteInfo.pembelian_count}{' '}
+                  pembelian, {canDeleteInfo.return_count} retur), sehingga tidak dapat dihapus
+                  permanen. Gunakan <strong>Nonaktifkan</strong> bila tidak lagi dipakai.
+                </span>
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleModalDeactivateClick}
+                loading={statusMutation.isPending}
+                disabled={isModalBusy}
+                className={`flex-1 rounded-xl ${
+                  selectedSupplier.is_active !== false
+                    ? 'text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30'
+                    : 'text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30'
+                }`}
+                leftIcon={
+                  selectedSupplier.is_active !== false ? (
+                    <IconEyeOff size={18} />
+                  ) : (
+                    <IconCircleCheck size={18} />
+                  )
+                }
+              >
+                {selectedSupplier.is_active !== false ? 'Nonaktifkan' : 'Aktifkan Kembali'}
+              </Button>
+
+              {!isCheckingCanDelete && canDeleteInfo?.can_delete === true && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  onClick={handleModalDeleteClick}
+                  disabled={isModalBusy}
+                  className="flex-1 rounded-xl"
+                  leftIcon={<IconTrash size={18} />}
+                >
+                  Hapus Supplier
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Delete Confirmation */}
@@ -767,7 +771,13 @@ function SupplierContent() {
           }
         }}
         onCancel={() => {
-          if (!deleteMutation.isPending) setSupplierToDelete(null);
+          if (!deleteMutation.isPending) {
+            setSupplierToDelete(null);
+            if (reopenEditOnCancel) {
+              setReopenEditOnCancel(false);
+              setModalOpen(true);
+            }
+          }
         }}
         danger
       />
@@ -790,7 +800,13 @@ function SupplierContent() {
           }
         }}
         onCancel={() => {
-          if (!statusMutation.isPending) setSupplierToDeactivate(null);
+          if (!statusMutation.isPending) {
+            setSupplierToDeactivate(null);
+            if (reopenEditOnCancel) {
+              setReopenEditOnCancel(false);
+              setModalOpen(true);
+            }
+          }
         }}
       />
     </div>

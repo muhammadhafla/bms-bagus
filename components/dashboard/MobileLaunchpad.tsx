@@ -167,15 +167,13 @@ export function MobileLaunchpad({
   };
 
   const scrollToSlide = (index: number) => {
-    if (!scrollContainerRef.current) return;
-    const targetChild = scrollContainerRef.current.children[index] as HTMLElement | undefined;
-    if (targetChild) {
-      targetChild.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-        inline: 'start',
-      });
-    }
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const clampedIndex = Math.min(2, Math.max(0, index));
+    container.scrollTo({
+      left: clampedIndex * container.clientWidth,
+      behavior: 'smooth',
+    });
   };
 
   useEffect(() => {
@@ -490,33 +488,37 @@ export function MobileLaunchpad({
       {isAdminUser ? (
         <div
           ref={cardRef}
-          className={`relative mb-6 overflow-hidden rounded-2xl p-4 text-white shadow-xl ring-1 ring-inset ring-white/20 transition-shadow duration-500 touch-pan-x overscroll-contain select-none ${activeHeroTheme.shadowClass}`}
+          className={`relative mb-6 overflow-clip rounded-2xl p-4 text-white shadow-xl ring-1 ring-inset ring-white/20 transition-shadow duration-500 touch-pan-x overscroll-contain select-none ${activeHeroTheme.shadowClass}`}
         >
           {/* Dynamic Per-Slide Background Layers */}
-          {HERO_SLIDE_THEMES.map((theme, idx) => {
-            const Watermark = theme.WatermarkIcon;
-            const isActive = activeCardIndex === idx;
-            return (
-              <div
-                key={theme.key}
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${theme.gradientClass} ${
-                  isActive ? 'opacity-100' : 'opacity-0'
-                }`}
-              >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-clip rounded-2xl"
+          >
+            {HERO_SLIDE_THEMES.map((theme, idx) => {
+              const Watermark = theme.WatermarkIcon;
+              const isActive = activeCardIndex === idx;
+              return (
                 <div
-                  className={`absolute -top-10 -right-10 h-36 w-36 rounded-full blur-2xl ${theme.orbTopClass}`}
-                />
-                <div
-                  className={`absolute -bottom-12 -left-8 h-36 w-36 rounded-full blur-2xl ${theme.orbBottomClass}`}
-                />
-                <Watermark
-                  stroke={1.25}
-                  className="absolute -right-3 bottom-1 h-24 w-24 text-white/[0.11]"
-                />
-              </div>
-            );
-          })}
+                  key={theme.key}
+                  className={`absolute inset-0 transition-opacity duration-500 ${theme.gradientClass} ${
+                    isActive ? 'opacity-100' : 'opacity-0'
+                  }`}
+                >
+                  <div
+                    className={`absolute -top-10 -right-10 h-36 w-36 rounded-full blur-2xl ${theme.orbTopClass}`}
+                  />
+                  <div
+                    className={`absolute -bottom-12 -left-8 h-36 w-36 rounded-full blur-2xl ${theme.orbBottomClass}`}
+                  />
+                  <Watermark
+                    stroke={1.25}
+                    className="absolute -right-3 bottom-1 h-24 w-24 text-white/[0.11]"
+                  />
+                </div>
+              );
+            })}
+          </div>
 
           <div className="relative z-10">
             <Link

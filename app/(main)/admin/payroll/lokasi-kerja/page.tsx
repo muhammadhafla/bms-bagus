@@ -24,9 +24,11 @@ export default function LokasiKerjaAdminPage() {
   });
 
   const { data: locations, isLoading } = useQuery({
-    queryKey: ['admin_lokasi_kerja'],
-    queryFn: () => lokasiKerjaApi.getAll().then(res => res.data || [])
+    queryKey: queryKeys.payroll.adminLokasiKerja,
+    queryFn: () =>
+      lokasiKerjaApi.getAll().then((res) => (Array.isArray(res.data) ? res.data : [])),
   });
+  const safeLocations = Array.isArray(locations) ? locations : [];
 
   const createMutation = useMutation({
     mutationFn: (data: Omit<LokasiKerja, 'id' | 'created_at' | 'updated_at'>) => lokasiKerjaApi.create(data),
@@ -231,7 +233,7 @@ export default function LokasiKerjaAdminPage() {
           <div className="flex-1 flex flex-col">
             <DataTable 
               columns={columns}
-              data={locations || []}
+              data={safeLocations}
               keyField="id"
               className="border-none flex-1"
               emptyState={
@@ -249,13 +251,13 @@ export default function LokasiKerjaAdminPage() {
       <div className="flex flex-col gap-3 lg:hidden">
         {isLoading ? (
           <div className="h-24 w-full animate-pulse rounded-xl bg-white dark:bg-neutral-900 shadow-sm" />
-        ) : locations?.length === 0 ? (
+        ) : safeLocations.length === 0 ? (
           <div className="rounded-xl border border-dashed border-neutral-200 bg-white/50 p-8 text-center dark:border-neutral-800 dark:bg-neutral-900/50">
             <IconMapPin className="mx-auto mb-2 h-8 w-8 text-neutral-400 opacity-50" />
             <p className="text-sm font-medium text-neutral-500">Belum ada data.</p>
           </div>
         ) : (
-          locations?.map((loc) => (
+          safeLocations.map((loc) => (
             <div key={loc.id} className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
               <div className="flex items-start justify-between">
                 <div>

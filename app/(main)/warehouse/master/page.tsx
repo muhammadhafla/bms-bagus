@@ -53,13 +53,14 @@ export default function WarehouseMasterPage() {
   });
 
   // Fetch Lokasi Kerja (outlet GPS relations)
-  const { data: lokasiRes } = useQuery({
+  const { data: rawLokasiList } = useQuery({
     queryKey: queryKeys.payroll.adminLokasiKerja,
-    queryFn: () => lokasiKerjaApi.getAll(),
+    queryFn: () =>
+      lokasiKerjaApi.getAll().then((res) => (Array.isArray(res.data) ? res.data : [])),
   });
 
   const gudangs = gudangRes?.data || [];
-  const lokasiList = lokasiRes?.data || [];
+  const lokasiList = Array.isArray(rawLokasiList) ? rawLokasiList : [];
 
   const handleOpenAdd = () => {
     setEditingGudang(null);

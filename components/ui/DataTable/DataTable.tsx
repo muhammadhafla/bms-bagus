@@ -52,7 +52,7 @@ export function DataTable<T>({
     }
   };
 
-  const safeData = data || [];
+  const safeData = Array.isArray(data) ? data : [];
 
   if (loading) {
     return (

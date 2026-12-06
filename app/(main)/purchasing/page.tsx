@@ -65,6 +65,7 @@ import { useTableNavigation } from '@/components/inventory/useTableNavigation';
 import { usePembelianShortcuts } from '@/components/purchasing/usePembelianShortcuts';
 import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
 import { CheckoutPanel } from '@/components/purchasing/CheckoutPanel';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 
 // Then the component:
 function PembelianPageContent() {
@@ -136,7 +137,7 @@ function PembelianPageContent() {
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, runWithLock } = useSubmitLock();
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   const [newItemBarcode, setNewItemBarcode] = useState('');
   const [newItemName, setNewItemName] = useState('');
@@ -146,11 +147,16 @@ function PembelianPageContent() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showSaveConfirmDialog, setShowSaveConfirmDialog] = useState(false);
 
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [supplier, setSupplier] = useState('');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const { data: supplierList = [] } = useSuppliers();
+  const selectableSuppliers = useMemo(
+    () =>
+      (Array.isArray(supplierList) ? supplierList : []).filter(
+        (s) => s.is_active !== false || s.id === selectedSupplierId,
+      ),
+    [supplierList, selectedSupplierId],
+  );
 
   const itemsNaikCount = useMemo(() => {
     return items.filter(
@@ -195,80 +201,78 @@ function PembelianPageContent() {
       return;
     }
 
-    setSubmitting(true);
+    await runWithLock(async () => {
+      try {
+        if (editId) {
+          const result = await purchaseApi.updateBatch({
+            pembelian_id: editId,
+            supplier_id: selectedSupplierId,
+            tanggal,
+            nomor_nota: nomorNota,
+            items: items.map((item) => ({
+              id: item.id,
+              nama_barang: item.nama_barang,
+              qty: item.qty,
+              harga_final: item.harga_beli || 0,
+              harga_jual: item.harga_jual,
+              diskon: item.diskon ?? undefined,
+            })),
+          });
 
-    try {
-      if (editId) {
-        const result = await purchaseApi.updateBatch({
-          pembelian_id: editId,
-          supplier_id: selectedSupplierId,
-          tanggal,
-          nomor_nota: nomorNota,
-          items: items.map((item) => ({
-            id: item.id,
+          if (result.error) {
+            throw new Error(result.error.message || 'Gagal merevisi transaksi');
+          }
+
+          toast.success('Revisi transaksi berhasil disimpan');
+          setLastPurchaseItems([...items]);
+          loadedEditIdRef.current = null;
+          reset();
+          setSelectedSupplierId(null);
+          setSupplier('');
+
+          // Invalidate stale caches across modules
+          invalidatePurchasingMutation(queryClient);
+
+          router.push('/transactions/history?type=pembelian');
+        } else {
+          const pembelianItems = items.map((item) => ({
+            inventory_id: item.id,
+            barcode: item.barcode,
             nama_barang: item.nama_barang,
             qty: item.qty,
-            harga_final: item.harga_beli || 0,
+            harga_beli: item.harga_beli,
             harga_jual: item.harga_jual,
-            diskon: item.diskon ?? undefined,
-          })),
-        });
+            diskon: item.diskon,
+            harga_final: item.harga_final,
+            subtotal: item.subtotal,
+          }));
 
-        if (result.error) {
-          throw new Error(result.error.message || 'Gagal merevisi transaksi');
+          const result = await purchaseApi.submit({
+            supplier_id: selectedSupplierId,
+            tanggal,
+            nomor_nota: nomorNota,
+            items: pembelianItems as any[],
+            total_supplier: totalSupplier,
+          });
+
+          if (result.error) {
+            throw new Error(result.error.message || 'Gagal menyimpan transaksi');
+          }
+
+          toast.success('Transaksi berhasil disimpan');
+          setLastPurchaseItems([...items]);
+          setShowSuccessDialog(true);
+          reset();
+          setSelectedSupplierId(null);
+          setSupplier('');
+
+          // Invalidate stale caches across modules
+          invalidatePurchasingMutation(queryClient);
         }
-
-        toast.success('Revisi transaksi berhasil disimpan');
-        setLastPurchaseItems([...items]);
-        loadedEditIdRef.current = null;
-        reset();
-        setSelectedSupplierId(null);
-        setSupplier('');
-
-        // Invalidate stale caches across modules
-        invalidatePurchasingMutation(queryClient);
-
-        router.push('/transactions/history?type=pembelian');
-      } else {
-        const pembelianItems = items.map((item) => ({
-          inventory_id: item.id,
-          barcode: item.barcode,
-          nama_barang: item.nama_barang,
-          qty: item.qty,
-          harga_beli: item.harga_beli,
-          harga_jual: item.harga_jual,
-          diskon: item.diskon,
-          harga_final: item.harga_final,
-          subtotal: item.subtotal,
-        }));
-
-        const result = await purchaseApi.submit({
-          supplier_id: selectedSupplierId,
-          tanggal,
-          nomor_nota: nomorNota,
-          items: pembelianItems as any[],
-          total_supplier: totalSupplier,
-        });
-
-        if (result.error) {
-          throw new Error(result.error.message || 'Gagal menyimpan transaksi');
-        }
-
-        toast.success('Transaksi berhasil disimpan');
-        setLastPurchaseItems([...items]);
-        setShowSuccessDialog(true);
-        reset();
-        setSelectedSupplierId(null);
-        setSupplier('');
-
-        // Invalidate stale caches across modules
-        invalidatePurchasingMutation(queryClient);
+      } catch (err: any) {
+        toast.error(err.message || 'Terjadi kesalahan saat menyimpan transaksi');
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Terjadi kesalahan saat menyimpan transaksi');
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const handleRequestSimpan = useCallback(() => {
@@ -352,20 +356,6 @@ function PembelianPageContent() {
     }
   }, [confirmDiscontinuedItem, performAddItem]);
 
-  useEffect(() => {
-    if (error) {
-      const timer = setTimeout(() => setError(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [error]);
-
-  useEffect(() => {
-    if (success) {
-      const timer = setTimeout(() => setSuccess(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [success]);
-
   const handleCreateNewItem = useCallback(
     async (data: {
       nama_barang: string;
@@ -396,11 +386,11 @@ function PembelianPageContent() {
           setShowNewItemDialog(false);
           searchRef.current?.clearInput();
         } else if (result.error) {
-          setError(result.error.message || 'Gagal membuat barang baru');
+          toast.error(result.error.message || 'Gagal membuat barang baru');
         }
       } catch (err) {
         console.error('Error creating item:', err);
-        setError('Gagal membuat barang baru');
+        toast.error('Gagal membuat barang baru');
       }
     },
     [handleAddResolvedItem],
@@ -495,11 +485,11 @@ function PembelianPageContent() {
                     label="Supplier"
                     value={selectedSupplierId || ''}
                     onChange={(id) => {
-                      const s = supplierList.find((x) => x.id === id);
+                      const s = selectableSuppliers.find((x) => x.id === id);
                       setSelectedSupplierId(id || null);
                       setSupplier(s ? s.nama : '');
                     }}
-                    options={(Array.isArray(supplierList) ? supplierList : []).map((s) => ({
+                    options={selectableSuppliers.map((s) => ({
                       value: s.id,
                       label: s.nama + (s.kontak ? ` (${s.kontak})` : ''),
                     }))}
@@ -523,17 +513,6 @@ function PembelianPageContent() {
                   </div>
                 )}
               </div>
-
-              {error && (
-                <div className="mt-4 rounded-xl border border-red-200/50 bg-red-50/80 p-3 text-sm text-red-600 shadow-sm backdrop-blur-md dark:border-red-800/50 dark:bg-red-900/30 dark:text-red-300">
-                  {error}
-                </div>
-              )}
-              {success && (
-                <div className="bg-brand-50/80 dark:bg-brand-900/30 text-brand-600 dark:text-brand-300 border-brand-200/50 dark:border-brand-800/50 mt-4 rounded-xl border p-3 text-sm shadow-sm backdrop-blur-md">
-                  {success}
-                </div>
-              )}
             </div>
 
             {/* Main Table Area */}
@@ -574,7 +553,7 @@ function PembelianPageContent() {
               selectedSupplierId={selectedSupplierId}
               setSelectedSupplierId={setSelectedSupplierId}
               setSupplierName={setSupplier}
-              supplierList={supplierList}
+              supplierList={selectableSuppliers}
               setTotalSupplier={setTotalSupplier}
               canViewHpp={canViewHpp}
             />
@@ -617,7 +596,7 @@ function PembelianPageContent() {
                 );
               });
               setShowImportWizard(false);
-              setSuccess(`${importedItems.length} macam barang berhasil diimpor`);
+              toast.success(`${importedItems.length} macam barang berhasil diimpor`);
               focusInput();
             }}
           />

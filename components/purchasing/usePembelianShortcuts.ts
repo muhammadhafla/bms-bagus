@@ -73,6 +73,7 @@ export function usePembelianShortcuts({
 
   useHotkeys('f9', (e) => {
     e.preventDefault();
+    if (e.repeat) return;
     if (items.length > 0 && !submitting) {
       handleSimpan();
     }

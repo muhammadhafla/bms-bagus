@@ -7,6 +7,7 @@ import { Button, Modal, MobileAutocompleteSheet, TextInput } from '@/components/
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useKategoris } from '@/lib/hooks/useKategoris';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 
 interface NewItemDialogProps {
   open: boolean;
@@ -36,38 +37,38 @@ export function NewItemDialog({
   const [barcode, setBarcode] = useState('');
   const [harga_beli, setHargaBeli] = useState(0);
   const [harga_jual, setHargaJual] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, isLockedRef, runWithLock } = useSubmitLock();
   const { data: kategoriResponse } = useKategoris();
   const kategoriList = kategoriResponse?.map((k) => k.nama) || [];
   const [showKategoriSuggestions, setShowKategoriSuggestions] = useState(false);
   const [filteredKategori, setFilteredKategori] = useState<string[]>([]);
   const [kategoriSelectedIndex, setKategoriSelectedIndex] = useState<number>(-1);
-  const [marginWarning, setMarginWarning] = useState(false);
   const [showMobileKategori, setShowMobileKategori] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 640px)');
 
-  useEffect(() => {
-    if (harga_beli > 0 && harga_jual > 0 && harga_beli >= harga_jual) {
-      setMarginWarning(true);
-    } else {
-      setMarginWarning(false);
-    }
-  }, [harga_beli, harga_jual]);
+  const marginWarning = harga_beli > 0 && harga_jual > 0 && harga_beli >= harga_jual;
 
-  useEffect(() => {
-    if (open) {
+  const openKey = open ? `${initialBarcode ?? ''}|${initialName ?? ''}` : null;
+  const [prevOpenKey, setPrevOpenKey] = useState<string | null>(null);
+  if (openKey !== prevOpenKey) {
+    setPrevOpenKey(openKey);
+    if (openKey !== null) {
       setNamaBarang(initialName || '');
       setKategori('Umum');
       setHargaBeli(0);
       setHargaJual(0);
-
-      if (initialBarcode && initialBarcode.trim()) {
-        setBarcode(initialBarcode);
-      } else {
-        setBarcode(generateAutoBarcode());
-      }
+      setBarcode(initialBarcode && initialBarcode.trim() ? initialBarcode : '');
     }
-  }, [open, initialBarcode, initialName]);
+  }
+
+  useEffect(() => {
+    if (open && !(initialBarcode && initialBarcode.trim())) {
+      const timer = setTimeout(() => {
+        setBarcode((prev) => (prev ? prev : generateAutoBarcode()));
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [open, initialBarcode]);
 
   const handleBarcodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -102,36 +103,32 @@ export function NewItemDialog({
 
   const handleSubmit = async (e: React.FormEvent | Event) => {
     e.preventDefault();
-    if (marginWarning || submitting) return;
+    if (marginWarning || !nama_barang.trim()) return;
 
-    if (nama_barang.trim()) {
-      try {
-        setSubmitting(true);
-        const kategoriResult = await kategoriApi.getOrCreate(kategori.trim());
-        const id_kategori = kategoriResult.data?.id;
+    await runWithLock(async () => {
+      const kategoriResult = await kategoriApi.getOrCreate(kategori.trim());
+      const id_kategori = kategoriResult.data?.id;
 
-        await onSubmit({
-          nama_barang: nama_barang.trim(),
-          barcode,
-          kategori,
-          id_kategori,
-          harga_beli,
-          harga_jual,
-          diskon: 0,
-        });
-      } finally {
-        setSubmitting(false);
-      }
-    }
+      await onSubmit({
+        nama_barang: nama_barang.trim(),
+        barcode,
+        kategori,
+        id_kategori,
+        harga_beli,
+        harga_jual,
+        diskon: 0,
+      });
+    });
   };
 
   useHotkeys('f9', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (nama_barang.trim() && !submitting) {
+    if (e.repeat) return;
+    if (nama_barang.trim() && !isLockedRef.current) {
       handleSubmit(new Event('submit') as unknown as React.FormEvent);
     }
-  }, { enableOnFormTags: true, enabled: open }, [nama_barang, submitting, open, handleSubmit]);
+  }, { enableOnFormTags: true, enabled: open }, [nama_barang, open, handleSubmit, isLockedRef]);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {

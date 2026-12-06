@@ -401,4 +401,25 @@ describe('validateSupplier', () => {
     const result = validateSupplier({ nama: 'Supplier ABC' });
     expect(result.success).toBe(true);
   });
+
+  it('should allow null kontak and alamat as well as is_active flag', () => {
+    const result = validateSupplier({
+      nama: '  Supplier ABC  ',
+      kontak: null,
+      alamat: null,
+      is_active: false,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.nama).toBe('Supplier ABC');
+      expect(result.data.kontak).toBeNull();
+      expect(result.data.alamat).toBeNull();
+      expect(result.data.is_active).toBe(false);
+    }
+  });
+
+  it('should reject empty or whitespace-only nama', () => {
+    const result = validateSupplier({ nama: '   ' });
+    expect(result.success).toBe(false);
+  });
 });

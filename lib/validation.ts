@@ -74,9 +74,10 @@ export const pembelianSubmitSchema = z.object({
 
 export const supplierSchema = z.object({
   nama: z.string().trim().min(1, 'Nama supplier wajib diisi').max(255),
-  alamat: z.string().optional(),
-  kontak: z.string().optional(),
-  telepon: z.string().optional(),
+  alamat: z.string().trim().max(500).nullable().optional(),
+  kontak: z.string().trim().max(100).nullable().optional(),
+  telepon: z.string().trim().nullable().optional(),
+  is_active: z.boolean().optional(),
 });
 
 export function validateInventoryItem(data: unknown) {

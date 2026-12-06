@@ -2645,6 +2645,7 @@ export type Database = {
           alamat: string | null
           created_at: string | null
           id: string
+          is_active: boolean
           kontak: string | null
           nama: string
         }
@@ -2652,6 +2653,7 @@ export type Database = {
           alamat?: string | null
           created_at?: string | null
           id?: string
+          is_active?: boolean
           kontak?: string | null
           nama: string
         }
@@ -2659,6 +2661,7 @@ export type Database = {
           alamat?: string | null
           created_at?: string | null
           id?: string
+          is_active?: boolean
           kontak?: string | null
           nama?: string
         }

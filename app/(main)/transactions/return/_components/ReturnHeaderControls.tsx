@@ -142,7 +142,7 @@ export function ReturnHeaderControls({
           />
         </div>
 
-        {!selectedSupplier && suppliers.length > 0 && (
+        {!selectedSupplier && suppliers.some((s) => s.is_active !== false) && (
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-neutral-500 whitespace-nowrap">
               Atau pilih manual:
@@ -154,7 +154,9 @@ export function ReturnHeaderControls({
                   const sup = suppliers.find((s) => s.id === val);
                   if (sup) onSelectSupplier(sup);
                 }}
-                options={suppliers.map((s) => ({ value: s.id, label: s.nama }))}
+                options={suppliers
+                  .filter((s) => s.is_active !== false)
+                  .map((s) => ({ value: s.id, label: s.nama }))}
                 placeholder="Pilih Supplier..."
                 inputSize="md"
               />

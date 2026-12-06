@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBulkPrintStore } from '@/lib/store';
 import { promoApi } from '@/lib/api';
@@ -13,14 +13,11 @@ import { Gudang } from '@/types/warehouse';
 import { fetchApi } from '@/lib/fetchApi';
 import { gudangApi } from '@/lib/api/warehouse';
 import { useAuthStore } from '@/lib/auth';
-import { formatCurrency, normalizeBarcode, debounce } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import {
   IconPrinter,
-  IconCamera,
-  IconDeviceFloppy,
   IconRefresh,
   IconArrowLeft,
-  IconBarcode,
 } from '@tabler/icons-react';
 import SelectInput from '@/components/ui/SelectInput';
 import { Button, AmbientLayout } from '@/components/ui';
@@ -28,7 +25,8 @@ import { toast } from 'sonner';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { ItemCart } from './ItemCart';
 import { useTableNavigation } from '@/components/inventory/useTableNavigation';
-import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
+import { SharedBarcodeSearch, SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 
 export default function BulkPrintPage() {
   const router = useRouter();
@@ -47,67 +45,66 @@ export default function BulkPrintPage() {
   const [warehouses, setWarehouses] = useState<Gudang[]>([]);
   const [selectedGudang, setSelectedGudang] = useState('');
 
-  const [barcodeInput, setBarcodeInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
-
-  // no op
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const fetchWarehouses = useCallback(async () => {
-    try {
-      const { data } = await gudangApi.getAll({ activeOnly: true });
-      if (data && data.length > 0) {
-        setWarehouses(data);
-        const userGudang = profile?.default_gudang_id
-          ? data.find((g) => g.id === profile.default_gudang_id)
-          : null;
-        const defaultGudang = data.find((g) => g.is_default);
-        setSelectedGudang((userGudang || defaultGudang || data[0]).id);
-      }
-    } catch (err) {
-      console.error('Error fetching warehouses:', err);
-      toast.error('Gagal memuat daftar gudang');
-    }
-  }, [profile]);
+  const { submitting, isLockedRef, runWithLock } = useSubmitLock();
+  const searchRef = useRef<SharedBarcodeSearchRef>(null);
 
   useEffect(() => {
-    fetchTemplates();
-    fetchWarehouses();
-  }, [fetchWarehouses]);
+    let active = true;
 
-  const fetchTemplates = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('label_templates')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(100);
+    const loadTemplates = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('label_templates')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100);
 
-      if (error) {
-        console.error('Error fetching templates:', error);
-        toast.error('Gagal memuat daftar template label');
-        return;
-      }
-
-      if (data) {
-        setTemplates(data);
-        if (data.length > 0) {
-          const defaultTemplate = data.find((t) => t.name.toLowerCase() === 'label harga');
-          setSelectedTemplate(defaultTemplate ? defaultTemplate.id : data[0].id);
+        if (error) {
+          console.error('Error fetching templates:', error);
+          toast.error('Gagal memuat daftar template label');
+          return;
         }
+
+        if (active && data) {
+          setTemplates(data);
+          if (data.length > 0) {
+            const defaultTemplate = data.find((t) => t.name.toLowerCase() === 'label harga');
+            setSelectedTemplate(defaultTemplate ? defaultTemplate.id : data[0].id);
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching templates', err);
+        toast.error('Gagal memuat daftar template label');
       }
-    } catch (err) {
-      console.error('Error fetching templates', err);
-      toast.error('Gagal memuat daftar template label');
-    }
-  };
+    };
+
+    const loadWarehouses = async () => {
+      try {
+        const { data } = await gudangApi.getAll({ activeOnly: true });
+        if (active && data && data.length > 0) {
+          setWarehouses(data);
+          const userGudang = profile?.default_gudang_id
+            ? data.find((g) => g.id === profile.default_gudang_id)
+            : null;
+          const defaultGudang = data.find((g) => g.is_default);
+          setSelectedGudang((userGudang || defaultGudang || data[0]).id);
+        }
+      } catch (err) {
+        console.error('Error fetching warehouses:', err);
+        toast.error('Gagal memuat daftar gudang');
+      }
+    };
+
+    loadTemplates();
+    loadWarehouses();
+
+    return () => {
+      active = false;
+    };
+  }, [profile]);
 
   const focusInput = useCallback(() => {
-    setTimeout(() => inputRef.current?.focus(), 0);
+    setTimeout(() => searchRef.current?.focus(), 0);
   }, []);
 
   const {
@@ -129,7 +126,7 @@ export default function BulkPrintPage() {
   const handleAddResolvedItem = useCallback(
     (item: InventoryItem & { barcode?: string }) => {
       if (item.is_discontinued) {
-        setError('Barang ini sudah tidak aktif (discontinue) sehingga tidak dapat dicetak.');
+        toast.error('Barang ini sudah tidak aktif (discontinue) sehingga tidak dapat dicetak.');
         return;
       }
 
@@ -151,10 +148,70 @@ export default function BulkPrintPage() {
         1,
       ); // default qty is 1
       focusInput();
-      setLoading(false);
     },
     [addItem, focusInput, activePromosMap],
   );
+
+  const handleSubmit = useCallback(async () => {
+    if (items.length === 0 || isLockedRef.current) return;
+
+    if (!selectedGudang) {
+      toast.error('Silakan pilih Gudang Tujuan terlebih dahulu');
+      return;
+    }
+
+    if (!selectedTemplate) {
+      toast.error('Silakan pilih Template Label terlebih dahulu');
+      return;
+    }
+
+    const invalidItem = items.find((item) => !item.qty || item.qty <= 0);
+    if (invalidItem) {
+      toast.error(`Qty untuk barang ${invalidItem.nama_barang} harus lebih dari 0`);
+      return;
+    }
+
+    await runWithLock(async () => {
+      try {
+        const payload_json: { name: string; price: string; barcode: string }[] = [];
+        items.forEach((item) => {
+          const finalPrice = (item.harga_jual || 0) - (item.diskon || 0);
+          const itemData = {
+            name: item.nama_barang,
+            price: formatCurrency(finalPrice),
+            barcode: item.kode_barcode || item.barcode || '',
+          };
+          for (let i = 0; i < item.qty; i++) {
+            payload_json.push(itemData);
+          }
+        });
+
+        const res = await fetchApi('/api/print', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            template_id: selectedTemplate,
+            gudang_id: selectedGudang,
+            payload_json,
+          }),
+        });
+
+        if (res.ok) {
+          toast.success('Antrean cetak berhasil dibuat');
+          reset();
+          focusInput();
+        } else {
+          const errorData = await res.json();
+          toast.error(errorData.error || 'Gagal membuat antrean cetak');
+        }
+      } catch (err: unknown) {
+        console.error('Error submitting:', err);
+        toast.error('Terjadi kesalahan sistem');
+      }
+    });
+  }, [items, selectedTemplate, selectedGudang, reset, focusInput, isLockedRef, runWithLock]);
 
   useHotkeys('f2', (e) => {
     e.preventDefault();
@@ -181,7 +238,8 @@ export default function BulkPrintPage() {
 
   useHotkeys('f9', (e) => {
     e.preventDefault();
-    if (items.length > 0 && !submitting) {
+    if (e.repeat) return;
+    if (items.length > 0 && !isLockedRef.current) {
       handleSubmit();
     }
   }, { enableOnFormTags: true });
@@ -191,89 +249,6 @@ export default function BulkPrintPage() {
     setEditMode(null);
     setSelectedIndex(null);
   }, { enableOnFormTags: true });
-
-  useEffect(() => {
-    if (error) {
-      const timer = setTimeout(() => setError(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [error]);
-
-  useEffect(() => {
-    if (success) {
-      const timer = setTimeout(() => setSuccess(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [success]);
-
-  const handleSubmit = useCallback(async () => {
-    if (items.length === 0) return;
-    if (submitting) return;
-
-    if (!selectedGudang) {
-      setError('Silakan pilih Gudang Tujuan terlebih dahulu');
-      return;
-    }
-
-    if (!selectedTemplate) {
-      setError('Silakan pilih Template Label terlebih dahulu');
-      return;
-    }
-
-    const invalidItem = items.find((item) => !item.qty || item.qty <= 0);
-    if (invalidItem) {
-      setError(`Qty untuk barang ${invalidItem.nama_barang} harus lebih dari 0`);
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-    setSuccess(null);
-
-    try {
-      const payload_json: { name: string; price: string; barcode: string }[] = [];
-      items.forEach((item) => {
-        const finalPrice = (item.harga_jual || 0) - (item.diskon || 0);
-        const itemData = {
-          name: item.nama_barang,
-          price: formatCurrency(finalPrice),
-          barcode: item.kode_barcode || item.barcode || '',
-        };
-        for (let i = 0; i < item.qty; i++) {
-          payload_json.push(itemData);
-        }
-      });
-
-      const res = await fetchApi('/api/print', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          template_id: selectedTemplate,
-          gudang_id: selectedGudang,
-          payload_json,
-        }),
-      });
-
-      if (res.ok) {
-        setSuccess('Semua antrean cetak massal berhasil dibuat');
-        toast.success('Antrean cetak berhasil dibuat');
-        reset();
-        focusInput();
-      } else {
-        const errorData = await res.json();
-        setError(errorData.error || 'Gagal membuat antrean cetak massal');
-        toast.error(errorData.error || 'Gagal membuat antrean cetak');
-      }
-    } catch (err: unknown) {
-      console.error('Error submitting:', err);
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan sistem');
-      toast.error('Terjadi kesalahan sistem');
-    } finally {
-      setSubmitting(false);
-    }
-  }, [items, selectedTemplate, selectedGudang, submitting, reset, focusInput]);
 
   return (
     <AmbientLayout>
@@ -334,24 +309,14 @@ export default function BulkPrintPage() {
           <div className="relative z-10 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div className="relative max-w-2xl flex-1">
               <SharedBarcodeSearch
+                ref={searchRef}
                 onItemSelected={handleAddResolvedItem}
                 allowCreateNew={false} // Users shouldn't create new items during bulk print
-                disabled={loading || submitting}
+                disabled={submitting}
                 icon="barcode"
               />
             </div>
           </div>
-
-          {error && (
-            <div className="mt-4 rounded-xl border border-red-200/50 bg-red-50/80 p-3 text-sm text-red-600 shadow-sm backdrop-blur-md dark:border-red-800/50 dark:bg-red-900/30 dark:text-red-300">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="bg-brand-50/80 dark:bg-brand-900/30 text-brand-600 dark:text-brand-300 border-brand-200/50 dark:border-brand-800/50 mt-4 rounded-xl border p-3 text-sm shadow-sm backdrop-blur-md">
-              {success}
-            </div>
-          )}
         </div>
 
         {/* Main Table Area */}

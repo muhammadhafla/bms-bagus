@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 import {
   returnApi,
   AggregatedReturnItem,
@@ -56,7 +57,7 @@ export function useReturnSubmit({
 }: UseReturnSubmitParams) {
   const queryClient = useQueryClient();
 
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, runWithLock } = useSubmitLock();
   const [showPreview, setShowPreview] = useState(false);
   const [previewData, setPreviewData] = useState<ReturnPreviewData | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -99,8 +100,6 @@ export function useReturnSubmit({
 
   const handleConfirmSubmit = useCallback(async () => {
     if (!previewData || !selectedSupplier) return;
-    setSubmitting(true);
-    setError(null);
 
     const itemsPayload: { pembelian_item_id: string; inventory_id: string; qty: number }[] = [];
     previewData.items.forEach((item) => {
@@ -117,65 +116,66 @@ export function useReturnSubmit({
 
     if (itemsPayload.length === 0) {
       setError('Tidak ada rincian nota yang valid untuk disimpan.');
-      setSubmitting(false);
       return;
     }
 
-    const kompensasiLabel =
-      metodeKompensasi === 'potong_hutang'
-        ? 'Potong Hutang'
-        : metodeKompensasi === 'refund_kas'
-          ? 'Refund Kas/Tunai'
-          : 'Tukar Barang';
+    await runWithLock(async () => {
+      setError(null);
 
-    const alasanSummary = previewData.items
-      .map((i) => `${i.nama_barang} (${i.alasan})`)
-      .join(', ');
+      const kompensasiLabel =
+        metodeKompensasi === 'potong_hutang'
+          ? 'Potong Hutang'
+          : metodeKompensasi === 'refund_kas'
+            ? 'Refund Kas/Tunai'
+            : 'Tukar Barang';
 
-    const fullNote = [
-      `[Penyelesaian: ${kompensasiLabel}]`,
-      `[Alasan: ${alasanSummary}]`,
-      note ? `Catatan: ${note}` : '',
-    ]
-      .filter(Boolean)
-      .join(' | ');
+      const alasanSummary = previewData.items
+        .map((i) => `${i.nama_barang} (${i.alasan})`)
+        .join(', ');
 
-    try {
-      const result = await returnApi.submitBatchReturn({
-        supplier_id: selectedSupplier.id,
-        supplier_nama: selectedSupplier.nama,
-        tanggal: previewData.tanggal,
-        note: fullNote,
-        gudang_id: selectedGudangId || undefined,
-        items: itemsPayload,
-      });
+      const fullNote = [
+        `[Penyelesaian: ${kompensasiLabel}]`,
+        `[Alasan: ${alasanSummary}]`,
+        note ? `Catatan: ${note}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
 
-      if (result.error) {
-        setError(result.error.message || 'Gagal menyimpan transaksi retur.');
-      } else {
-        const returnId = result.data as string;
-        queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
-        queryClient.invalidateQueries({ queryKey: queryKeys.warehouse.stocksAll });
-        queryClient.invalidateQueries({ queryKey: queryKeys.transactions.returPembelianAll });
-        queryClient.invalidateQueries({ queryKey: queryKeys.transactions.pembelianAll });
-        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-
-        clearAfterSubmit();
-        setShowPreview(false);
-        setSuccessModalData({
-          returnId,
-          total: totalReturnAmount,
-          itemCount: totalReturnQty,
-          supplierNama: selectedSupplier.nama,
+      try {
+        const result = await returnApi.submitBatchReturn({
+          supplier_id: selectedSupplier.id,
+          supplier_nama: selectedSupplier.nama,
+          tanggal: previewData.tanggal,
+          note: fullNote,
+          gudang_id: selectedGudangId || undefined,
+          items: itemsPayload,
         });
+
+        if (result.error) {
+          setError(result.error.message || 'Gagal menyimpan transaksi retur.');
+        } else {
+          const returnId = result.data as string;
+          queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
+          queryClient.invalidateQueries({ queryKey: queryKeys.warehouse.stocksAll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.transactions.returPembelianAll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.transactions.pembelianAll });
+          queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+
+          clearAfterSubmit();
+          setShowPreview(false);
+          setSuccessModalData({
+            returnId,
+            total: totalReturnAmount,
+            itemCount: totalReturnQty,
+            supplierNama: selectedSupplier.nama,
+          });
+        }
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error ? err.message : 'Terjadi kesalahan sistem saat menyimpan retur.',
+        );
       }
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Terjadi kesalahan sistem saat menyimpan retur.',
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }, [
     previewData,
     selectedSupplier,
@@ -187,6 +187,7 @@ export function useReturnSubmit({
     queryClient,
     setError,
     clearAfterSubmit,
+    runWithLock,
   ]);
 
   const handleExportPdf = useCallback(async (returnId: string) => {

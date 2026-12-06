@@ -29,6 +29,7 @@ import SelectInput from '@/components/ui/SelectInput';
 import TextareaInput from '@/components/ui/TextareaInput';
 import { Button, Breadcrumb, Badge, Card, AmbientLayout } from '@/components/ui';
 import { AdminOnly, RoleGuard } from '@/components/role';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 
 const statusBadgeVariant: Record<string, 'warning' | 'info' | 'success' | 'danger' | 'default'> = {
   draft: 'warning',
@@ -68,7 +69,7 @@ export default function StockOpnameDetailPage() {
   const [items, setItems] = useState<UIStockOpnameItem[]>([]);
   const [originalItems, setOriginalItems] = useState<UIStockOpnameItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { submitting: saving, runWithLock } = useSubmitLock();
   const [processing, setProcessing] = useState(false);
   const [saveProgress, setSaveProgress] = useState({ current: 0, total: 0 });
   const [rejectNote, setRejectNote] = useState('');
@@ -78,7 +79,9 @@ export default function StockOpnameDetailPage() {
   const [searchFilter, setSearchFilter] = useState('');
 
   const addToast = ({ type, message }: { type: 'success' | 'error' | 'info'; message: string }) => {
-    toast(message);
+    if (type === 'success') toast.success(message);
+    else if (type === 'error') toast.error(message);
+    else toast.info(message);
   };
   const addSearchRef = useRef<HTMLInputElement>(null);
 
@@ -151,15 +154,12 @@ export default function StockOpnameDetailPage() {
     });
   };
 
-  const saveChanges = async () => {
-    setSaving(true);
-
+  const performSaveChanges = async () => {
     const changedItems = items.filter((item, index) => {
       return JSON.stringify(item) !== JSON.stringify(originalItems[index]);
     });
 
     if (changedItems.length === 0) {
-      setSaving(false);
       return true;
     }
 
@@ -199,16 +199,16 @@ export default function StockOpnameDetailPage() {
       setOriginalItems(JSON.parse(JSON.stringify(normalizedItems)));
       setHasChanges(false);
       addToast({ type: 'success', message: 'Perubahan berhasil disimpan' });
-      setSaving(false);
       setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
       return true;
     } catch (error) {
       addToast({ type: 'error', message: 'Gagal menyimpan perubahan' });
-      setSaving(false);
       setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
       return false;
     }
   };
+
+  const saveChanges = () => runWithLock(performSaveChanges);
 
   const discardChanges = () => {
     setItems(JSON.parse(JSON.stringify(originalItems)));
@@ -258,56 +258,59 @@ export default function StockOpnameDetailPage() {
   };
 
   const handleSubmit = async () => {
-    if (hasChanges) {
-      const saved = await saveChanges();
-      if (!saved) return;
-    }
+    await runWithLock(async () => {
+      if (hasChanges) {
+        const saved = await performSaveChanges();
+        if (!saved) return;
+      }
 
-    setSaving(true);
-    const result = await stockOpnameApi.submitForApproval(opnameId);
-    if (result.error) {
-      addToast({ type: 'error', message: result.error.message });
-    } else {
-      addToast({ type: 'success', message: 'Stock Opname berhasil dikirim untuk approval' });
-      fetchData();
-    }
-    setSaving(false);
+      const result = await stockOpnameApi.submitForApproval(opnameId);
+      if (result.error) {
+        addToast({ type: 'error', message: result.error.message });
+      } else {
+        addToast({ type: 'success', message: 'Stock Opname berhasil dikirim untuk approval' });
+        fetchData();
+      }
+    });
   };
 
   const handleApprove = async () => {
-    setSaving(true);
-    setProcessing(true);
-    const result = await stockOpnameApi.approve(opnameId);
-    if (result.error) {
-      addToast({
-        type: 'error',
-        message: `Gagal menyetujui dan menyesuaikan stok: ${result.error.message}`,
-      });
-    } else {
-      addToast({
-        type: 'success',
-        message: 'Stock Opname berhasil disetujui dan stok telah disesuaikan',
-      });
-      fetchData();
-    }
-    setProcessing(false);
-    setSaving(false);
+    await runWithLock(async () => {
+      setProcessing(true);
+      try {
+        const result = await stockOpnameApi.approve(opnameId);
+        if (result.error) {
+          addToast({
+            type: 'error',
+            message: `Gagal menyetujui dan menyesuaikan stok: ${result.error.message}`,
+          });
+        } else {
+          addToast({
+            type: 'success',
+            message: 'Stock Opname berhasil disetujui dan stok telah disesuaikan',
+          });
+          fetchData();
+        }
+      } finally {
+        setProcessing(false);
+      }
+    });
   };
 
   const handleReject = async () => {
     if (!rejectNote.trim()) {
-      alert('Mohon masukkan alasan penolakan');
+      addToast({ type: 'error', message: 'Mohon masukkan alasan penolakan' });
       return;
     }
-    setSaving(true);
-    const result = await stockOpnameApi.reject(opnameId, rejectNote);
-    if (result.error) {
-      addToast({ type: 'error', message: result.error.message });
-    } else {
-      setShowRejectModal(false);
-      fetchData();
-    }
-    setSaving(false);
+    await runWithLock(async () => {
+      const result = await stockOpnameApi.reject(opnameId, rejectNote);
+      if (result.error) {
+        addToast({ type: 'error', message: result.error.message });
+      } else {
+        setShowRejectModal(false);
+        fetchData();
+      }
+    });
   };
 
   if (loading) {

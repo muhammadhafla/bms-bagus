@@ -4,7 +4,12 @@ export { inventoryApi } from './inventory';
 export { purchasesApi, purchaseApi, type PembelianItem, type Pembelian } from './pembelian';
 export { penjualanApi, type PenjualanItem, type Penjualan } from './penjualan';
 export { returnApi, type ReturnItem, type ReturnedTransaction } from './return';
-export { supplierApi, type Supplier } from './supplier';
+export {
+  supplierApi,
+  type Supplier,
+  type SupplierMutationInput,
+  type DeleteSupplierResult,
+} from './supplier';
 export {
   reportApi,
   type StockMutation,

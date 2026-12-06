@@ -36,6 +36,7 @@ import { TransferItemCart } from '@/components/warehouse/TransferItemCart';
 import { TransferCheckoutPanel } from '@/components/warehouse/TransferCheckoutPanel';
 import { useTransferShortcuts } from '@/components/warehouse/useTransferShortcuts';
 import { useTransferTableNavigation } from '@/components/warehouse/useTransferTableNavigation';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 
 
 export default function NewTransferPage() {
@@ -99,7 +100,7 @@ function NewTransferContent() {
   const [pendingGudangAsalId, setPendingGudangAsalId] = useState<string | null>(null);
   const [showWarehouseChangeConfirm, setShowWarehouseChangeConfirm] = useState(false);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const { submitting, runWithLock } = useSubmitLock();
   const [createdTransfer, setCreatedTransfer] = useState<TransferStok | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
 
@@ -266,47 +267,45 @@ function NewTransferContent() {
       }
     }
 
-    setSubmitting(true);
+    await runWithLock(async () => {
+      try {
+        const payload = {
+          gudang_asal_id: gudangAsalId,
+          gudang_tujuan_id: gudangTujuanId,
+          kurir_pengirim: kurir || null,
+          catatan: catatan || null,
+          autoKirim,
+          items: items.map((ci) => ({
+            inventory_id: ci.inventory_id,
+            qty_kirim: ci.qty_kirim,
+            catatan: ci.catatan || null,
+          })),
+        };
 
-    try {
-      const payload = {
-        gudang_asal_id: gudangAsalId,
-        gudang_tujuan_id: gudangTujuanId,
-        kurir_pengirim: kurir || null,
-        catatan: catatan || null,
-        autoKirim,
-        items: items.map((ci) => ({
-          inventory_id: ci.inventory_id,
-          qty_kirim: ci.qty_kirim,
-          catatan: ci.catatan || null,
-        })),
-      };
+        const res = await transferStokApi.create(payload, user?.id);
+        if (res.error || !res.data) {
+          throw res.error || new Error('Gagal membuat transfer stok');
+        }
 
-      const res = await transferStokApi.create(payload, user?.id);
-      if (res.error || !res.data) {
-        throw res.error || new Error('Gagal membuat transfer stok');
+        // Fetch full transfer for PDF generation
+        const fullRes = await transferStokApi.getById(res.data.id);
+        const transferDoc = fullRes.data || res.data;
+        setCreatedTransfer(transferDoc);
+
+        invalidateWarehouseMutation(queryClient);
+
+        toast.success(
+          autoKirim
+            ? 'Transfer berhasil dibuat dan langsung berstatus IN_TRANSIT'
+            : 'Draft transfer berhasil disimpan',
+        );
+
+        setIsBottomSheetOpen(false);
+        setShowSuccessModal(true);
+      } catch (err: any) {
+        toast.error(err.message || 'Gagal membuat transfer stok');
       }
-
-      // Fetch full transfer for PDF generation
-      const fullRes = await transferStokApi.getById(res.data.id);
-      const transferDoc = fullRes.data || res.data;
-      setCreatedTransfer(transferDoc);
-
-      invalidateWarehouseMutation(queryClient);
-
-      toast.success(
-        autoKirim
-          ? 'Transfer berhasil dibuat dan langsung berstatus IN_TRANSIT'
-          : 'Draft transfer berhasil disimpan',
-      );
-
-      setIsBottomSheetOpen(false);
-      setShowSuccessModal(true);
-    } catch (err: any) {
-      toast.error(err.message || 'Gagal membuat transfer stok');
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const isAnyModalOpen =

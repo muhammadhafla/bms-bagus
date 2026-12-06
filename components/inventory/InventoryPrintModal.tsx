@@ -12,6 +12,7 @@ import { gudangApi } from '@/lib/api/warehouse';
 import { useAuthStore } from '@/lib/auth';
 import { toast } from 'sonner';
 import { InventoryItem } from '@/types/inventory';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 
 export interface InventoryPrintModalProps {
   isOpen: boolean;
@@ -30,11 +31,20 @@ export default function InventoryPrintModal({
   const [templates, setTemplates] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [printForm, setPrintForm] = useState({ template_id: '', gudang_id: '', qty: 1 });
-  const [isPrinting, setIsPrinting] = useState(false);
+  const { submitting: isPrinting, runWithLock } = useSubmitLock();
+
+  const itemKey = isOpen && item ? item.id : null;
+  const [prevItemKey, setPrevItemKey] = useState<string | null>(null);
+  if (itemKey !== prevItemKey) {
+    setPrevItemKey(itemKey);
+    if (itemKey !== null) {
+      setPrintForm({ template_id: '', gudang_id: '', qty: 1 });
+    }
+  }
 
   useEffect(() => {
     if (isOpen && item) {
-      setPrintForm({ template_id: '', gudang_id: '', qty: 1 });
+      let active = true;
 
       const loadInitialData = async () => {
         try {
@@ -43,7 +53,7 @@ export default function InventoryPrintModal({
           const dataTemplates = await resTemplates.json();
           let initialTemplateId = '';
           if (dataTemplates.templates && dataTemplates.templates.length > 0) {
-            setTemplates(dataTemplates.templates);
+            if (active) setTemplates(dataTemplates.templates);
             initialTemplateId = dataTemplates.templates[0].id;
           }
 
@@ -51,7 +61,7 @@ export default function InventoryPrintModal({
           const { data: gudangList } = await gudangApi.getAll({ activeOnly: true });
           let initialGudangId = '';
           if (gudangList && gudangList.length > 0) {
-            setWarehouses(gudangList);
+            if (active) setWarehouses(gudangList);
             const userGudang = profile?.default_gudang_id
               ? gudangList.find((g) => g.id === profile.default_gudang_id)
               : null;
@@ -59,57 +69,61 @@ export default function InventoryPrintModal({
             initialGudangId = (userGudang || defaultGudang || gudangList[0]).id;
           }
 
-          setPrintForm({
-            template_id: initialTemplateId,
-            gudang_id: initialGudangId,
-            qty: 1,
-          });
+          if (active) {
+            setPrintForm({
+              template_id: initialTemplateId,
+              gudang_id: initialGudangId,
+              qty: 1,
+            });
+          }
         } catch (err) {
           console.error('Error fetching print modal data', err);
         }
       };
 
       loadInitialData();
+      return () => {
+        active = false;
+      };
     }
   }, [isOpen, item, profile]);
 
   const handlePrintSubmit = async () => {
     if (!item || !printForm.template_id || !printForm.gudang_id) return;
-    setIsPrinting(true);
-    try {
-      // Harga akhir setelah diskon
-      const finalPrice = (item.harga_jual || 0) - (item.diskon || 0);
+    await runWithLock(async () => {
+      try {
+        // Harga akhir setelah diskon
+        const finalPrice = (item.harga_jual || 0) - (item.diskon || 0);
 
-      const itemData = {
-        name: item.nama_barang,
-        price: formatCurrency(finalPrice),
-        barcode: item.kode_barcode,
-      };
-      const payload_json = Array(printForm.qty).fill(itemData);
+        const itemData = {
+          name: item.nama_barang,
+          price: formatCurrency(finalPrice),
+          barcode: item.kode_barcode,
+        };
+        const payload_json = Array(printForm.qty).fill(itemData);
 
-      const res = await fetchApi('/api/print', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          template_id: printForm.template_id,
-          gudang_id: printForm.gudang_id,
-          payload_json,
-        }),
-      });
+        const res = await fetchApi('/api/print', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            template_id: printForm.template_id,
+            gudang_id: printForm.gudang_id,
+            payload_json,
+          }),
+        });
 
-      if (res.ok) {
-        toast.success('Antrean cetak berhasil dibuat');
-        onClose();
-      } else {
-        const errorData = await res.json();
-        toast.error(errorData.error || 'Gagal membuat antrean cetak');
+        if (res.ok) {
+          toast.success('Antrean cetak berhasil dibuat');
+          onClose();
+        } else {
+          const errorData = await res.json();
+          toast.error(errorData.error || 'Gagal membuat antrean cetak');
+        }
+      } catch (err) {
+        console.error(err);
+        toast.error('Terjadi kesalahan sistem');
       }
-    } catch (err) {
-      console.error(err);
-      toast.error('Terjadi kesalahan sistem');
-    } finally {
-      setIsPrinting(false);
-    }
+    });
   };
 
   if (!item) return null;

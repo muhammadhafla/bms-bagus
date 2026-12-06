@@ -172,12 +172,17 @@ export function ReturnModals({
                           size="sm"
                           className="text-xs font-bold rounded-xl"
                           onClick={async () => {
-                            const matchedSup = suppliers.find((s) => s.id === sup.supplier_id);
-                            if (matchedSup) {
-                              await onPickScannedSupplier(matchedSup, {
-                                [pendingScanItem.id]: { qty: 1, alasan: 'rusak' },
-                              });
-                            }
+                            const matchedSup: Supplier = suppliers.find(
+                              (s) => s.id === sup.supplier_id,
+                            ) ?? {
+                              id: sup.supplier_id,
+                              nama: sup.supplier_nama,
+                              is_active: false,
+                              created_at: null,
+                            };
+                            await onPickScannedSupplier(matchedSup, {
+                              [pendingScanItem.id]: { qty: 1, alasan: 'rusak' },
+                            });
                           }}
                         >
                           <IconPlus className="h-3.5 w-3.5 mr-1" />

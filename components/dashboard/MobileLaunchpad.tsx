@@ -62,6 +62,36 @@ interface MobileLaunchpadProps {
   onRefresh: () => void;
 }
 
+const HERO_SLIDE_THEMES = [
+  {
+    key: 'sales',
+    gradientClass: 'bg-gradient-to-br from-brand-400 via-brand-600 to-brand-900',
+    shadowClass: 'shadow-brand-600/25',
+    orbTopClass: 'bg-amber-300/25',
+    orbBottomClass: 'bg-brand-950/45',
+    subtitleClass: 'text-brand-100',
+    WatermarkIcon: IconReceipt,
+  },
+  {
+    key: 'shift',
+    gradientClass: 'bg-gradient-to-br from-amber-500 via-amber-700 to-amber-950',
+    shadowClass: 'shadow-amber-700/25',
+    orbTopClass: 'bg-yellow-200/25',
+    orbBottomClass: 'bg-amber-950/50',
+    subtitleClass: 'text-amber-100',
+    WatermarkIcon: IconClock,
+  },
+  {
+    key: 'cash',
+    gradientClass: 'bg-gradient-to-br from-teal-500 via-teal-700 to-teal-950',
+    shadowClass: 'shadow-teal-700/25',
+    orbTopClass: 'bg-teal-200/20',
+    orbBottomClass: 'bg-teal-950/50',
+    subtitleClass: 'text-teal-100',
+    WatermarkIcon: IconWallet,
+  },
+] as const;
+
 export function MobileLaunchpad({
   stats,
   kasBalance,
@@ -447,6 +477,8 @@ export function MobileLaunchpad({
 
   const menus = isAdminUser ? adminMenus : staffMenus;
 
+  const activeHeroTheme = HERO_SLIDE_THEMES[activeCardIndex] || HERO_SLIDE_THEMES[0];
+
   const todayStr = formatDateWIB(new Date(), { weekday: 'long', day: 'numeric', month: 'short' });
 
   const filteredTransactions =
@@ -458,129 +490,168 @@ export function MobileLaunchpad({
       {isAdminUser ? (
         <div
           ref={cardRef}
-          className="mb-6 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 p-4 shadow-lg shadow-brand-500/20 text-white touch-pan-x overscroll-contain select-none"
+          className={`relative mb-6 overflow-hidden rounded-2xl p-4 text-white shadow-xl ring-1 ring-inset ring-white/20 transition-shadow duration-500 touch-pan-x overscroll-contain select-none ${activeHeroTheme.shadowClass}`}
         >
-          <Link href="/profile" className="mb-3 flex items-center justify-between transition-opacity active:opacity-70">
-            <div>
-              <h1 className="text-xl leading-tight font-bold text-white">
-                Halo, {profile?.nama?.split(' ')[0] || 'User'} 👋
-              </h1>
-              <p className="text-xs text-brand-100">{todayStr}</p>
-            </div>
-            <div className="flex items-center gap-3">
-              {profile?.avatar_url ? (
-                <div className="relative h-9 w-9 overflow-hidden rounded-full border-2 border-white/20">
-                  <Image
-                    src={profile.avatar_url}
-                    alt="Avatar"
-                    fill
-                    sizes="36px"
-                    className="object-cover"
-                  />
-                </div>
-              ) : (
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-bold text-white backdrop-blur-sm">
-                  {profile?.nama?.charAt(0)?.toUpperCase() ||
-                    user?.email?.charAt(0)?.toUpperCase() ||
-                    'U'}
-                </div>
-              )}
-            </div>
-          </Link>
-
-          {/* Slidable Content Area */}
-          <div className="pt-3 border-t border-white/10">
-            <div
-              ref={scrollContainerRef}
-              onScroll={handleScroll}
-              className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth hide-scrollbar no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden overscroll-x-contain touch-pan-x"
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-            >
-              {/* Slide 1: Penjualan Hari Ini */}
-              <Link
-                href="/transactions/history"
-                className="w-full min-w-full snap-center shrink-0 flex flex-col gap-0.5 transition-opacity active:opacity-70"
+          {/* Dynamic Per-Slide Background Layers */}
+          {HERO_SLIDE_THEMES.map((theme, idx) => {
+            const Watermark = theme.WatermarkIcon;
+            const isActive = activeCardIndex === idx;
+            return (
+              <div
+                key={theme.key}
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${theme.gradientClass} ${
+                  isActive ? 'opacity-100' : 'opacity-0'
+                }`}
               >
-                <div className="flex items-end gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
-                  <p className="text-xl min-[380px]:text-2xl sm:text-[2rem] leading-none font-black tracking-tighter text-white whitespace-nowrap">
-                    {isLoading ? '...' : `Rp\u00A0${(stats?.todaySales || 0).toLocaleString('id-ID')}`}
-                  </p>
-                  {stats && stats.todaySales > 0 && (
-                    <span className="mb-0.5 sm:mb-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm whitespace-nowrap shrink-0">
-                      +{(stats.todayTransactions || 0)} Trx
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm font-medium text-brand-100">Penjualan hari ini</p>
-              </Link>
+                <div
+                  className={`absolute -top-10 -right-10 h-36 w-36 rounded-full blur-2xl ${theme.orbTopClass}`}
+                />
+                <div
+                  className={`absolute -bottom-12 -left-8 h-36 w-36 rounded-full blur-2xl ${theme.orbBottomClass}`}
+                />
+                <Watermark
+                  stroke={1.25}
+                  className="absolute -right-3 bottom-1 h-24 w-24 text-white/[0.11]"
+                />
+              </div>
+            );
+          })}
 
-              {/* Slide 2: Kas Shift Berjalan */}
+          <div className="relative z-10">
+            <Link
+              href="/profile"
+              className="mb-3 flex items-center justify-between rounded-lg transition-opacity active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            >
+              <div>
+                <h1 className="text-xl leading-tight font-bold text-white">
+                  Halo, {profile?.nama?.split(' ')[0] || 'User'} 👋
+                </h1>
+                <p className={`text-xs transition-colors duration-300 ${activeHeroTheme.subtitleClass}`}>
+                  {todayStr}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                {profile?.avatar_url ? (
+                  <div className="relative h-9 w-9 overflow-hidden rounded-full border-2 border-white/25 shadow-sm">
+                    <Image
+                      src={profile.avatar_url}
+                      alt="Avatar"
+                      fill
+                      sizes="36px"
+                      className="object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/20 text-sm font-bold text-white backdrop-blur-sm">
+                    {profile?.nama?.charAt(0)?.toUpperCase() ||
+                      user?.email?.charAt(0)?.toUpperCase() ||
+                      'U'}
+                  </div>
+                )}
+              </div>
+            </Link>
+
+            {/* Slidable Content Area */}
+            <div className="border-t border-white/15 pt-3">
+              <div
+                ref={scrollContainerRef}
+                onScroll={handleScroll}
+                className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth hide-scrollbar no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden overscroll-x-contain touch-pan-x"
+                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              >
+                {/* Slide 1: Penjualan Hari Ini */}
+                <Link
+                  href="/transactions/history"
+                  className="w-full min-w-full shrink-0 snap-center flex flex-col gap-0.5 rounded-lg transition-opacity active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                >
+                  <div className="flex items-end gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
+                    <p className="text-xl min-[380px]:text-2xl sm:text-[2rem] leading-none font-black tracking-tighter tabular-nums text-white whitespace-nowrap drop-shadow-sm">
+                      {isLoading ? '...' : `Rp\u00A0${(stats?.todaySales || 0).toLocaleString('id-ID')}`}
+                    </p>
+                    {stats && stats.todaySales > 0 && (
+                      <span className="mb-0.5 sm:mb-1 shrink-0 rounded-full border border-white/15 bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm whitespace-nowrap">
+                        +{(stats.todayTransactions || 0)} Trx
+                      </span>
+                    )}
+                  </div>
+                  <p className={`text-sm font-medium ${HERO_SLIDE_THEMES[0].subtitleClass}`}>
+                    Penjualan hari ini
+                  </p>
+                </Link>
+
+                {/* Slide 2: Kas Shift Berjalan */}
+                <button
+                  type="button"
+                  onClick={() => setIsShiftModalOpen(true)}
+                  className="w-full min-w-full shrink-0 snap-center flex flex-col gap-0.5 rounded-lg text-left transition-opacity active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 cursor-pointer"
+                >
+                  <div className="flex items-end gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
+                    <p className="text-xl min-[380px]:text-2xl sm:text-[2rem] leading-none font-black tracking-tighter tabular-nums text-white whitespace-nowrap drop-shadow-sm">
+                      {isLoading ? '...' : `Rp\u00A0${totalActiveShiftBalance.toLocaleString('id-ID')}`}
+                    </p>
+                    <span className="mb-0.5 sm:mb-1 shrink-0 rounded-full border border-white/15 bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm whitespace-nowrap">
+                      {(activeShifts || []).length} Kasir Aktif
+                    </span>
+                  </div>
+                  <p className={`text-sm font-medium ${HERO_SLIDE_THEMES[1].subtitleClass}`}>
+                    Kas Shift Berjalan (Klik rincian)
+                  </p>
+                </button>
+
+                {/* Slide 3: Saldo Kas Toko */}
+                <Link
+                  href="/finance/cash-flow"
+                  className="w-full min-w-full shrink-0 snap-center flex flex-col gap-0.5 rounded-lg transition-opacity active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                >
+                  <div className="flex items-end gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
+                    <p className="text-xl min-[380px]:text-2xl sm:text-[2rem] leading-none font-black tracking-tighter tabular-nums text-white whitespace-nowrap drop-shadow-sm">
+                      {isLoading ? '...' : `Rp\u00A0${(kasBalance || 0).toLocaleString('id-ID')}`}
+                    </p>
+                    <span className="mb-0.5 sm:mb-1 shrink-0 rounded-full border border-white/15 bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm whitespace-nowrap">
+                      Kas Global
+                    </span>
+                  </div>
+                  <p className={`text-sm font-medium ${HERO_SLIDE_THEMES[2].subtitleClass}`}>
+                    Saldo Kas Toko
+                  </p>
+                </Link>
+              </div>
+            </div>
+
+            {/* Dots Indicator (Inside card) */}
+            <div className="mt-3 flex items-center justify-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setIsShiftModalOpen(true)}
-                className="w-full min-w-full snap-center shrink-0 flex flex-col gap-0.5 text-left transition-opacity active:opacity-70 cursor-pointer"
-              >
-                <div className="flex items-end gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
-                  <p className="text-xl min-[380px]:text-2xl sm:text-[2rem] leading-none font-black tracking-tighter text-white whitespace-nowrap">
-                    {isLoading ? '...' : `Rp\u00A0${totalActiveShiftBalance.toLocaleString('id-ID')}`}
-                  </p>
-                  <span className="mb-0.5 sm:mb-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm whitespace-nowrap shrink-0">
-                    {(activeShifts || []).length} Kasir Aktif
-                  </span>
-                </div>
-                <p className="text-sm font-medium text-brand-100">Kas Shift Berjalan (Klik rincian)</p>
-              </button>
-
-              {/* Slide 3: Saldo Kas Toko */}
-              <Link
-                href="/finance/cash-flow"
-                className="w-full min-w-full snap-center shrink-0 flex flex-col gap-0.5 transition-opacity active:opacity-70"
-              >
-                <div className="flex items-end gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
-                  <p className="text-xl min-[380px]:text-2xl sm:text-[2rem] leading-none font-black tracking-tighter text-white whitespace-nowrap">
-                    {isLoading ? '...' : `Rp\u00A0${(kasBalance || 0).toLocaleString('id-ID')}`}
-                  </p>
-                  <span className="mb-0.5 sm:mb-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm whitespace-nowrap shrink-0">
-                    Kas Global
-                  </span>
-                </div>
-                <p className="text-sm font-medium text-brand-100">Saldo Kas Toko</p>
-              </Link>
+                onClick={() => scrollToSlide(0)}
+                aria-label="Slide Penjualan hari ini"
+                className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  activeCardIndex === 0
+                    ? 'w-5 bg-white'
+                    : 'w-1.5 bg-white/35 hover:bg-white/55'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => scrollToSlide(1)}
+                aria-label="Slide Kas Shift Berjalan"
+                className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  activeCardIndex === 1
+                    ? 'w-5 bg-white'
+                    : 'w-1.5 bg-white/35 hover:bg-white/55'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => scrollToSlide(2)}
+                aria-label="Slide Saldo Kas Toko"
+                className={`h-1.5 rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  activeCardIndex === 2
+                    ? 'w-5 bg-white'
+                    : 'w-1.5 bg-white/35 hover:bg-white/55'
+                }`}
+              />
             </div>
-          </div>
-
-          {/* Dots Indicator (Inside card) */}
-          <div className="mt-3 flex items-center justify-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => scrollToSlide(0)}
-              aria-label="Slide Penjualan hari ini"
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                activeCardIndex === 0
-                  ? 'w-5 bg-white'
-                  : 'w-1.5 bg-white/30 hover:bg-white/50'
-              }`}
-            />
-            <button
-              type="button"
-              onClick={() => scrollToSlide(1)}
-              aria-label="Slide Kas Shift Berjalan"
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                activeCardIndex === 1
-                  ? 'w-5 bg-white'
-                  : 'w-1.5 bg-white/30 hover:bg-white/50'
-              }`}
-            />
-            <button
-              type="button"
-              onClick={() => scrollToSlide(2)}
-              aria-label="Slide Saldo Kas Toko"
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                activeCardIndex === 2
-                  ? 'w-5 bg-white'
-                  : 'w-1.5 bg-white/30 hover:bg-white/50'
-              }`}
-            />
           </div>
         </div>
       ) : (

@@ -207,6 +207,55 @@ describe('API /api/export/* validation & auth guards', () => {
       expect(okRes.headers.get('Content-Type')).toBe('application/pdf');
       expect(renderToStreamMock).toHaveBeenCalledTimes(1);
     });
+
+    it('applies explicit WIB (+07:00) boundaries when startDate and endDate are provided', async () => {
+      const lteMock = vi.fn().mockResolvedValue({ data: [], error: null });
+      const gteMock = vi.fn().mockReturnValue({ lte: lteMock });
+      const orderSecondMock = vi.fn().mockReturnValue({ gte: gteMock });
+
+      createServerSupabaseClientMock.mockResolvedValue({
+        auth: { getUser: getUserMock },
+        from: (table: string) => {
+          if (table === 'profiles') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { roles: ['admin'], nama: 'Admin' },
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === 'vw_payroll_saldo') {
+            return {
+              select: () => ({
+                eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: { total_saldo: 0 } }) }),
+              }),
+            };
+          }
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  order: orderSecondMock,
+                }),
+              }),
+            }),
+          };
+        },
+      });
+
+      const res = await exportMutasiPdf(
+        new Request(
+          `http://localhost/api/export/payroll/mutasi/${VALID_UUID}?startDate=2026-12-01&endDate=2026-12-31`,
+        ),
+        { params: Promise.resolve({ id: VALID_UUID }) },
+      );
+      expect(res.status).toBe(200);
+      expect(gteMock).toHaveBeenCalledWith('tanggal', '2026-12-01T00:00:00+07:00');
+      expect(lteMock).toHaveBeenCalledWith('tanggal', '2026-12-31T23:59:59.999+07:00');
+    });
   });
 
   describe('GET /api/export/payroll/slip-gaji/[id]', () => {

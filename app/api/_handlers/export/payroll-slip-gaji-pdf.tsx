@@ -44,8 +44,18 @@ type SlipGajiRow = Database['public']['Tables']['slip_gaji']['Row'] & {
 };
 
 const SlipGajiPDF = ({ slip }: { slip: SlipGajiRow }) => {
-  const totalPotongan = Number(slip.total_denda_telat || 0) + Number(slip.total_potongan_kasbon || 0);
+  const totalPendapatan =
+    Number(slip.total_gaji_harian || 0) +
+    Number(slip.total_gaji_lembur || 0) +
+    Number(slip.total_bonus || 0);
+  const totalPotongan =
+    Number(slip.total_denda_telat || 0) +
+    Number(slip.total_potongan_kasbon || 0) +
+    Number(slip.total_potongan_libur || 0) +
+    Number(slip.total_potongan_lain || 0);
   const isMinus = Number(slip.gaji_bersih) < 0;
+  const gajiPokokLabel =
+    slip.tipe_gaji === 'bulanan' ? 'Gaji Pokok (Bulanan)' : 'Gaji Pokok (Hadir)';
 
   return (
     <Document>
@@ -84,14 +94,26 @@ const SlipGajiPDF = ({ slip }: { slip: SlipGajiRow }) => {
 
           <View style={styles.tableRow}><Text style={styles.tableSection}>PENDAPATAN</Text></View>
           <View style={styles.tableRow}>
-            <Text style={styles.cellCol1}>Gaji Pokok (Hadir)</Text>
+            <Text style={styles.cellCol1}>{gajiPokokLabel}</Text>
             <Text style={styles.cellCol2}>{formatCurrency(slip.total_gaji_harian)}</Text>
             <Text style={styles.cellCol3}>{formatCurrency(slip.total_gaji_harian)}</Text>
           </View>
           <View style={styles.tableRow}>
             <Text style={styles.cellCol1}>Uang Lembur</Text>
             <Text style={styles.cellCol2}>{formatCurrency(slip.total_gaji_lembur)}</Text>
-            <Text style={styles.cellCol3}>{formatCurrency(Number(slip.total_gaji_harian || 0) + Number(slip.total_gaji_lembur || 0))}</Text>
+            <Text style={styles.cellCol3}>{formatCurrency(slip.total_gaji_lembur)}</Text>
+          </View>
+          {Number(slip.total_bonus || 0) > 0 && (
+            <View style={styles.tableRow}>
+              <Text style={styles.cellCol1}>Bonus / Insentif</Text>
+              <Text style={styles.cellCol2}>{formatCurrency(slip.total_bonus)}</Text>
+              <Text style={styles.cellCol3}>{formatCurrency(slip.total_bonus)}</Text>
+            </View>
+          )}
+          <View style={styles.tableRow}>
+            <Text style={{ ...styles.cellCol1, fontWeight: 'bold' }}>Total Pendapatan</Text>
+            <Text style={styles.cellCol2}></Text>
+            <Text style={{ ...styles.cellCol3, fontWeight: 'bold' }}>{formatCurrency(totalPendapatan)}</Text>
           </View>
 
           <View style={styles.tableRow}><Text style={styles.tableSection}>POTONGAN & PENCAIRAN</Text></View>
@@ -103,7 +125,26 @@ const SlipGajiPDF = ({ slip }: { slip: SlipGajiRow }) => {
           <View style={styles.tableRow}>
             <Text style={styles.cellCol1}>Denda Keterlambatan</Text>
             <Text style={styles.cellCol2}>{formatCurrency(slip.total_denda_telat)}</Text>
-            <Text style={styles.cellCol3}>{formatCurrency(totalPotongan)}</Text>
+            <Text style={styles.cellCol3}>{formatCurrency(slip.total_denda_telat)}</Text>
+          </View>
+          {Number(slip.total_potongan_libur || 0) > 0 && (
+            <View style={styles.tableRow}>
+              <Text style={styles.cellCol1}>Potongan Absen/Libur</Text>
+              <Text style={styles.cellCol2}>{formatCurrency(slip.total_potongan_libur)}</Text>
+              <Text style={styles.cellCol3}>{formatCurrency(slip.total_potongan_libur)}</Text>
+            </View>
+          )}
+          {Number(slip.total_potongan_lain || 0) > 0 && (
+            <View style={styles.tableRow}>
+              <Text style={styles.cellCol1}>Potongan Lainnya</Text>
+              <Text style={styles.cellCol2}>{formatCurrency(slip.total_potongan_lain)}</Text>
+              <Text style={styles.cellCol3}>{formatCurrency(slip.total_potongan_lain)}</Text>
+            </View>
+          )}
+          <View style={styles.tableRow}>
+            <Text style={{ ...styles.cellCol1, fontWeight: 'bold' }}>Total Potongan</Text>
+            <Text style={styles.cellCol2}></Text>
+            <Text style={{ ...styles.cellCol3, fontWeight: 'bold' }}>{formatCurrency(totalPotongan)}</Text>
           </View>
 
           <View style={styles.tableRow}>

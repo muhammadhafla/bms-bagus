@@ -7,25 +7,61 @@ import { mutasiApi, gajiApi, PayrollMutasi } from '@/lib/api/payroll';
 import { kasApi, ActiveShiftItem } from '@/lib/api/kas';
 import { gudangApi } from '@/lib/api/warehouse';
 
-import { Card, Button, Modal, TextInput, TextareaInput, SelectInput, ModernPagination, MonthPicker, DataTable, type Column, Badge } from '@/components/ui';
-import { IconArrowLeft, IconWallet, IconCheck, IconX, IconArrowUpRight, IconArrowDownLeft, IconClock, IconPrinter, IconFileText, IconCalendarEvent, IconChevronLeft, IconChevronRight, IconReceipt, IconHistory, IconPlus } from '@tabler/icons-react';
+import { Card, Button, Modal, TextInput, TextareaInput, SelectInput, ModernPagination, MonthPicker, DataTable, type Column, Badge, PageLoadingSpinner } from '@/components/ui';
+import { RoleGuard } from '@/components/role';
+import { useAuthStore } from '@/lib/auth';
+import { useRealtimeQuery } from '@/lib/hooks/useRealtimeQuery';
+import { IconArrowLeft, IconWallet, IconCheck, IconX, IconArrowUpRight, IconArrowDownLeft, IconClock, IconPrinter, IconFileText, IconCalendarEvent, IconChevronLeft, IconChevronRight, IconReceipt, IconHistory, IconPlus, IconLock } from '@tabler/icons-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isToday, addMonths, subMonths, isSameDay } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 import { toast } from 'sonner';
 
 import { downloadOrShareFile } from '@/lib/utils/file-share';
-import { queryKeys } from '@/lib/queryKeys';
+import { queryKeys, invalidateFinanceMutation } from '@/lib/queryKeys';
 import SlipGajiPreviewModal from '@/components/payroll/SlipGajiPreviewModal';
 import MutasiPreviewModal from '@/components/payroll/MutasiPreviewModal';
 
+function FinanceDetailAccessDenied() {
+  return (
+    <div className="animate-fade-in-up flex min-h-[50vh] flex-col items-center justify-center p-12 text-center">
+      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">
+        <IconLock className="h-8 w-8" />
+      </div>
+      <h2 className="mb-2 text-xl font-bold text-neutral-900 dark:text-white">Akses Ditolak</h2>
+      <p className="max-w-md text-neutral-500 dark:text-neutral-400">
+        Halaman detail mutasi gaji hanya dapat diakses oleh Administrator atau Keuangan (Finance).
+      </p>
+    </div>
+  );
+}
+
 export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id: string }> }) {
-  const router = useRouter();
-  const queryClient = useQueryClient();
   const resolvedParams = use(params);
   const userId = resolvedParams.id;
+  const initialized = useAuthStore((state) => state.initialized);
+
+  if (!initialized) {
+    return <PageLoadingSpinner message="Memeriksa hak akses..." />;
+  }
+
+  return (
+    <RoleGuard roles={['admin', 'finance']} fallback={<FinanceDetailAccessDenied />}>
+      <EmployeeMutasiDetailContent userId={userId} />
+    </RoleGuard>
+  );
+}
+
+function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   
   const [page, setPage] = useState(1);
   const limit = 20;
+
+  const { data: employeeProfile } = useQuery({
+    queryKey: ['admin_payroll_employee_profile', userId],
+    queryFn: () => mutasiApi.getEmployeeProfile(userId),
+  });
 
   const { data: saldoData } = useQuery({
     queryKey: ['admin_payroll_saldo', userId],
@@ -37,11 +73,22 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
     queryFn: () => mutasiApi.getByUserId(userId, { page, limit }),
   });
 
+  useRealtimeQuery({
+    table: 'payroll_mutasi',
+    filter: `user_id=eq.${userId}`,
+    queryKeys: [
+      queryKeys.payroll.adminBalances,
+      queryKeys.payroll.adminSaldo,
+      queryKeys.payroll.adminMutasi,
+      queryKeys.payroll.adminMutasiMonth,
+    ],
+  });
+
   const list = mutasiData?.data || [];
   const totalItems = mutasiData?.total || 0;
   const totalPages = Math.ceil(totalItems / limit) || 1;
   const saldo = saldoData || 0;
-  const profile = list.length > 0 ? list[0].profiles : null;
+  const profile = employeeProfile || (list.length > 0 ? list[0].profiles : null);
 
   // Gudang / Kasir query
   const { data: gudangRes } = useQuery({
@@ -126,10 +173,13 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
       );
       setSelectedMutasi(null);
       setApproveMetode('TRANSFER');
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBalances });
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasi });
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminSaldo });
-      queryClient.invalidateQueries({ queryKey: queryKeys.cashFlow.kasLog });
-      queryClient.invalidateQueries({ queryKey: queryKeys.cashFlow.activeShifts });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasiMonth });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminKasbon });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminPendingKasbonCount });
+      invalidateFinanceMutation(queryClient);
     },
     onError: (err: any) => toast.error(err.message || 'Gagal menyetujui')
   });
@@ -139,7 +189,11 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
     onSuccess: () => {
       toast.success('Berhasil menolak penarikan');
       setSelectedMutasi(null);
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBalances });
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasi });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasiMonth });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminKasbon });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminPendingKasbonCount });
     },
     onError: (err: any) => toast.error(err.message || 'Gagal menolak')
   });
@@ -167,11 +221,15 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
       );
       setIsCairkanOpen(false);
       setCairkanNominal('');
+      setCairkanKeterangan('Pencairan Gaji');
       setCairkanMetode('TRANSFER');
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBalances });
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasi });
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminSaldo });
-      queryClient.invalidateQueries({ queryKey: queryKeys.cashFlow.kasLog });
-      queryClient.invalidateQueries({ queryKey: queryKeys.cashFlow.activeShifts });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasiMonth });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminKasbon });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminPendingKasbonCount });
+      invalidateFinanceMutation(queryClient);
     },
     onError: (err: any) => toast.error(err.message || 'Gagal mencatat pencairan')
   });
@@ -206,8 +264,10 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
       setIsBonusOpen(false);
       setBonusNominal('');
       setBonusKeterangan('Bonus Insentif');
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBalances });
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasi });
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminSaldo });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasiMonth });
     },
     onError: (err: any) => toast.error(err.message || 'Gagal mencatat mutasi')
   });
@@ -459,10 +519,9 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
             <Button 
               variant="secondary" 
               size="sm" 
-              className="rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 whitespace-nowrap shadow-sm text-xs sm:text-sm px-2.5 sm:px-3 disabled:opacity-50"
+              className="rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 whitespace-nowrap shadow-sm text-xs sm:text-sm px-2.5 sm:px-3"
               leftIcon={<IconHistory size={16} />}
               onClick={() => setIsMutasiPreviewOpen(true)}
-              disabled={!list || list.length === 0}
             >
               <span className="hidden min-[360px]:inline sm:hidden">Mutasi</span>
               <span className="hidden sm:inline">Lihat Mutasi</span>
@@ -508,7 +567,7 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
               {list.map((item: PayrollMutasi, index: number) => (
                 <div 
                   key={item.id} 
-                  className={`p-3 md:p-4 flex flex-row items-center justify-between gap-3 transition-all rounded-2xl hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer ${
+                  className={`p-3 md:p-4 flex flex-row items-center justify-between gap-3 transition-all rounded-2xl hover:bg-neutral-50 dark:hover:bg-neutral-800/50 ${
                     item.status === 'pending' ? 'bg-amber-50/50 dark:bg-amber-900/10' : ''
                   }`}
                 >
@@ -590,7 +649,10 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
       {/* Modal Persetujuan Kasbon */}
       <Modal
         isOpen={!!selectedMutasi}
-        onClose={() => setSelectedMutasi(null)}
+        onClose={() => {
+          setSelectedMutasi(null);
+          setApproveMetode('TRANSFER');
+        }}
         title="Persetujuan Penarikan / Kasbon"
       >
         {selectedMutasi && (
@@ -737,7 +799,11 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
       {/* Modal Cairkan Dana */}
       <Modal
         isOpen={isCairkanOpen}
-        onClose={() => setIsCairkanOpen(false)}
+        onClose={() => {
+          setIsCairkanOpen(false);
+          setCairkanKeterangan('Pencairan Gaji');
+          setCairkanMetode('TRANSFER');
+        }}
         title="Pencairan Dana / Beri Kasbon"
       >
         <form onSubmit={handleCairkan} className="flex flex-col gap-4 mt-4">
@@ -1093,6 +1159,9 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
         saldo={saldo}
         userId={userId}
         namaKaryawan={profile?.nama || 'Karyawan'}
+        calendarMonth={calendarMonth}
+        onChangeMonth={setCalendarMonth}
+        isLoading={isLoadingMutasiMonth}
       />
     </div>
   );

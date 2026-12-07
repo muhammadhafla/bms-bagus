@@ -143,8 +143,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       .order('tanggal', { ascending: false })
       .order('created_at', { ascending: false });
 
-    if (startDate) query = query.gte('tanggal', startDate);
-    if (endDate) query = query.lte('tanggal', `${endDate}T23:59:59.999Z`);
+    if (startDate) query = query.gte('tanggal', `${startDate}T00:00:00+07:00`);
+    if (endDate) query = query.lte('tanggal', `${endDate}T23:59:59.999+07:00`);
 
     const { data: mutasiData, error } = await query;
 

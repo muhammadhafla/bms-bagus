@@ -28,6 +28,71 @@ export interface PayrollSaldo {
   total_saldo: number;
 }
 
+export type PayrollBalanceFilter =
+  | 'default'
+  | 'dompet'
+  | 'kasbon'
+  | 'pending'
+  | 'nonaktif'
+  | 'all';
+
+export type PayrollBalanceSort =
+  | 'nama_asc'
+  | 'nama_desc'
+  | 'saldo_desc'
+  | 'saldo_asc';
+
+export interface PayrollBalanceItem {
+  id: string;
+  nama: string;
+  jabatan: string;
+  avatar_url: string | null;
+  status_karyawan: 'aktif' | 'nonaktif';
+  is_karyawan: boolean;
+  total_saldo: number;
+  pending_count: number;
+}
+
+export interface PayrollBalancesDashboardResponse {
+  data: PayrollBalanceItem[];
+  total: number;
+  globalTotalDompet: number;
+  globalTotalKasbon: number;
+  globalPendingCount: number;
+}
+
+export interface EmployeeProfileSummary {
+  id: string;
+  nama: string | null;
+  avatar_url: string | null;
+  roles: string[] | null;
+  status_karyawan: 'aktif' | 'nonaktif' | null;
+}
+
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export function toWibRangeStart(dateStr: string): string {
+  return DATE_ONLY_REGEX.test(dateStr) ? `${dateStr}T00:00:00+07:00` : dateStr;
+}
+
+export function toWibRangeEnd(dateStr: string): string {
+  return DATE_ONLY_REGEX.test(dateStr) ? `${dateStr}T23:59:59.999+07:00` : dateStr;
+}
+
+function formatJabatan(roles?: string[] | null): string {
+  if (!roles || roles.length === 0) return 'Staff';
+  if (roles.includes('admin')) return 'Admin';
+  const roleMap: Record<string, string> = {
+    kepala_cabang: 'Kepala Cabang',
+    kepala_gudang: 'Kepala Cabang',
+    staff_gudang: 'Staf Gudang',
+    kasir: 'Kasir',
+    finance: 'Finance',
+    staff: 'Staff',
+  };
+  return roles.map((r) => roleMap[r] || r).join(', ');
+}
+
 export const mutasiApi = {
   // Get all mutasi for the current user
   async getMine(params?: { page?: number; limit?: number }) {
@@ -58,8 +123,8 @@ export const mutasiApi = {
       .from('payroll_mutasi')
       .select('*')
       .eq('user_id', user.id)
-      .gte('tanggal', startDate)
-      .lte('tanggal', endDate)
+      .gte('tanggal', toWibRangeStart(startDate))
+      .lte('tanggal', toWibRangeEnd(endDate))
       .order('tanggal', { ascending: false });
 
     if (error) throw error;
@@ -72,12 +137,42 @@ export const mutasiApi = {
       .from('payroll_mutasi')
       .select('*')
       .eq('user_id', userId)
-      .gte('tanggal', startDate)
-      .lte('tanggal', endDate)
+      .gte('tanggal', toWibRangeStart(startDate))
+      .lte('tanggal', toWibRangeEnd(endDate))
       .order('tanggal', { ascending: false });
 
     if (error) throw error;
     return data as PayrollMutasi[];
+  },
+
+  // Get employee profile independently from mutasi list (Admin/Finance)
+  async getEmployeeProfile(userId: string): Promise<EmployeeProfileSummary | null> {
+    const [{ data: profile, error: profileErr }, { data: karyawan }] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, nama, avatar_url, roles')
+        .eq('id', userId)
+        .maybeSingle(),
+      supabase
+        .from('karyawan')
+        .select('status_karyawan')
+        .eq('user_id', userId)
+        .maybeSingle(),
+    ]);
+
+    if (profileErr) throw profileErr;
+    if (!profile) return null;
+
+    return {
+      id: profile.id,
+      nama: profile.nama,
+      avatar_url: profile.avatar_url,
+      roles: profile.roles,
+      status_karyawan:
+        karyawan?.status_karyawan === 'aktif' || karyawan?.status_karyawan === 'nonaktif'
+          ? karyawan.status_karyawan
+          : null,
+    };
   },
 
   // Get mutasi for a specific user (Admin only)
@@ -124,68 +219,54 @@ export const mutasiApi = {
     return (data?.total_saldo as number) || 0;
   },
 
-  // Get all users' balances (Dashboard Admin)
-  async getAllBalances(params?: { search?: string; page?: number; limit?: number }) {
+  // Get all users' balances + global totals (Dashboard Keuangan)
+  async getAllBalances(params?: {
+    search?: string;
+    filter?: PayrollBalanceFilter;
+    sort?: PayrollBalanceSort;
+    page?: number;
+    limit?: number;
+  }): Promise<PayrollBalancesDashboardResponse> {
     const page = params?.page || 1;
     const limit = params?.limit || 20;
-    const offset = (page - 1) * limit;
 
-    let query = supabase
-      .from('profiles')
-      .select('id, nama, roles, avatar_url', { count: 'exact' });
-
-    if (params?.search) {
-      query = query.ilike('nama', `%${params.search}%`);
-    }
-
-    const { data, error, count } = await query
-      .order('nama', { ascending: true })
-      .range(offset, offset + limit - 1);
+    const { data, error } = await supabase.rpc('get_payroll_balances_dashboard', {
+      p_search: params?.search?.trim() || undefined,
+      p_filter: params?.filter || 'default',
+      p_sort: params?.sort || 'nama_asc',
+      p_page: page,
+      p_limit: limit,
+    });
 
     if (error) throw error;
-    
-    // Fetch balances for these specific users
-    const userIds = data.map((d: any) => d.id);
-    let balancesMap: Record<string, number> = {};
-    
-    if (userIds.length > 0) {
-      const { data: balancesData } = await supabase
-        .from('vw_payroll_saldo')
-        .select('user_id, total_saldo')
-        .in('user_id', userIds);
-        
-      if (balancesData) {
-        balancesData.forEach(b => {
-          if (b.user_id) {
-            balancesMap[b.user_id] = b.total_saldo ?? 0;
-          }
-        });
-      }
-    }
 
-    const formatJabatan = (roles?: string[]) => {
-      if (!roles || roles.length === 0) return 'Staff';
-      if (roles.includes('admin')) return 'Admin';
-      const roleMap: Record<string, string> = {
-        kepala_cabang: 'Kepala Cabang',
-        kepala_gudang: 'Kepala Cabang',
-        staff_gudang: 'Staf Gudang',
-        kasir: 'Kasir',
-        finance: 'Finance',
-        staff: 'Staff',
+    const payload = (data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {}) as Record<string, unknown>;
+    const rawItems = Array.isArray(payload.items) ? payload.items : [];
+
+    const mapped: PayrollBalanceItem[] = rawItems.map((raw) => {
+      const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+      const roles = Array.isArray(item.roles) ? (item.roles as string[]) : null;
+      return {
+        id: String(item.id || ''),
+        nama: typeof item.nama === 'string' && item.nama.trim() ? item.nama : 'Tanpa Nama',
+        jabatan: formatJabatan(roles),
+        avatar_url: typeof item.avatar_url === 'string' ? item.avatar_url : null,
+        status_karyawan: item.status_karyawan === 'aktif' ? 'aktif' : 'nonaktif',
+        is_karyawan: Boolean(item.is_karyawan),
+        total_saldo: Number(item.total_saldo ?? 0) || 0,
+        pending_count: Number(item.pending_count ?? 0) || 0,
       };
-      return roles.map((r) => roleMap[r] || r).join(', ');
+    });
+
+    return {
+      data: mapped,
+      total: Number(payload.total_count ?? 0) || 0,
+      globalTotalDompet: Number(payload.global_total_dompet ?? 0) || 0,
+      globalTotalKasbon: Number(payload.global_total_kasbon ?? 0) || 0,
+      globalPendingCount: Number(payload.global_pending_count ?? 0) || 0,
     };
-
-    const mapped = data.map((d: any) => ({
-      id: d.id,
-      nama: d.nama,
-      jabatan: formatJabatan(d.roles),
-      avatar_url: d.avatar_url,
-      total_saldo: balancesMap[d.id] || 0
-    }));
-
-    return { data: mapped, total: count || 0 };
   },
 
   // Submit withdrawal / kasbon (Non-Admin)

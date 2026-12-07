@@ -1,7 +1,7 @@
 import { Modal, Button, Badge } from '@/components/ui';
-import { IconShare } from '@tabler/icons-react';
+import { IconShare, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
-import { format } from 'date-fns';
+import { format, addMonths, subMonths } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 import { PayrollMutasi } from '@/lib/api/payroll';
 
@@ -14,6 +14,9 @@ interface MutasiPreviewModalProps {
   saldo: number;
   userId: string;
   namaKaryawan: string;
+  calendarMonth?: Date;
+  onChangeMonth?: (month: Date) => void;
+  isLoading?: boolean;
 }
 
 const formatCurrency = (amount: number | string | undefined | null) => {
@@ -31,11 +34,14 @@ export default function MutasiPreviewModal({
   endDateStr,
   saldo,
   userId,
-  namaKaryawan
+  namaKaryawan,
+  calendarMonth,
+  onChangeMonth,
+  isLoading = false,
 }: MutasiPreviewModalProps) {
   
   const handleShareOrDownload = async () => {
-    const url = `/api/export/payroll/mutasi/${userId}?startDate=${startDateStr}&endDate=${endDateStr}&saldo=${saldo}`;
+    const url = `/api/export/payroll/mutasi/${userId}?startDate=${startDateStr}&endDate=${endDateStr}`;
     const filename = `Mutasi_${namaKaryawan.replace(/\s+/g, '_')}_${startDateStr}_${endDateStr}.pdf`;
     await downloadOrShareFile(url, filename, 'Riwayat Mutasi');
   };
@@ -73,13 +79,39 @@ export default function MutasiPreviewModal({
           </div>
           <div>
             <p className="text-xs text-neutral-500 mb-1">Periode Mutasi</p>
-            <p className="font-bold text-neutral-900 dark:text-white">{periodText}</p>
+            <div className="flex items-center gap-2">
+              {calendarMonth && onChangeMonth && (
+                <button
+                  type="button"
+                  aria-label="Bulan sebelumnya"
+                  onClick={() => onChangeMonth(subMonths(calendarMonth, 1))}
+                  className="rounded-lg p-1 text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                >
+                  <IconChevronLeft className="h-4 w-4" />
+                </button>
+              )}
+              <p className="font-bold text-neutral-900 dark:text-white">{periodText}</p>
+              {calendarMonth && onChangeMonth && (
+                <button
+                  type="button"
+                  aria-label="Bulan berikutnya"
+                  onClick={() => onChangeMonth(addMonths(calendarMonth, 1))}
+                  className="rounded-lg p-1 text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                >
+                  <IconChevronRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
         {/* List Mutasi */}
         <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
-          {(!mutasiData || mutasiData.length === 0) ? (
+          {isLoading ? (
+            <div className="py-8 text-center text-sm text-neutral-500">
+              Memuat data mutasi...
+            </div>
+          ) : (!mutasiData || mutasiData.length === 0) ? (
             <div className="text-center py-8 text-neutral-500">
               Tidak ada data mutasi pada periode ini.
             </div>

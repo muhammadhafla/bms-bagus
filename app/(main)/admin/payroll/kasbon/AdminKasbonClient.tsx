@@ -156,6 +156,10 @@ export default function AdminKasbonClient() {
       setRejectReason('');
       setApproveMetode('TRANSFER');
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminKasbon });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBalances });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminSaldo });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasi });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasiMonth });
       invalidateFinanceMutation(queryClient);
     },
     onError: () => toast.error('Terjadi kesalahan sistem'),
@@ -209,6 +213,10 @@ export default function AdminKasbonClient() {
       setCreateKeterangan('');
       setCreateMetode('TRANSFER');
       queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminKasbon });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBalances });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminSaldo });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasi });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasiMonth });
       invalidateFinanceMutation(queryClient);
     },
     onError: (err: any) => toast.error(err.message || 'Terjadi kesalahan sistem'),

@@ -1,8 +1,9 @@
-import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { format } from 'date-fns';
-import { reportApi, SalesSummary } from '@/lib/api';
-import { formatCurrency, exportToCSV } from '@/lib/utils';
+import { useId, useState, useMemo } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { reportApi, downloadAnalyticsCsv } from '@/lib/api/reports';
+import { unwrapApiResult } from '@/lib/api/utils';
+import { queryKeys } from '@/lib/queryKeys';
+import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui';
 import { toast } from 'sonner';
 import { IconShoppingCart, IconDownload } from '@tabler/icons-react';
@@ -18,6 +19,11 @@ import {
 } from 'recharts';
 import { ReportState } from '@/components/analytics/ReportState';
 import { ReportPagination } from '@/components/analytics/ReportPagination';
+import {
+  AnalyticsTooltip,
+  formatDateLabelWIB,
+  formatShortDateTickWIB,
+} from '@/components/analytics/AnalyticsTooltip';
 
 interface SalesReportTabProps {
   startDate: string;
@@ -27,8 +33,17 @@ interface SalesReportTabProps {
 }
 
 export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: SalesReportTabProps) {
-  const [page, setPage] = useState(1);
+  const filterKey = `${startDate}|${endDate}|${categoryId}|${gudangId || ''}`;
+  const [pagination, setPagination] = useState({ filterKey, page: 1 });
+  const page = pagination.filterKey === filterKey ? pagination.page : 1;
+  const setPage = (newPage: number) => setPagination({ filterKey, page: newPage });
+
+  const [isExporting, setIsExporting] = useState(false);
   const ITEMS_PER_PAGE = 50;
+  const uid = useId();
+  const gradSalesId = `colorSales-${uid}`;
+  const gradCashId = `colorCash-${uid}`;
+  const gradQrisId = `colorQris-${uid}`;
 
   const [activeSeries, setActiveSeries] = useState<Record<string, boolean>>({
     total_cash: true,
@@ -46,54 +61,68 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
   };
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['report', 'sales', startDate, endDate, categoryId, page, gudangId],
-    queryFn: () =>
-      reportApi.getSalesReport(
+    queryKey: queryKeys.reports.sales([startDate, endDate, categoryId, gudangId || '', page]),
+    queryFn: async () => {
+      const res = await reportApi.getSalesReport(
         startDate || undefined,
         endDate || undefined,
         categoryId || undefined,
         { page, limit: ITEMS_PER_PAGE },
         gudangId || undefined,
-      ),
+      );
+      return unwrapApiResult({ data: res.error ? null : res, error: res.error });
+    },
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const totalCount = data?.total || 0;
+  const { data: fullChartRes } = useQuery({
+    queryKey: queryKeys.reports.sales([startDate, endDate, categoryId, gudangId || '', 'chart-365']),
+    queryFn: async () => {
+      const res = await reportApi.getSalesReport(
+        startDate || undefined,
+        endDate || undefined,
+        categoryId || undefined,
+        { page: 1, limit: 365 },
+        gudangId || undefined,
+      );
+      return unwrapApiResult({ data: res.error ? null : res, error: res.error });
+    },
+    enabled: totalCount > ITEMS_PER_PAGE,
     staleTime: 1000 * 60 * 5,
   });
 
   const salesSummary = useMemo(() => data?.data || [], [data?.data]);
-  const totalPages = Math.ceil((data?.total || 0) / ITEMS_PER_PAGE) || 1;
+  const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE) || 1;
   const grandTotal = data?.grandTotal || { sales: 0, cash: 0, qris: 0 };
 
+  const chartData = useMemo(() => {
+    const source = totalCount > ITEMS_PER_PAGE && fullChartRes?.data ? fullChartRes.data : salesSummary;
+    return [...source].reverse();
+  }, [totalCount, fullChartRes?.data, salesSummary]);
+
   const handleExportCSV = async () => {
+    setIsExporting(true);
     try {
-      const result = await reportApi.exportSalesReport(
-        startDate || undefined,
-        endDate || undefined,
-        categoryId || undefined,
-        gudangId || undefined,
-      );
-      if (result.error || !result.data) {
-        toast.error('Gagal mengekspor data');
-        return;
+      const { truncated } = await downloadAnalyticsCsv({
+        type: 'sales',
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        categoryId: categoryId || undefined,
+        gudangId: gudangId || undefined,
+      });
+      if (truncated) {
+        toast.warning('Ekspor dibatasi maksimal 50.000 baris.');
+      } else {
+        toast.success('CSV Laporan Penjualan berhasil diunduh');
       }
-
-      const csvData = result.data.map((s: SalesSummary) => [
-        s.date,
-        s.transaction_count,
-        s.total_cash,
-        s.total_qris,
-        s.total_sales,
-      ]);
-
-      exportToCSV(
-        csvData,
-        ['Tanggal', 'Jumlah Transaksi', 'Cash', 'QRIS', 'Total Penjualan'],
-        `report_sales_${format(new Date(), 'yyyy-MM-dd')}.csv`,
-      );
-    } catch (err) {
-      toast.error('Terjadi kesalahan saat mengekspor');
+    } catch (err: any) {
+      toast.error(err?.message || 'Terjadi kesalahan saat mengekspor');
+    } finally {
+      setIsExporting(false);
     }
   };
-
-  const chartData = useMemo(() => [...salesSummary].reverse(), [salesSummary]);
 
   const pageTotalSales = useMemo(
     () => salesSummary.reduce((sum, item) => sum + item.total_sales, 0),
@@ -115,13 +144,13 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
   const exportButton = (
     <Button
       onClick={handleExportCSV}
-      disabled={salesSummary.length === 0}
+      disabled={salesSummary.length === 0 || isExporting}
       variant="secondary"
       size="sm"
       className="h-9 w-auto shrink-0"
     >
       <IconDownload size={18} />
-      <span>Export CSV</span>
+      <span>{isExporting ? 'Mengekspor...' : 'Export CSV'}</span>
     </Button>
   );
 
@@ -131,7 +160,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
 
       <ReportState
         loading={isLoading}
-        error={error ? 'Gagal memuat laporan penjualan' : null}
+        error={error ? (error as Error).message : null}
         isEmpty={!isLoading && salesSummary.length === 0}
         emptyIcon={<IconShoppingCart className="h-16 w-16" />}
       >
@@ -141,7 +170,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
               <p className="text-xs font-bold text-neutral-600 md:text-sm dark:text-neutral-400">
                 Grand Total Penjualan
               </p>
-              <p className="text-2xl font-extrabold tracking-tight text-neutral-900 md:text-4xl dark:text-white">
+              <p className="text-2xl font-extrabold tracking-tight text-neutral-900 tabular-nums md:text-4xl dark:text-white">
                 {formatCurrency(grandTotal.sales)}
               </p>
             </div>
@@ -154,7 +183,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                 <p className="text-xs font-bold text-neutral-500 md:text-sm dark:text-neutral-400">
                   Total Cash
                 </p>
-                <p className="text-base font-bold text-emerald-600 md:text-xl dark:text-emerald-400">
+                <p className="text-base font-bold text-emerald-600 tabular-nums md:text-xl dark:text-emerald-400">
                   {formatCurrency(grandTotal.cash)}
                 </p>
               </div>
@@ -162,7 +191,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                 <p className="text-xs font-bold text-neutral-500 md:text-sm dark:text-neutral-400">
                   Total QRIS
                 </p>
-                <p className="text-base font-bold text-purple-600 md:text-xl dark:text-purple-400">
+                <p className="text-base font-bold text-purple-600 tabular-nums md:text-xl dark:text-purple-400">
                   {formatCurrency(grandTotal.qris)}
                 </p>
               </div>
@@ -178,15 +207,15 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
               <AreaChart data={chartData} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
                 <defs>
-                  <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={gradSalesId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
                     <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                   </linearGradient>
-                  <linearGradient id="colorCash" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={gradCashId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
                     <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                   </linearGradient>
-                  <linearGradient id="colorQris" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id={gradQrisId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.2} />
                     <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
                   </linearGradient>
@@ -199,16 +228,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                   axisLine={false}
                   dy={10}
                   minTickGap={20}
-                  tickFormatter={(val) => {
-                    const date = new Date(val);
-                    return isNaN(date.getTime())
-                      ? val
-                      : date.toLocaleDateString('id-ID', {
-                          timeZone: 'Asia/Jakarta',
-                          day: 'numeric',
-                          month: 'short',
-                        });
-                  }}
+                  tickFormatter={formatShortDateTickWIB}
                 />
                 <YAxis
                   tickFormatter={(val) => {
@@ -222,15 +242,12 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                   axisLine={false}
                 />
                 <Tooltip
-                  formatter={(value: any, name: any) => [formatCurrency(Number(value)), name]}
-                  labelStyle={{ color: '#1f2937', fontWeight: 'bold', marginBottom: '8px' }}
-                  contentStyle={{
-                    borderRadius: '12px',
-                    border: '1px solid rgba(229,231,235,0.5)',
-                    boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                    backgroundColor: 'rgba(255,255,255,0.9)',
-                    backdropFilter: 'blur(8px)',
-                  }}
+                  content={
+                    <AnalyticsTooltip
+                      labelFormatter={formatDateLabelWIB}
+                      valueFormatter={(val, name) => [formatCurrency(Number(val || 0)), name]}
+                    />
+                  }
                 />
                 <Legend
                   wrapperStyle={{ paddingTop: '20px' }}
@@ -255,7 +272,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                   stroke="#10b981"
                   strokeWidth={2}
                   fillOpacity={1}
-                  fill="url(#colorCash)"
+                  fill={`url(#${gradCashId})`}
                 />
                 <Area
                   hide={!activeSeries.total_qris}
@@ -265,7 +282,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                   stroke="#8b5cf6"
                   strokeWidth={2}
                   fillOpacity={1}
-                  fill="url(#colorQris)"
+                  fill={`url(#${gradQrisId})`}
                 />
                 <Area
                   hide={!activeSeries.total_sales}
@@ -310,19 +327,19 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                     key={item.date}
                     className="transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
                   >
-                    <td className="px-4 py-3.5 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                    <td className="px-4 py-3.5 text-sm font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
                       {item.date}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-700 dark:text-neutral-300">
+                    <td className="px-4 py-3.5 text-right text-neutral-700 tabular-nums dark:text-neutral-300">
                       {item.transaction_count}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-medium text-emerald-600 dark:text-emerald-400">
+                    <td className="px-4 py-3.5 text-right font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
                       {formatCurrency(item.total_cash)}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-medium text-purple-600 dark:text-purple-400">
+                    <td className="px-4 py-3.5 text-right font-medium text-purple-600 tabular-nums dark:text-purple-400">
                       {formatCurrency(item.total_qris)}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-bold text-neutral-900 dark:text-neutral-100">
+                    <td className="px-4 py-3.5 text-right font-bold text-neutral-900 tabular-nums dark:text-neutral-100">
                       {formatCurrency(item.total_sales)}
                     </td>
                   </tr>
@@ -333,16 +350,16 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                   <td className="px-4 py-4 text-sm text-neutral-900 dark:text-neutral-100">
                     Total Halaman Ini
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 dark:text-neutral-100">
+                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
                     {pageTotalTx}
                   </td>
-                  <td className="px-4 py-4 text-right text-emerald-600 dark:text-emerald-400">
+                  <td className="px-4 py-4 text-right text-emerald-600 tabular-nums dark:text-emerald-400">
                     {formatCurrency(pageTotalCash)}
                   </td>
-                  <td className="px-4 py-4 text-right text-purple-600 dark:text-purple-400">
+                  <td className="px-4 py-4 text-right text-purple-600 tabular-nums dark:text-purple-400">
                     {formatCurrency(pageTotalQris)}
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 dark:text-neutral-100">
+                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalSales)}
                   </td>
                 </tr>
@@ -354,14 +371,14 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
             {salesSummary.map((item) => (
               <div key={item.date} className="flex items-center justify-between p-3 md:p-4">
                 <div>
-                  <div className="text-sm font-medium text-neutral-900 md:text-base dark:text-neutral-100">
+                  <div className="text-sm font-medium text-neutral-900 tabular-nums md:text-base dark:text-neutral-100">
                     {item.date}
                   </div>
-                  <div className="text-xs text-neutral-500 md:text-sm">
+                  <div className="text-xs text-neutral-500 tabular-nums md:text-sm">
                     {item.transaction_count} Transaksi
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="text-right tabular-nums">
                   <span className="text-brand-600 dark:text-brand-400 text-sm font-bold md:text-base">
                     {formatCurrency(item.total_sales)}
                   </span>
@@ -384,11 +401,11 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                 <div className="text-xs text-neutral-900 md:text-sm dark:text-neutral-100">
                   Total Halaman Ini
                 </div>
-                <div className="text-[10px] text-neutral-500 md:text-xs">
+                <div className="text-[10px] text-neutral-500 tabular-nums md:text-xs">
                   {pageTotalTx} Transaksi
                 </div>
               </div>
-              <div className="text-right">
+              <div className="text-right tabular-nums">
                 <span className="text-brand-600 dark:text-brand-400 text-sm font-bold md:text-base">
                   {formatCurrency(pageTotalSales)}
                 </span>

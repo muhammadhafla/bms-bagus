@@ -88,3 +88,10 @@ export async function safeQuery<T>(
 }
 
 export { generateIdempotencyKey } from '@/lib/utils';
+
+export function unwrapApiResult<T>(res: { data: T | null; error: ApiError | { message: string } | null }): T {
+  if (res.error) {
+    throw new Error(res.error.message || 'Terjadi kesalahan saat memuat data');
+  }
+  return res.data as T;
+}

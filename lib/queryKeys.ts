@@ -78,8 +78,10 @@ export const queryKeys = {
     adminPendingPulangAwalCount: ['admin_pending_pulang_awal_count'] as const,
     adminPendingLemburList: ['admin_pending_lembur_list'] as const,
     adminPendingPulangAwalList: ['admin_pending_pulang_awal_list'] as const,
+    adminBalances: ['admin_payroll_balances'] as const,
     adminSaldo: ['admin_payroll_saldo'] as const,
     adminMutasi: ['admin_payroll_mutasi'] as const,
+    adminMutasiMonth: ['admin_payroll_mutasi_month'] as const,
     adminKasbon: ['admin_payroll_kasbon'] as const,
     adminPendingKasbonCount: ['admin_payroll_kasbon', 'pending_count'] as const,
     adminLokasiKerja: ['admin_lokasi_kerja'] as const,
@@ -109,12 +111,12 @@ export const queryKeys = {
   // Analytics & Reports
   analytics: {
     all: ['analytics'] as const,
-    summary: (startDate: string, endDate: string) =>
-      ['analytics', 'dashboard_summary', startDate, endDate] as const,
-    returns: (startDate: string, endDate: string) =>
-      ['analytics', 'returns', startDate, endDate] as const,
-    salesTrend: (startDate: string, endDate: string, groupBy: string) =>
-      ['analytics', 'salesTrend', startDate, endDate, groupBy] as const,
+    summary: (startDate: string, endDate: string, gudangId?: string) =>
+      ['analytics', 'dashboard_summary', startDate, endDate, gudangId || ''] as const,
+    returns: (startDate: string, endDate: string, gudangId?: string) =>
+      ['analytics', 'returns', startDate, endDate, gudangId || ''] as const,
+    salesTrend: (startDate: string, endDate: string, groupBy: string, gudangId?: string) =>
+      ['analytics', 'salesTrend', startDate, endDate, groupBy, gudangId || ''] as const,
   },
 
   reports: {
@@ -123,8 +125,11 @@ export const queryKeys = {
     profit: (params: readonly unknown[]) => ['report', 'profit', ...params] as const,
     stock: (params: readonly unknown[]) => ['report', 'stock', ...params] as const,
     topItems: (params: readonly unknown[]) => ['report', 'top_items', ...params] as const,
+    inventorySummary: (gudangId?: string) =>
+      ['report', 'inventory_summary', gudangId || ''] as const,
     inventoryValue: (params: readonly unknown[]) =>
       ['report', 'inventory_value', ...params] as const,
+    difference: (params: readonly unknown[]) => ['report', 'difference', ...params] as const,
   },
 
   // Ledger & Cash Flow

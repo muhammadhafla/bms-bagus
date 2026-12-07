@@ -1,8 +1,9 @@
-import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { format } from 'date-fns';
-import { reportApi, ProfitSummary } from '@/lib/api';
-import { formatCurrency, exportToCSV } from '@/lib/utils';
+import { useId, useState, useMemo } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { reportApi, downloadAnalyticsCsv } from '@/lib/api/reports';
+import { unwrapApiResult } from '@/lib/api/utils';
+import { queryKeys } from '@/lib/queryKeys';
+import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui';
 import { toast } from 'sonner';
 import { IconTrendingUp, IconDownload } from '@tabler/icons-react';
@@ -17,6 +18,11 @@ import {
 } from 'recharts';
 import { ReportState } from '@/components/analytics/ReportState';
 import { ReportPagination } from '@/components/analytics/ReportPagination';
+import {
+  AnalyticsTooltip,
+  formatDateLabelWIB,
+  formatShortDateTickWIB,
+} from '@/components/analytics/AnalyticsTooltip';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 interface ProfitReportTabProps {
@@ -26,62 +32,97 @@ interface ProfitReportTabProps {
   gudangId?: string;
 }
 
-export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: ProfitReportTabProps) {
-  const [page, setPage] = useState(1);
+export function ProfitReportTab({
+  startDate,
+  endDate,
+  categoryId,
+  gudangId,
+}: ProfitReportTabProps) {
+  const filterKey = `${startDate}|${endDate}|${categoryId}|${gudangId || ''}`;
+  const [pagination, setPagination] = useState({ filterKey, page: 1 });
+  const page = pagination.filterKey === filterKey ? pagination.page : 1;
+  const setPage = (newPage: number) => setPagination({ filterKey, page: newPage });
+
   const [activeTab, setActiveTab] = useState<'sales' | 'profit'>('sales');
+  const [isExporting, setIsExporting] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const ITEMS_PER_PAGE = 50;
+  const uid = useId();
+  const gradSalesId = `colorProfitSales-${uid}`;
+  const gradProfitId = `colorProfitNet-${uid}`;
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['report', 'profit', startDate, endDate, categoryId, page, gudangId],
-    queryFn: () =>
-      reportApi.getProfitReport(
+    queryKey: queryKeys.reports.profit([startDate, endDate, categoryId, gudangId || '', page]),
+    queryFn: async () => {
+      const res = await reportApi.getProfitReport(
         startDate || undefined,
         endDate || undefined,
         categoryId || undefined,
         { page, limit: ITEMS_PER_PAGE },
         gudangId || undefined,
-      ),
+      );
+      return unwrapApiResult({ data: res.error ? null : res, error: res.error });
+    },
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const totalCount = data?.total || 0;
+  const { data: fullChartRes } = useQuery({
+    queryKey: queryKeys.reports.profit([
+      startDate,
+      endDate,
+      categoryId,
+      gudangId || '',
+      'chart-365',
+    ]),
+    queryFn: async () => {
+      const res = await reportApi.getProfitReport(
+        startDate || undefined,
+        endDate || undefined,
+        categoryId || undefined,
+        { page: 1, limit: 365 },
+        gudangId || undefined,
+      );
+      return unwrapApiResult({ data: res.error ? null : res, error: res.error });
+    },
+    enabled: totalCount > ITEMS_PER_PAGE,
     staleTime: 1000 * 60 * 5,
   });
 
   const profitSummary = useMemo(() => data?.data || [], [data?.data]);
-  const totalPages = Math.ceil((data?.total || 0) / ITEMS_PER_PAGE) || 1;
+  const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE) || 1;
   const grandTotal = data?.grandTotal || { modal: 0, penjualan: 0, profit: 0 };
-  const grandMargin = grandTotal.penjualan > 0 ? (grandTotal.profit / grandTotal.penjualan) * 100 : 0;
+  const grandMargin =
+    grandTotal.penjualan > 0 ? (grandTotal.profit / grandTotal.penjualan) * 100 : 0;
+
+  const chartData = useMemo(() => {
+    const source =
+      totalCount > ITEMS_PER_PAGE && fullChartRes?.data ? fullChartRes.data : profitSummary;
+    return [...source].reverse();
+  }, [totalCount, fullChartRes?.data, profitSummary]);
 
   const handleExportCSV = async () => {
+    setIsExporting(true);
     try {
-      const result = await reportApi.exportProfitReport(
-        startDate || undefined,
-        endDate || undefined,
-        categoryId || undefined,
-        gudangId || undefined,
-      );
-      if (result.error || !result.data) {
-        toast.error('Gagal mengekspor data');
-        return;
+      const { truncated } = await downloadAnalyticsCsv({
+        type: 'profit',
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        categoryId: categoryId || undefined,
+        gudangId: gudangId || undefined,
+      });
+      if (truncated) {
+        toast.warning('Ekspor dibatasi maksimal 50.000 baris.');
+      } else {
+        toast.success('CSV Laporan Profit berhasil diunduh');
       }
-
-      const csvData = result.data.map((s: ProfitSummary) => [
-        s.date,
-        s.total_modal,
-        s.total_penjualan,
-        s.total_profit,
-        s.margin_percentage.toFixed(2) + '%',
-      ]);
-
-      exportToCSV(
-        csvData,
-        ['Tanggal', 'Total Modal (HPP)', 'Total Penjualan', 'Profit', 'Margin %'],
-        `report_profit_${format(new Date(), 'yyyy-MM-dd')}.csv`,
-      );
-    } catch (err) {
-      toast.error('Terjadi kesalahan saat mengekspor');
+    } catch (err: any) {
+      toast.error(err?.message || 'Terjadi kesalahan saat mengekspor');
+    } finally {
+      setIsExporting(false);
     }
   };
-
-  const chartData = useMemo(() => [...profitSummary].reverse(), [profitSummary]);
 
   const pageTotalModal = useMemo(
     () => profitSummary.reduce((sum, item) => sum + item.total_modal, 0),
@@ -95,18 +136,19 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
     () => profitSummary.reduce((sum, item) => sum + item.total_profit, 0),
     [profitSummary],
   );
-  const pageAvgMargin = pageTotalPenjualan > 0 ? (pageTotalProfit / pageTotalPenjualan) * 100 : 0;
+  const pageAvgMargin =
+    pageTotalPenjualan > 0 ? (pageTotalProfit / pageTotalPenjualan) * 100 : 0;
 
   const exportButton = (
     <Button
       onClick={handleExportCSV}
-      disabled={profitSummary.length === 0}
+      disabled={profitSummary.length === 0 || isExporting}
       variant="secondary"
       size="sm"
       className="h-9 w-auto shrink-0"
     >
       <IconDownload size={18} />
-      <span>Export CSV</span>
+      <span>{isExporting ? 'Mengekspor...' : 'Export CSV'}</span>
     </Button>
   );
 
@@ -118,7 +160,7 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
       <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={150}>
         <AreaChart data={chartData} margin={{ top: 20, right: 20, left: 20, bottom: 0 }}>
           <defs>
-            <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={gradSalesId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.4} />
               <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
             </linearGradient>
@@ -137,30 +179,15 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
             axisLine={false}
           />
           <Tooltip
-            labelFormatter={(label) => {
-              const d = new Date(label as string);
-              return !isNaN(d.getTime())
-                ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
-                : label;
-            }}
-            formatter={(value: any) => [formatCurrency(Number(value)), 'Penjualan']}
-            labelStyle={{
-              color: '#1f2937',
-              fontWeight: 'bold',
-              marginBottom: '8px',
-              fontSize: '14px',
-            }}
-            contentStyle={{
-              borderRadius: '12px',
-              border: '1px solid rgba(229,231,235,0.5)',
-              boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-              backgroundColor: 'rgba(255,255,255,0.9)',
-              backdropFilter: 'blur(8px)',
-              padding: '8px 12px',
-            }}
+            content={
+              <AnalyticsTooltip
+                labelFormatter={formatDateLabelWIB}
+                valueFormatter={(val) => [formatCurrency(Number(val || 0)), 'Penjualan']}
+              />
+            }
             cursor={{ stroke: '#9ca3af', strokeWidth: 1, strokeDasharray: '5 5' }}
             position={{ y: 0 }}
-            wrapperStyle={{ pointerEvents: 'none', fontSize: '12px' }}
+            wrapperStyle={{ pointerEvents: 'none' }}
             isAnimationActive={false}
           />
           <Area
@@ -169,7 +196,7 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
             stroke="#3b82f6"
             strokeWidth={3}
             fillOpacity={1}
-            fill="url(#colorSales)"
+            fill={`url(#${gradSalesId})`}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -184,7 +211,7 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
       <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={150}>
         <AreaChart data={chartData} margin={{ top: 20, right: 20, left: 20, bottom: 20 }}>
           <defs>
-            <linearGradient id="colorProfit" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={gradProfitId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
               <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
             </linearGradient>
@@ -197,16 +224,7 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
             axisLine={false}
             dy={10}
             minTickGap={20}
-            tickFormatter={(val) => {
-              const date = new Date(val);
-              return isNaN(date.getTime())
-                ? val
-                : date.toLocaleDateString('id-ID', {
-                    timeZone: 'Asia/Jakarta',
-                    day: 'numeric',
-                    month: 'short',
-                  });
-            }}
+            tickFormatter={formatShortDateTickWIB}
           />
           <YAxis
             tickFormatter={(val) => {
@@ -220,30 +238,15 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
             axisLine={false}
           />
           <Tooltip
-            labelFormatter={(label) => {
-              const d = new Date(label as string);
-              return !isNaN(d.getTime())
-                ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
-                : label;
-            }}
-            formatter={(value: any) => [formatCurrency(Number(value)), 'Profit']}
-            labelStyle={{
-              color: '#1f2937',
-              fontWeight: 'bold',
-              marginBottom: '8px',
-              fontSize: '14px',
-            }}
-            contentStyle={{
-              borderRadius: '12px',
-              border: '1px solid rgba(229,231,235,0.5)',
-              boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-              backgroundColor: 'rgba(255,255,255,0.9)',
-              backdropFilter: 'blur(8px)',
-              padding: '8px 12px',
-            }}
+            content={
+              <AnalyticsTooltip
+                labelFormatter={formatDateLabelWIB}
+                valueFormatter={(val) => [formatCurrency(Number(val || 0)), 'Profit']}
+              />
+            }
             cursor={{ stroke: '#9ca3af', strokeWidth: 1, strokeDasharray: '5 5' }}
             position={{ y: 0 }}
-            wrapperStyle={{ pointerEvents: 'none', fontSize: '12px' }}
+            wrapperStyle={{ pointerEvents: 'none' }}
             isAnimationActive={false}
           />
           <Area
@@ -252,7 +255,7 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
             stroke="#10b981"
             strokeWidth={3}
             fillOpacity={1}
-            fill="url(#colorProfit)"
+            fill={`url(#${gradProfitId})`}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -265,7 +268,7 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
 
       <ReportState
         loading={isLoading}
-        error={error ? 'Gagal memuat laporan profit' : null}
+        error={error ? (error as Error).message : null}
         isEmpty={!isLoading && profitSummary.length === 0}
         emptyIcon={<IconTrendingUp className="h-16 w-16" />}
       >
@@ -275,7 +278,9 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
               <p className="text-xs font-bold text-neutral-600 md:text-sm dark:text-neutral-400">
                 Grand Total Profit
               </p>
-              <p className={`text-2xl font-extrabold tracking-tight md:text-4xl ${grandTotal.profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+              <p
+                className={`text-2xl font-extrabold tracking-tight tabular-nums md:text-4xl ${grandTotal.profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+              >
                 {formatCurrency(grandTotal.profit)}
               </p>
             </div>
@@ -288,7 +293,7 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
                 <p className="text-xs font-bold text-neutral-500 md:text-sm dark:text-neutral-400">
                   Grand Total Penjualan
                 </p>
-                <p className="text-base font-bold text-neutral-900 md:text-xl dark:text-white">
+                <p className="text-base font-bold text-neutral-900 tabular-nums md:text-xl dark:text-white">
                   {formatCurrency(grandTotal.penjualan)}
                 </p>
               </div>
@@ -296,7 +301,9 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
                 <p className="text-xs font-bold text-neutral-500 md:text-sm dark:text-neutral-400">
                   Margin Profit
                 </p>
-                <p className={`text-base font-bold md:text-xl ${grandMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                <p
+                  className={`text-base font-bold tabular-nums md:text-xl ${grandMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                >
                   {grandMargin.toFixed(2)}%
                 </p>
               </div>
@@ -306,18 +313,20 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
 
         <div className="mb-6 overflow-hidden rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
           <h3 className="mb-4 text-lg font-bold text-neutral-800 dark:text-neutral-200">
-            Tren Profit & Penjualan
+            Tren Profit &amp; Penjualan
           </h3>
 
           {/* Mobile Tabs */}
           <div className="mb-4 flex w-full rounded-xl bg-neutral-100/80 p-1 text-xs shadow-inner backdrop-blur md:hidden dark:bg-neutral-800/80">
             <button
+              type="button"
               onClick={() => setActiveTab('sales')}
               className={`flex-1 rounded-lg py-1.5 transition-all ${activeTab === 'sales' ? 'bg-white font-semibold text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white' : 'text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}
             >
               Penjualan
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab('profit')}
               className={`flex-1 rounded-lg py-1.5 transition-all ${activeTab === 'profit' ? 'bg-white font-semibold text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white' : 'text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}
             >
@@ -367,22 +376,22 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
                     key={item.date}
                     className="transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
                   >
-                    <td className="px-4 py-3.5 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                    <td className="px-4 py-3.5 text-sm font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
                       {item.date}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-600 dark:text-neutral-400">
+                    <td className="px-4 py-3.5 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
                       {formatCurrency(item.total_modal)}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-600 dark:text-neutral-400">
+                    <td className="px-4 py-3.5 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
                       {formatCurrency(item.total_penjualan)}
                     </td>
                     <td
-                      className={`px-4 py-3.5 text-right font-bold ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                      className={`px-4 py-3.5 text-right font-bold tabular-nums ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                     >
                       {formatCurrency(item.total_profit)}
                     </td>
                     <td
-                      className={`px-4 py-3.5 text-right font-bold ${item.margin_percentage >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                      className={`px-4 py-3.5 text-right font-bold tabular-nums ${item.margin_percentage >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                     >
                       {item.margin_percentage.toFixed(1)}%
                     </td>
@@ -394,19 +403,19 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
                   <td className="px-4 py-4 text-sm text-neutral-900 dark:text-neutral-100">
                     Total Halaman Ini
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 dark:text-neutral-100">
+                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalModal)}
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 dark:text-neutral-100">
+                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalPenjualan)}
                   </td>
                   <td
-                    className={`px-4 py-4 text-right ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`px-4 py-4 text-right tabular-nums ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     {formatCurrency(pageTotalProfit)}
                   </td>
                   <td
-                    className={`px-4 py-4 text-right ${pageAvgMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`px-4 py-4 text-right tabular-nums ${pageAvgMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     {pageAvgMargin.toFixed(1)}%
                   </td>
@@ -419,11 +428,11 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
             {profitSummary.map((item) => (
               <div key={item.date} className="flex flex-col gap-1.5 p-3 md:gap-2 md:p-4">
                 <div className="flex items-center justify-between">
-                  <div className="text-sm font-medium text-neutral-900 md:text-base dark:text-neutral-100">
+                  <div className="text-sm font-medium text-neutral-900 tabular-nums md:text-base dark:text-neutral-100">
                     {item.date}
                   </div>
                   <div
-                    className={`text-[10px] font-bold md:text-xs ${item.margin_percentage >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`text-[10px] font-bold tabular-nums md:text-xs ${item.margin_percentage >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     Margin: {item.margin_percentage.toFixed(1)}%
                   </div>
@@ -431,21 +440,21 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
                 <div className="mt-0.5 grid grid-cols-2 gap-1.5 md:mt-1 md:gap-2">
                   <div>
                     <span className="text-[10px] text-neutral-500 md:text-xs">Penjualan</span>
-                    <div className="text-xs font-medium md:text-sm">
+                    <div className="text-xs font-medium tabular-nums md:text-sm">
                       {formatCurrency(item.total_penjualan)}
                     </div>
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] text-neutral-500 md:text-xs">Profit</span>
                     <div
-                      className={`text-sm font-bold ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                      className={`text-sm font-bold tabular-nums ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                     >
                       {formatCurrency(item.total_profit)}
                     </div>
                   </div>
                   <div>
                     <span className="text-[10px] text-neutral-500 md:text-xs">Modal (HPP)</span>
-                    <div className="text-[10px] text-neutral-600 md:text-xs dark:text-neutral-400">
+                    <div className="text-[10px] text-neutral-600 tabular-nums md:text-xs dark:text-neutral-400">
                       {formatCurrency(item.total_modal)}
                     </div>
                   </div>
@@ -459,14 +468,14 @@ export function ProfitReportTab({ startDate, endDate, categoryId, gudangId }: Pr
               <div className="grid grid-cols-2 gap-1.5 md:gap-2">
                 <div>
                   <span className="text-[10px] text-neutral-500 md:text-xs">Penjualan</span>
-                  <div className="text-xs font-medium md:text-sm">
+                  <div className="text-xs font-medium tabular-nums md:text-sm">
                     {formatCurrency(pageTotalPenjualan)}
                   </div>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-neutral-500 md:text-xs">Profit</span>
                   <div
-                    className={`text-sm font-bold ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`text-sm font-bold tabular-nums ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     {formatCurrency(pageTotalProfit)}
                   </div>

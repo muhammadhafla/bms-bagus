@@ -64,41 +64,27 @@ export interface ReturnAnalytics {
 }
 
 export interface DashboardSummary {
-  busiest_hours: BusiestHour[];
   categories: CategoryPerformance[];
   payments: PaymentMethods;
-  stock_velocity: StockVelocity[];
-  profitability: Profitability[];
   atv: Atv;
+  top_profit_item: Profitability | null;
+  fast_moving: StockVelocity[];
+  slow_moving: StockVelocity[];
 }
 
 export const analyticsApi = {
-  async getBusiestHours(startDate?: string, endDate?: string) {
-    const result = await safeQuery<BusiestHour[]>(async () => {
-      const res = await supabase.rpc('get_analytics_busiest_hours', {
-        p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-        p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
-      });
-      const mapped = (res.data || []).map((row) => ({
-        hour_of_day: Number(row.hour_of_day),
-        transaction_count: Number(row.transaction_count),
-        total_revenue: Number(row.total_revenue),
-      }));
-      return { data: mapped, error: res.error as Error | null };
-    });
-    return { data: result.data || [], error: result.error };
-  },
-
   async getSalesTrend(
     startDate?: string,
     endDate?: string,
     groupBy: 'hour' | 'day' | 'date' = 'hour',
+    gudangId?: string,
   ) {
     const result = await safeQuery<SalesTrend[]>(async () => {
-      const res = await supabase.rpc('get_analytics_sales_trend', {
-        p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-        p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
+      const res = await supabase.rpc('get_analytics_sales_trend_v2', {
+        p_start_date: startDate || undefined,
+        p_end_date: endDate || undefined,
         p_group_by: groupBy,
+        p_gudang_id: gudangId || undefined,
       });
       const daysMap: Record<string, string> = {
         Monday: 'Senin',
@@ -110,7 +96,7 @@ export const analyticsApi = {
         Sunday: 'Minggu',
       };
       const mapped = (res.data || []).map((row) => {
-        let label = row.label_waktu.trim();
+        let label = String(row.label_waktu || '').trim();
         if (groupBy === 'day') {
           label = daysMap[label] || label;
         }
@@ -125,105 +111,12 @@ export const analyticsApi = {
     return { data: result.data || [], error: result.error };
   },
 
-  async getCategoryPerformance(startDate?: string, endDate?: string) {
-    const result = await safeQuery<CategoryPerformance[]>(async () => {
-      const res = await supabase.rpc('get_analytics_categories', {
-        p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-        p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
-      });
-      const mapped = (res.data || []).map((row) => ({
-        category_name: row.category_name,
-        total_revenue: Number(row.total_revenue),
-        total_items: Number(row.total_items),
-      }));
-      return { data: mapped, error: res.error as Error | null };
-    });
-    return { data: result.data || [], error: result.error };
-  },
-
-  async getPaymentMethods(startDate?: string, endDate?: string) {
-    const result = await safeQuery<PaymentMethods>(async () => {
-      const res = await supabase
-        .rpc('get_analytics_payment_methods', {
-          p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-          p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
-        })
-        .single();
-
-      const mapped: PaymentMethods = {
-        total_cash: Number(res.data?.total_cash || 0),
-        total_qris: Number(res.data?.total_qris || 0),
-        transaction_count: Number(res.data?.transaction_count || 0),
-      };
-      return { data: mapped, error: res.error as Error | null };
-    });
-    return {
-      data: result.data || { total_cash: 0, total_qris: 0, transaction_count: 0 },
-      error: result.error,
-    };
-  },
-
-  async getStockVelocity(startDate?: string, endDate?: string) {
-    const result = await safeQuery<StockVelocity[]>(async () => {
-      const res = await supabase.rpc('get_analytics_stock_velocity', {
-        p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-        p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
-      });
-      const mapped = (res.data || []).map((row) => ({
-        inventory_id: row.inventory_id,
-        nama_barang: row.nama_barang,
-        total_sold: Number(row.total_sold),
-        sales_velocity: Number(row.sales_velocity),
-        current_stock: Number(row.current_stock),
-      }));
-      return { data: mapped, error: res.error as Error | null };
-    });
-    return { data: result.data || [], error: result.error };
-  },
-
-  async getProfitability(startDate?: string, endDate?: string) {
-    const result = await safeQuery<Profitability[]>(async () => {
-      const res = await supabase.rpc('get_analytics_profitability', {
-        p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-        p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
-      });
-      const mapped = (res.data || []).map((row) => ({
-        inventory_id: row.inventory_id,
-        nama_barang: row.nama_barang,
-        total_sold: Number(row.total_sold),
-        total_profit: Number(row.total_profit),
-        profit_margin: Number(row.profit_margin),
-      }));
-      return { data: mapped, error: res.error as Error | null };
-    });
-    return { data: result.data || [], error: result.error };
-  },
-
-  async getAtv(startDate?: string, endDate?: string) {
-    const result = await safeQuery<Atv>(async () => {
-      const res = await supabase
-        .rpc('get_analytics_atv', {
-          p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-          p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
-        })
-        .single();
-      const mapped: Atv = {
-        avg_transaction_value: Number(res.data?.avg_transaction_value || 0),
-        items_per_ticket: Number(res.data?.items_per_ticket || 0),
-      };
-      return { data: mapped, error: res.error as Error | null };
-    });
-    return {
-      data: result.data || { avg_transaction_value: 0, items_per_ticket: 0 },
-      error: result.error,
-    };
-  },
-
-  async getReturnAnalytics(startDate?: string, endDate?: string) {
+  async getReturnAnalytics(startDate?: string, endDate?: string, gudangId?: string) {
     const result = await safeQuery<ReturnAnalytics>(async () => {
-      const res = await supabase.rpc('get_analytics_returns', {
-        p_start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
-        p_end_date: endDate ? `${endDate}T23:59:59Z` : undefined,
+      const res = await supabase.rpc('get_analytics_returns_v2', {
+        p_start_date: startDate || undefined,
+        p_end_date: endDate || undefined,
+        p_gudang_id: gudangId || undefined,
       });
       return { data: res.data as unknown as ReturnAnalytics | null, error: res.error as Error | null };
     });
@@ -237,22 +130,23 @@ export const analyticsApi = {
     };
   },
 
-  async getDashboardSummary(startDate?: string, endDate?: string) {
+  async getDashboardSummary(startDate?: string, endDate?: string, gudangId?: string) {
     const result = await safeQuery<DashboardSummary>(async () => {
-      const res = await supabase.rpc('get_dashboard_summary', {
+      const res = await supabase.rpc('get_analytics_dashboard_v2', {
         p_start_date: startDate || undefined,
         p_end_date: endDate || undefined,
+        p_gudang_id: gudangId || undefined,
       });
       return { data: res.data as unknown as DashboardSummary | null, error: res.error as Error | null };
     });
 
     const data: DashboardSummary = result.data || {
-      busiest_hours: [],
       categories: [],
       payments: { total_cash: 0, total_qris: 0, transaction_count: 0 },
-      stock_velocity: [],
-      profitability: [],
       atv: { avg_transaction_value: 0, items_per_ticket: 0 },
+      top_profit_item: null,
+      fast_moving: [],
+      slow_moving: [],
     };
 
     return { data, error: result.error };

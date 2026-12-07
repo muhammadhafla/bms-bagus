@@ -1,33 +1,45 @@
-import { format } from 'date-fns';
 import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { reportApi, InventoryValue } from '@/lib/api';
-import { gudangApi } from '@/lib/api/warehouse';
-import { formatCurrency, exportToCSV } from '@/lib/utils';
-import { Button, SelectInput } from '@/components/ui';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { reportApi, downloadAnalyticsCsv } from '@/lib/api/reports';
+import { unwrapApiResult } from '@/lib/api/utils';
+import { queryKeys } from '@/lib/queryKeys';
+import { formatCurrency } from '@/lib/utils';
+import { Button } from '@/components/ui';
 import { toast } from 'sonner';
 import { IconCash, IconDownload, IconPackage } from '@tabler/icons-react';
 import { ReportState } from '@/components/analytics/ReportState';
 import { ReportPagination } from '@/components/analytics/ReportPagination';
 
-export function ValueReportTab() {
-  const [page, setPage] = useState(1);
-  const [selectedGudangId, setSelectedGudangId] = useState<string>('');
+interface ValueReportTabProps {
+  gudangId?: string;
+}
+
+export function ValueReportTab({ gudangId }: ValueReportTabProps) {
+  const filterKey = `${gudangId || ''}`;
+  const [pagination, setPagination] = useState({ filterKey, page: 1 });
+  const page = pagination.filterKey === filterKey ? pagination.page : 1;
+  const setPage = (newPage: number) => setPagination({ filterKey, page: newPage });
+
+  const [isExporting, setIsExporting] = useState(false);
   const ITEMS_PER_PAGE = 50;
 
-  const { data: gudangRes } = useQuery({
-    queryKey: ['warehouse-list'],
-    queryFn: () => gudangApi.getAll({ activeOnly: true }),
+  const { data: summaryData } = useQuery({
+    queryKey: queryKeys.reports.inventorySummary(gudangId),
+    queryFn: async () =>
+      unwrapApiResult(await reportApi.getInventorySummary(gudangId || undefined)),
+    staleTime: 1000 * 60 * 5,
   });
-  const gudangList = useMemo(() => gudangRes?.data || [], [gudangRes?.data]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['report', 'inventory_value', page, selectedGudangId],
-    queryFn: () =>
-      reportApi.getInventoryValue({
+    queryKey: queryKeys.reports.inventoryValue([gudangId || '', page]),
+    queryFn: async () => {
+      const res = await reportApi.getInventoryValue({
         pagination: { page, limit: ITEMS_PER_PAGE },
-        gudangId: selectedGudangId || undefined,
-      }),
+        gudangId: gudangId || undefined,
+      });
+      return unwrapApiResult({ data: res.error ? null : res, error: res.error });
+    },
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 5,
   });
 
@@ -35,37 +47,21 @@ export function ValueReportTab() {
   const hasMore = data?.hasMore || false;
 
   const handleExportCSV = async () => {
+    setIsExporting(true);
     try {
-      const result = await reportApi.getInventoryValue({
-        pagination: { page: 1, limit: 10000 },
-        gudangId: selectedGudangId || undefined,
+      const { truncated } = await downloadAnalyticsCsv({
+        type: 'value',
+        gudangId: gudangId || undefined,
       });
-      if (result.error || !result.data) {
-        toast.error('Gagal mengekspor data');
-        return;
+      if (truncated) {
+        toast.warning('Ekspor dibatasi maksimal 50.000 baris.');
+      } else {
+        toast.success('CSV Nilai Inventaris berhasil diunduh');
       }
-
-      const csvData = result.data.map((item: InventoryValue) => [
-        item.barcode,
-        item.nama_barang,
-        item.kategori,
-        item.stok,
-        item.harga_beli,
-        item.harga_jual,
-        item.total_value,
-      ]);
-
-      const gName = selectedGudangId
-        ? (gudangList.find((g) => g.id === selectedGudangId)?.kode_gudang || 'cabang').toLowerCase()
-        : 'semua_lokasi';
-
-      exportToCSV(
-        csvData,
-        ['Barcode', 'Nama Barang', 'Kategori', 'Stok', 'Harga Beli', 'Harga Jual', 'Nilai Total'],
-        `report_inventory_value_${gName}_${format(new Date(), 'yyyy-MM-dd')}.csv`,
-      );
-    } catch (err) {
-      toast.error('Terjadi kesalahan saat mengekspor');
+    } catch (err: any) {
+      toast.error(err?.message || 'Terjadi kesalahan saat mengekspor');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -81,41 +77,23 @@ export function ValueReportTab() {
   const exportButton = (
     <Button
       onClick={handleExportCSV}
-      disabled={inventoryValue.length === 0}
+      disabled={inventoryValue.length === 0 || isExporting}
       variant="secondary"
       size="sm"
       className="h-9 w-auto shrink-0"
     >
       <IconDownload size={18} />
-      <span>Export CSV</span>
+      <span>{isExporting ? 'Mengekspor...' : 'Export CSV'}</span>
     </Button>
   );
 
   return (
     <div className="space-y-4">
-      <div className="mb-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="w-full sm:w-64">
-          <SelectInput
-            value={selectedGudangId}
-            onChange={(val) => {
-              setSelectedGudangId(val);
-              setPage(1);
-            }}
-            options={[
-              { label: 'Semua Lokasi / Outlet', value: '' },
-              ...gudangList.map((g) => ({
-                label: `${g.nama} (${g.kode_gudang})`,
-                value: g.id,
-              })),
-            ]}
-          />
-        </div>
-        <div className="flex justify-end">{exportButton}</div>
-      </div>
+      <div className="mb-4 flex justify-end">{exportButton}</div>
 
       <ReportState
         loading={isLoading}
-        error={error ? 'Gagal memuat nilai inventaris' : null}
+        error={error ? (error as Error).message : null}
         isEmpty={!isLoading && inventoryValue.length === 0}
         emptyIcon={<IconCash className="h-16 w-16" />}
       >
@@ -130,23 +108,22 @@ export function ValueReportTab() {
                 Data Keseluruhan
               </h3>
             </div>
-            
-            {/* Bento Inner Grid */}
+
             <div className="grid grid-cols-2 gap-3 divide-x divide-neutral-100 dark:divide-neutral-800">
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <p className="text-[10px] font-medium tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                   Total Nilai
                 </p>
-                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 md:text-lg dark:text-white">
-                  {formatCurrency(data?.grandTotal?.totalValue || 0)}
+                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 tabular-nums md:text-lg dark:text-white">
+                  {formatCurrency(summaryData?.totalValue || 0)}
                 </p>
               </div>
               <div className="pl-3">
-                <p className="text-[10px] font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <p className="text-[10px] font-medium tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                   Total Stok
                 </p>
-                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 md:text-lg dark:text-white">
-                  {data?.grandTotal?.totalStok || 0}
+                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 tabular-nums md:text-lg dark:text-white">
+                  {summaryData?.totalStok || 0}
                 </p>
               </div>
             </div>
@@ -155,29 +132,28 @@ export function ValueReportTab() {
           {/* Card 2: Data Halaman Ini */}
           <div className="rounded-xl border border-neutral-200 bg-white p-3.5 dark:border-neutral-800 dark:bg-neutral-900">
             <div className="mb-2.5 flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-50 text-brand-600 dark:bg-brand-900/30 dark:text-brand-400">
+              <div className="bg-brand-50 text-brand-600 dark:bg-brand-900/30 dark:text-brand-400 flex h-7 w-7 items-center justify-center rounded-md">
                 <IconPackage className="h-4 w-4" />
               </div>
               <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
                 Data Halaman Ini
               </h3>
             </div>
-            
-            {/* Bento Inner Grid */}
+
             <div className="grid grid-cols-2 gap-3 divide-x divide-neutral-100 dark:divide-neutral-800">
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <p className="text-[10px] font-medium tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                   Total Nilai
                 </p>
-                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 md:text-lg dark:text-white">
+                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 tabular-nums md:text-lg dark:text-white">
                   {formatCurrency(pageTotalValue)}
                 </p>
               </div>
               <div className="pl-3">
-                <p className="text-[10px] font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                <p className="text-[10px] font-medium tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                   Total Stok
                 </p>
-                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 md:text-lg dark:text-white">
+                <p className="mt-0.5 text-base font-bold tracking-tight text-neutral-900 tabular-nums md:text-lg dark:text-white">
                   {pageTotalStok}
                 </p>
               </div>
@@ -230,16 +206,16 @@ export function ValueReportTab() {
                         {item.kategori}
                       </span>
                     </td>
-                    <td className="text-brand-600 dark:text-brand-400 px-4 py-3.5 text-right font-bold">
+                    <td className="text-brand-600 dark:text-brand-400 px-4 py-3.5 text-right font-bold tabular-nums">
                       {item.stok}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-600 dark:text-neutral-400">
+                    <td className="px-4 py-3.5 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
                       {formatCurrency(item.harga_beli)}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-600 dark:text-neutral-400">
+                    <td className="px-4 py-3.5 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
                       {formatCurrency(item.harga_jual)}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-bold text-neutral-900 dark:text-neutral-100">
+                    <td className="px-4 py-3.5 text-right font-bold text-neutral-900 tabular-nums dark:text-neutral-100">
                       {formatCurrency(item.total_value)}
                     </td>
                   </tr>
@@ -253,11 +229,11 @@ export function ValueReportTab() {
                   >
                     Total Halaman Ini
                   </td>
-                  <td className="text-brand-600 dark:text-brand-400 px-4 py-4 text-right">
+                  <td className="text-brand-600 dark:text-brand-400 px-4 py-4 text-right tabular-nums">
                     {pageTotalStok}
                   </td>
                   <td colSpan={2}></td>
-                  <td className="px-4 py-4 text-right text-neutral-900 dark:text-neutral-100">
+                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalValue)}
                   </td>
                 </tr>
@@ -287,7 +263,7 @@ export function ValueReportTab() {
                     <span className="mb-0.5 block text-[8px] text-neutral-500 uppercase md:mb-1 md:text-[10px]">
                       Stok
                     </span>
-                    <div className="text-brand-600 dark:text-brand-400 text-xs font-bold md:text-sm">
+                    <div className="text-brand-600 dark:text-brand-400 text-xs font-bold tabular-nums md:text-sm">
                       {item.stok}
                     </div>
                   </div>
@@ -295,7 +271,7 @@ export function ValueReportTab() {
                     <span className="mb-0.5 block text-[8px] text-neutral-500 uppercase md:mb-1 md:text-[10px]">
                       Nilai Total
                     </span>
-                    <div className="text-xs font-bold text-neutral-900 md:text-sm dark:text-neutral-100">
+                    <div className="text-xs font-bold text-neutral-900 tabular-nums md:text-sm dark:text-neutral-100">
                       {formatCurrency(item.total_value)}
                     </div>
                   </div>
@@ -303,7 +279,7 @@ export function ValueReportTab() {
                     <span className="mb-0.5 block text-[8px] text-neutral-500 uppercase md:mb-1 md:text-[10px]">
                       Hrg Beli
                     </span>
-                    <div className="text-[10px] text-neutral-700 md:text-sm dark:text-neutral-300">
+                    <div className="text-[10px] text-neutral-700 tabular-nums md:text-sm dark:text-neutral-300">
                       {formatCurrency(item.harga_beli)}
                     </div>
                   </div>
@@ -311,7 +287,7 @@ export function ValueReportTab() {
                     <span className="mb-0.5 block text-[8px] text-neutral-500 uppercase md:mb-1 md:text-[10px]">
                       Hrg Jual
                     </span>
-                    <div className="text-[10px] text-neutral-700 md:text-sm dark:text-neutral-300">
+                    <div className="text-[10px] text-neutral-700 tabular-nums md:text-sm dark:text-neutral-300">
                       {formatCurrency(item.harga_jual)}
                     </div>
                   </div>
@@ -323,11 +299,11 @@ export function ValueReportTab() {
                 <div className="text-xs text-neutral-900 md:text-sm dark:text-neutral-100">
                   Total Halaman Ini
                 </div>
-                <div className="mt-0.5 text-[10px] text-neutral-500 md:text-xs">
+                <div className="mt-0.5 text-[10px] text-neutral-500 tabular-nums md:text-xs">
                   Stok: <span className="text-brand-600 dark:text-brand-400">{pageTotalStok}</span>
                 </div>
               </div>
-              <div className="text-right">
+              <div className="text-right tabular-nums">
                 <span className="text-sm font-bold text-neutral-900 md:text-base dark:text-neutral-100">
                   {formatCurrency(pageTotalValue)}
                 </span>
@@ -346,4 +322,3 @@ export function ValueReportTab() {
     </div>
   );
 }
-

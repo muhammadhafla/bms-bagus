@@ -9,6 +9,7 @@ import {
 } from 'recharts';
 import { PaymentMethods } from '@/lib/api/analytics';
 import { formatCurrency } from '@/lib/utils';
+import { AnalyticsTooltip } from './AnalyticsTooltip';
 
 export function PaymentMethodChart({
   data,
@@ -27,15 +28,16 @@ export function PaymentMethodChart({
 
   if (!data || (data.total_cash === 0 && data.total_qris === 0)) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-xl bg-white dark:bg-neutral-800">
+      <div className="flex h-64 items-center justify-center rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
         <p className="text-neutral-500">Belum ada data pembayaran</p>
       </div>
     );
   }
 
+  const totalAll = Number(data.total_cash || 0) + Number(data.total_qris || 0);
   const chartData = [
-    { name: 'Cash', value: data.total_cash, color: '#10b981' }, // Green for cash
-    { name: 'QRIS', value: data.total_qris, color: '#3b82f6' }, // Blue for QRIS
+    { name: 'Cash', value: Number(data.total_cash || 0), color: '#10b981' },
+    { name: 'QRIS', value: Number(data.total_qris || 0), color: '#8b5cf6' },
   ].filter((item) => item.value > 0);
 
   return (
@@ -43,31 +45,35 @@ export function PaymentMethodChart({
       <h3 className="mb-2 text-base font-semibold text-neutral-900 md:mb-4 dark:text-white">
         Distribusi Metode Pembayaran
       </h3>
-      <div className="h-[200px] w-full min-w-0 md:h-[250px]">
+      <div className="h-[220px] w-full min-w-0 md:h-[260px]">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
           <PieChart>
             <Pie
               data={chartData}
               cx="50%"
-              cy="50%"
-              innerRadius={60}
-              outerRadius={80}
+              cy="45%"
+              innerRadius={55}
+              outerRadius={78}
               paddingAngle={5}
               dataKey="value"
             >
               {chartData.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={entry.color} />
+                <Cell key={entry.name || index} fill={entry.color} />
               ))}
             </Pie>
             <RechartsTooltip
-              formatter={(value: any) => formatCurrency(value)}
-              contentStyle={{
-                borderRadius: '8px',
-                border: 'none',
-                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-              }}
+              content={
+                <AnalyticsTooltip
+                  labelFormatter={() => ''}
+                  valueFormatter={(val, name) => {
+                    const num = Number(val || 0);
+                    const pct = totalAll > 0 ? ((num / totalAll) * 100).toFixed(1) : '0.0';
+                    return [`${formatCurrency(num)} (${pct}%)`, name];
+                  }}
+                />
+              }
             />
-            <Legend verticalAlign="bottom" height={36} iconType="circle" />
+            <Legend verticalAlign="bottom" height={44} iconType="circle" />
           </PieChart>
         </ResponsiveContainer>
       </div>

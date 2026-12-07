@@ -27,6 +27,7 @@ export type Database = {
           tanggal: string
           tipe_transaksi: Database["public"]["Enums"]["ledger_tipe"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -82,6 +83,7 @@ export type Database = {
           id: string
           sent_count: number | null
         }
+        ComputedFields: never
         Insert: {
           campaign_name: string
           created_at?: string | null
@@ -105,6 +107,7 @@ export type Database = {
           name: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string | null
@@ -142,6 +145,7 @@ export type Database = {
           tipe: Database["public"]["Enums"]["tipe_gudang"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           alamat?: string | null
           created_at?: string
@@ -203,6 +207,7 @@ export type Database = {
           title: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           category?: string
           content_md: string
@@ -255,6 +260,7 @@ export type Database = {
           updated_at: string | null
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -269,7 +275,7 @@ export type Database = {
           kode_barcode: string
           minimum_stock?: number | null
           nama_barang: string
-          slug?: string | null
+          slug?: never
           snoozed_until?: string | null
           stok?: number | null
           unit?: string | null
@@ -290,7 +296,7 @@ export type Database = {
           kode_barcode?: string
           minimum_stock?: number | null
           nama_barang?: string
-          slug?: string | null
+          slug?: never
           snoozed_until?: string | null
           stok?: number | null
           unit?: string | null
@@ -343,6 +349,7 @@ export type Database = {
           inventory_id: string | null
           is_primary: boolean | null
         }
+        ComputedFields: never
         Insert: {
           barcode: string
           created_at?: string | null
@@ -386,6 +393,7 @@ export type Database = {
           stok: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           gudang_id: string
@@ -450,6 +458,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           denda_telat_per_jam?: number
@@ -515,6 +524,7 @@ export type Database = {
           shift_id: string | null
           tipe: string
         }
+        ComputedFields: never
         Insert: {
           catatan?: string | null
           created_at?: string | null
@@ -592,6 +602,7 @@ export type Database = {
           id: string
           nama: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -632,6 +643,7 @@ export type Database = {
           waktu_pulang: string | null
           waktu_pulang_aktual: string | null
         }
+        ComputedFields: never
         Insert: {
           accuracy_masuk?: number | null
           accuracy_pulang?: number | null
@@ -720,15 +732,16 @@ export type Database = {
       label_templates: {
         Row: {
           active: boolean | null
-          content_json: Json
+          content_json: NonNullable<Json>
           created_at: string | null
           id: string
           language: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
-          content_json: Json
+          content_json: NonNullable<Json>
           created_at?: string | null
           id?: string
           language: string
@@ -736,7 +749,7 @@ export type Database = {
         }
         Update: {
           active?: boolean | null
-          content_json?: Json
+          content_json?: NonNullable<Json>
           created_at?: string | null
           id?: string
           language?: string
@@ -755,6 +768,7 @@ export type Database = {
           radius_meter: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -790,6 +804,7 @@ export type Database = {
           point_to_idr_ratio: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           double_points_active?: boolean | null
@@ -825,6 +840,7 @@ export type Database = {
           member_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           device_info?: Json | null
@@ -867,6 +883,7 @@ export type Database = {
           otp_code: string
           phone: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number | null
           created_at?: string | null
@@ -897,6 +914,7 @@ export type Database = {
           point_multiplier: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           benefits?: Json | null
           created_at?: string | null
@@ -935,6 +953,7 @@ export type Database = {
           used_at: string | null
           voucher_code: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           discount_nominal?: number | null
@@ -999,6 +1018,7 @@ export type Database = {
           visit_count: number | null
           whatsapp_number: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1049,6 +1069,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1107,6 +1128,7 @@ export type Database = {
           total_sistem: number | null
           total_supplier: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -1177,6 +1199,7 @@ export type Database = {
           pembelian_id: string
           qty: number
         }
+        ComputedFields: never
         Insert: {
           diskon?: number | null
           harga_beli: number
@@ -1234,6 +1257,7 @@ export type Database = {
           supplier_nama: string
           tanggal: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1288,6 +1312,7 @@ export type Database = {
           qty: number
           voided_at: string | null
         }
+        ComputedFields: never
         Insert: {
           diskon?: number
           harga_beli: number
@@ -1345,6 +1370,7 @@ export type Database = {
           tipe: Database["public"]["Enums"]["tipe_pengeluaran_gudang"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -1423,6 +1449,7 @@ export type Database = {
           pengeluaran_id: string
           qty: number
         }
+        ComputedFields: never
         Insert: {
           alasan?: string | null
           created_at?: string
@@ -1478,6 +1505,7 @@ export type Database = {
           tanggal: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -1556,6 +1584,7 @@ export type Database = {
           total: number
           voided_at: string | null
         }
+        ComputedFields: never
         Insert: {
           cash_amount?: number | null
           created_at?: string | null
@@ -1672,6 +1701,7 @@ export type Database = {
           penjualan_id: string
           qty: number
         }
+        ComputedFields: never
         Insert: {
           cost_at_sale: number
           created_at?: string
@@ -1731,6 +1761,7 @@ export type Database = {
           penjualan_id: string
           tanggal: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1796,6 +1827,7 @@ export type Database = {
           penjualan_return_id: string
           qty: number
         }
+        ComputedFields: never
         Insert: {
           cost_at_sale: number
           created_at?: string
@@ -1870,6 +1902,7 @@ export type Database = {
           updated_at: string | null
           valid_days: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -1929,6 +1962,7 @@ export type Database = {
           updated_at: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           action_metadata?: Json | null
           action_type?: string
@@ -1995,11 +2029,12 @@ export type Database = {
           error_message: string | null
           gudang_id: string
           id: string
-          payload_json: Json
+          payload_json: NonNullable<Json>
           printed_at: string | null
           status: string
           template_id: string
         }
+        ComputedFields: never
         Insert: {
           claimed_at?: string | null
           created_at?: string | null
@@ -2007,7 +2042,7 @@ export type Database = {
           error_message?: string | null
           gudang_id: string
           id?: string
-          payload_json: Json
+          payload_json: NonNullable<Json>
           printed_at?: string | null
           status?: string
           template_id: string
@@ -2019,7 +2054,7 @@ export type Database = {
           error_message?: string | null
           gudang_id?: string
           id?: string
-          payload_json?: Json
+          payload_json?: NonNullable<Json>
           printed_at?: string | null
           status?: string
           template_id?: string
@@ -2053,6 +2088,7 @@ export type Database = {
           roles: string[] | null
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string | null
@@ -2097,6 +2133,7 @@ export type Database = {
           tanggal_selesai: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -2129,6 +2166,7 @@ export type Database = {
           inventory_id: string
           promosi_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           diskon_nominal?: number
@@ -2177,6 +2215,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth_key: string
           created_at?: string | null
@@ -2203,15 +2242,16 @@ export type Database = {
           id: string
           is_active: boolean | null
           name: string
-          template: Json
+          template: NonNullable<Json>
           type: Database["public"]["Enums"]["receipt_type"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
           is_active?: boolean | null
           name: string
-          template: Json
+          template: NonNullable<Json>
           type: Database["public"]["Enums"]["receipt_type"]
         }
         Update: {
@@ -2219,7 +2259,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           name?: string
-          template?: Json
+          template?: NonNullable<Json>
           type?: Database["public"]["Enums"]["receipt_type"]
         }
         Relationships: []
@@ -2238,6 +2278,7 @@ export type Database = {
           start_time: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           closing_cash?: number | null
           created_at?: string | null
@@ -2301,6 +2342,7 @@ export type Database = {
           total_potongan_libur: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dibayar_pada?: string | null
@@ -2382,6 +2424,7 @@ export type Database = {
           reason: string
           stock_opname_item_id: string | null
         }
+        ComputedFields: never
         Insert: {
           adjustment_qty: number
           adjustment_type: string
@@ -2453,6 +2496,7 @@ export type Database = {
           referensi: string | null
           tipe: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           gudang_id?: string | null
@@ -2516,6 +2560,7 @@ export type Database = {
           status: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           approved_by?: string | null
           created_at?: string | null
@@ -2590,6 +2635,7 @@ export type Database = {
           system_stock: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           adjusted?: boolean | null
           created_at?: string | null
@@ -2649,6 +2695,7 @@ export type Database = {
           kontak: string | null
           nama: string
         }
+        ComputedFields: never
         Insert: {
           alamat?: string | null
           created_at?: string | null
@@ -2675,6 +2722,7 @@ export type Database = {
           updated_at: string | null
           value: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -2708,6 +2756,7 @@ export type Database = {
           tanggal_terima: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_by?: string | null
           catatan?: string | null
@@ -2809,6 +2858,7 @@ export type Database = {
           qty_terima: number | null
           transfer_id: string
         }
+        ComputedFields: never
         Insert: {
           catatan?: string | null
           created_at?: string
@@ -2864,6 +2914,7 @@ export type Database = {
           queue_stats: Json | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           connected?: boolean
           id?: string
@@ -2912,6 +2963,7 @@ export type Database = {
           status: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           error_message?: string | null
@@ -2959,6 +3011,7 @@ export type Database = {
           updated_at: string | null
           wa_receipt_promo_footer: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           enable_inactivity_reminder?: boolean
@@ -2991,6 +3044,7 @@ export type Database = {
           total: number | null
           type: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       vw_customer_stats: {
@@ -3005,6 +3059,7 @@ export type Database = {
           total_transactions: number | null
           whatsapp_number: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "members_tier_id_fkey"
@@ -3029,6 +3084,7 @@ export type Database = {
           unit: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           diskon?: number | null
           harga_jual?: number | null
@@ -3070,6 +3126,7 @@ export type Database = {
           total_saldo: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -3195,7 +3252,10 @@ export type Database = {
         Args: { p_member_id: string; p_subtotal: number }
         Returns: Json
       }
-      check_and_notify_absensi: { Args: never; Returns: undefined }
+      check_and_notify_absensi: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       check_inventory_batch_can_delete: {
         Args: { p_ids: string[] }
         Returns: Json
@@ -3288,8 +3348,14 @@ export type Database = {
         Args: { p_periode: string }
         Returns: undefined
       }
-      generate_nomor_pengeluaran_gudang: { Args: never; Returns: string }
-      generate_nomor_transfer: { Args: never; Returns: string }
+      generate_nomor_pengeluaran_gudang: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      generate_nomor_transfer: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_7day_trend_v2: {
         Args: { p_start_date?: string }
         Returns: {
@@ -3334,6 +3400,14 @@ export type Database = {
           total_revenue: number
         }[]
       }
+      get_analytics_dashboard_v2: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_start_date?: string
+        }
+        Returns: Json
+      }
       get_analytics_payment_methods: {
         Args: { p_end_date?: string; p_start_date?: string }
         Returns: {
@@ -3356,10 +3430,31 @@ export type Database = {
         Args: { p_end_date?: string; p_start_date?: string }
         Returns: Json
       }
+      get_analytics_returns_v2: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_start_date?: string
+        }
+        Returns: Json
+      }
       get_analytics_sales_trend: {
         Args: {
           p_end_date?: string
           p_group_by?: string
+          p_start_date?: string
+        }
+        Returns: {
+          label_waktu: string
+          total_revenue: number
+          transaction_count: number
+        }[]
+      }
+      get_analytics_sales_trend_v2: {
+        Args: {
+          p_end_date?: string
+          p_group_by?: string
+          p_gudang_id?: string
           p_start_date?: string
         }
         Returns: {
@@ -3378,7 +3473,10 @@ export type Database = {
           total_sold: number
         }[]
       }
-      get_auth_user_default_gudang: { Args: never; Returns: string }
+      get_auth_user_default_gudang: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_available_return_items: {
         Args: { p_supplier_id: string }
         Returns: {
@@ -3397,7 +3495,7 @@ export type Database = {
         }[]
       }
       get_dashboard_stats: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           low_stock_items: number
           total_inventory_value: number
@@ -3407,6 +3505,27 @@ export type Database = {
       get_dashboard_summary: {
         Args: { p_end_date?: string; p_start_date?: string }
         Returns: Json
+      }
+      get_gudang_inventory_delta: {
+        Args: {
+          p_gudang_id: string
+          p_limit?: number
+          p_offset?: number
+          p_since?: string
+        }
+        Returns: {
+          diskon: number
+          harga_beli_terakhir: number
+          harga_jual: number
+          id: string
+          is_discontinued: boolean
+          kode_barcode: string
+          minimum_stock: number
+          nama_barang: string
+          stok: number
+          unit: string
+          updated_at: string
+        }[]
       }
       get_inventory_paginated: {
         Args: {
@@ -3449,6 +3568,19 @@ export type Database = {
         Returns: {
           total_items: number
           total_stok: number
+          total_value: number
+        }[]
+      }
+      get_inventory_value_paginated: {
+        Args: { p_gudang_id?: string; p_limit?: number; p_page?: number }
+        Returns: {
+          barcode: string
+          harga_beli: number
+          harga_jual: number
+          id: string
+          kategori: string
+          nama_barang: string
+          stok: number
           total_value: number
         }[]
       }
@@ -3503,7 +3635,6 @@ export type Database = {
           tipe_transaksi: string
         }[]
       }
-      get_loyalty_dashboard_metrics: { Args: never; Returns: Json }
       get_low_stock_items: {
         Args: { p_search?: string }
         Returns: {
@@ -3534,6 +3665,20 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_loyalty_dashboard_metrics: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_payroll_balances_dashboard: {
+        Args: {
+          p_filter?: string
+          p_limit?: number
+          p_page?: number
+          p_search?: string
+          p_sort?: string
+        }
+        Returns: Json
+      }
       get_penjualan_returned_items: {
         Args: { p_penjualan_id: string }
         Returns: {
@@ -3563,6 +3708,26 @@ export type Database = {
           total_profit: number
         }[]
       }
+      get_returns_export_paginated: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_limit?: number
+          p_page?: number
+          p_start_date?: string
+        }
+        Returns: {
+          created_at: string
+          gudang_nama: string
+          harga_final: number
+          nama_barang: string
+          qty: number
+          reason: string
+          return_id: string
+          tanggal: string
+          total_value: number
+        }[]
+      }
       get_sales_report: {
         Args: {
           p_category_id?: string
@@ -3585,11 +3750,36 @@ export type Database = {
           transaction_count: number
         }[]
       }
+      get_stock_mutations_paginated: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_limit?: number
+          p_page?: number
+          p_start_date?: string
+        }
+        Returns: {
+          barcode: string
+          created_at: string
+          direction: string
+          gudang_nama: string
+          id: string
+          inventory_id: string
+          nama_barang: string
+          qty: number
+          qty_mutation: number
+          referensi: string
+          tipe: string
+        }[]
+      }
       get_system_config: {
         Args: { p_default?: string; p_key: string }
         Returns: string
       }
-      get_today_kehadiran_summary: { Args: never; Returns: Json }
+      get_today_kehadiran_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_today_profit: { Args: { p_date?: string }; Returns: Json }
       get_top_selling_items: {
         Args: {
@@ -3606,12 +3796,42 @@ export type Database = {
           total_sales: number
         }[]
       }
-      get_warehouse_stock_summary: { Args: never; Returns: Json }
+      get_top_selling_items_v2: {
+        Args: {
+          p_category_id?: string
+          p_end_date?: string
+          p_gudang_id?: string
+          p_limit?: number
+          p_page?: number
+          p_sort_by?: string
+          p_start_date?: string
+        }
+        Returns: {
+          barcode: string
+          inventory_id: string
+          kategori: string
+          nama_barang: string
+          total_count: number
+          total_profit: number
+          total_qty: number
+          total_sales: number
+        }[]
+      }
+      get_warehouse_stock_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       has_any_role: { Args: { p_roles: string[] }; Returns: boolean }
       has_role: { Args: { p_role: string }; Returns: boolean }
-      is_admin: { Args: never; Returns: boolean }
-      is_admin_or_lead_warehouse: { Args: never; Returns: boolean }
-      is_finance_or_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_admin_or_lead_warehouse: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_finance_or_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       kirim_transfer_stok: {
         Args: { p_transfer_id: string; p_user?: string }
         Returns: Json
@@ -3747,8 +3967,14 @@ export type Database = {
         }
         Returns: Json
       }
-      reset_member_points: { Args: never; Returns: undefined }
-      reset_member_tier_points: { Args: never; Returns: undefined }
+      reset_member_points: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      reset_member_tier_points: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       resolve_username: { Args: { p_username: string }; Returns: string }
       review_pulang_awal: {
         Args: {
@@ -3807,6 +4033,43 @@ export type Database = {
           similarity_score: number
           stok: number
           updated_at: string
+        }[]
+      }
+      search_sales_history: {
+        Args: {
+          p_end_at?: string
+          p_gudang_id?: string
+          p_include_refunded?: boolean
+          p_item_query?: string
+          p_limit?: number
+          p_offset?: number
+          p_sort_by?: string
+          p_start_at?: string
+          p_total?: number
+        }
+        Returns: {
+          cash_amount: number
+          created_at: string
+          created_by: string
+          discount_member_amount: number
+          diskon_nominal: number
+          diskon_persen: number
+          gudang_id: string
+          id: string
+          kembalian: number
+          matched_barcode_ids: string[]
+          member_id: string
+          nomor_struk: string
+          paid_at: string
+          payment_method: string
+          points_earned: number
+          points_redeemed: number
+          qris_amount: number
+          shift_id: string
+          status: string
+          subtotal_sebelum_diskon: number
+          tanggal: string
+          total: number
         }[]
       }
       snooze_low_stock_item: {
@@ -4177,4 +4440,3 @@ export const Constants = {
     },
   },
 } as const
-

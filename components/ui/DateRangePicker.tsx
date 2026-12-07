@@ -96,10 +96,21 @@ export function DateRangePicker({
     setIsOpen(false);
   };
 
+  const parseLocalDate = (dateStr: string): Date | undefined => {
+    if (!dateStr) return undefined;
+    const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
+    const d = new Date(dateStr);
+    return Number.isNaN(d.getTime()) ? undefined : d;
+  };
+
   const formatShortDate = (dateStr: string) => {
     if (!dateStr) return '';
     try {
-      const date = new Date(dateStr);
+      const date = parseLocalDate(dateStr);
+      if (!date) return dateStr;
       const isCurrentYear = date.getFullYear() === new Date().getFullYear();
       return format(date, isCurrentYear ? 'd MMM' : 'd MMM yyyy', { locale: idLocale });
     } catch {
@@ -217,8 +228,8 @@ export function DateRangePicker({
                 <DayPicker
                   mode="range"
                   selected={{
-                    from: startDate ? new Date(startDate) : undefined,
-                    to: endDate ? new Date(endDate) : undefined,
+                    from: parseLocalDate(startDate),
+                    to: parseLocalDate(endDate),
                   }}
                   onSelect={(range) => {
                     const formatLocal = (d: Date | undefined) => {

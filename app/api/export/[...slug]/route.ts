@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { GET as exportLedgerCsv } from '@/app/api/_handlers/export/finance-ledger-csv';
 import { GET as exportKehadiranCsv } from '@/app/api/_handlers/export/kehadiran-csv';
+import { GET as exportAnalyticsCsv } from '@/app/api/_handlers/export/analytics-csv';
 import { GET as exportReturnPdf } from '@/app/api/_handlers/export/inventory-return-pdf';
 import { GET as exportMutasiPdf } from '@/app/api/_handlers/export/payroll-mutasi-pdf';
 import { GET as exportSlipGajiPdf } from '@/app/api/_handlers/export/payroll-slip-gaji-pdf';
@@ -17,6 +18,7 @@ type IdExportHandler = (
 const STATIC_EXPORT_ROUTES: Record<string, StaticExportHandler> = {
   'finance/ledger/csv': exportLedgerCsv,
   'kehadiran/csv': exportKehadiranCsv,
+  'analytics/csv': exportAnalyticsCsv,
 };
 
 const ID_EXPORT_ROUTES: Record<string, IdExportHandler> = {

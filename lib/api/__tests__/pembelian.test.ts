@@ -41,6 +41,10 @@ describe('purchasesApi & purchaseApi', () => {
                 gudang_id: 'g-1',
                 tanggal: '2026-11-30',
                 total_sistem: 150000,
+                subtotal_sebelum_diskon: 160000,
+                diskon_nominal: 10000,
+                diskon_persen: 0,
+                total_diskon_item: 5000,
                 total_supplier: 140000,
                 created_at: '2026-11-30T00:00:00Z',
                 nomor_nota: 'N-01',
@@ -61,7 +65,9 @@ describe('purchasesApi & purchaseApi', () => {
 
       expect(res.error).toBeNull();
       expect(res.total).toBe(1);
-      expect(res.data?.[0].selisih).toBe(10000);
+      expect(res.data?.[0].selisih).toBe(-10000);
+      expect(res.data?.[0].total_diskon).toBe(15000);
+      expect(res.data?.[0].total_bruto).toBe(165000);
       expect(chain.or).toHaveBeenCalledWith(
         'nomor_nota.ilike.%N-01  bad%,supplier_nama.ilike.%N-01  bad%',
       );
@@ -108,7 +114,7 @@ describe('purchasesApi & purchaseApi', () => {
 
       const res = await purchasesApi.getById('p-1');
       expect(res.error).toBeNull();
-      expect(res.data?.selisih).toBe(5000);
+      expect(res.data?.selisih).toBe(-5000);
       expect(res.data?.items[0].barcode).toBe('B-01');
     });
   });
@@ -119,9 +125,10 @@ describe('purchasesApi & purchaseApi', () => {
       nama_barang: 'Buku',
       qty: 2,
       harga_beli: 10000,
-      diskon: 0,
-      harga_final: 10000,
-      subtotal: 20000,
+      diskon: 500,
+      diskon_persen: 5,
+      harga_final: 9500,
+      subtotal: 19000,
     };
 
     it('rejects unauthenticated or invalid payload before calling RPC', async () => {
@@ -130,7 +137,7 @@ describe('purchasesApi & purchaseApi', () => {
         supplier_id: null,
         tanggal: '2026-11-30',
         items: [validItem],
-        total_supplier: 20000,
+        total_supplier: 19000,
       });
       expect(unauth.error?.message).toBe('User not authenticated');
       expect(rpcMock).not.toHaveBeenCalled();
@@ -139,20 +146,22 @@ describe('purchasesApi & purchaseApi', () => {
         supplier_id: 'not-uuid',
         tanggal: '2026-11-30',
         items: [validItem],
-        total_supplier: 20000,
+        total_supplier: 19000,
       });
       expect(invalid.data).toBeNull();
       expect(invalid.error?.message).toContain('supplier ID');
       expect(rpcMock).not.toHaveBeenCalled();
     });
 
-    it('submits batch via tambah_pembelian_batch RPC and updates via update_pembelian_batch', async () => {
+    it('submits batch via tambah_pembelian_batch_v2 RPC and updates via update_pembelian_batch_v2', async () => {
       rpcMock.mockResolvedValueOnce({ data: 'pemb-new', error: null });
       const submitRes = await purchaseApi.submit({
         supplier_id: null,
         tanggal: '2026-11-30',
         items: [validItem],
-        total_supplier: 20000,
+        total_supplier: 18000,
+        diskon_nominal: 1000,
+        diskon_persen: 0,
         idempotency_key: 'idem-1',
       });
       expect(submitRes).toEqual({
@@ -160,10 +169,21 @@ describe('purchasesApi & purchaseApi', () => {
         error: null,
       });
       expect(rpcMock).toHaveBeenCalledWith(
-        'tambah_pembelian_batch',
+        'tambah_pembelian_batch_v2',
         expect.objectContaining({
           p_user: 'user-1',
           p_idempotency_key: 'idem-1',
+          p_diskon_nominal: 1000,
+          p_diskon_persen: 0,
+          p_total_supplier: 18000,
+          p_items: [
+            expect.objectContaining({
+              inventory_id: 'inv-1',
+              harga: 10000,
+              diskon: 500,
+              diskon_persen: 5,
+            }),
+          ],
         }),
       );
 
@@ -172,12 +192,41 @@ describe('purchasesApi & purchaseApi', () => {
         pembelian_id: 'pemb-new',
         supplier_id: null,
         tanggal: '2026-11-30',
-        items: [{ id: 'inv-1', nama_barang: 'Buku', qty: 3, harga_final: 10000 }],
+        diskon_nominal: 1500,
+        diskon_persen: 10,
+        total_supplier: 17000,
+        items: [
+          {
+            id: 'inv-1',
+            pembelian_item_id: 'pi-1',
+            nama_barang: 'Buku',
+            qty: 3,
+            harga_beli: 10000,
+            harga_final: 9500,
+            diskon: 500,
+            diskon_persen: 5,
+          },
+        ],
       });
       expect(updateRes).toEqual({ data: { updated: true }, error: null });
       expect(rpcMock).toHaveBeenCalledWith(
-        'update_pembelian_batch',
-        expect.objectContaining({ p_pembelian_id: 'pemb-new', p_user: 'user-1' }),
+        'update_pembelian_batch_v2',
+        expect.objectContaining({
+          p_pembelian_id: 'pemb-new',
+          p_user: 'user-1',
+          p_diskon_nominal: 1500,
+          p_diskon_persen: 10,
+          p_total_supplier: 17000,
+          p_items: [
+            expect.objectContaining({
+              pembelian_item_id: 'pi-1',
+              inventory_id: 'inv-1',
+              harga: 10000,
+              diskon: 500,
+              diskon_persen: 5,
+            }),
+          ],
+        }),
       );
     });
   });

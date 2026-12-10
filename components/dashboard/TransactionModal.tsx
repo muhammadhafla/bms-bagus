@@ -118,31 +118,43 @@ export function TransactionModal({
               </h4>
               <div className="max-h-56 overflow-y-auto pr-1">
                 <div className="divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-                  {data.items?.map((item: any, index: number) => (
-                    <div key={index} className="flex items-start justify-between py-2.5">
-                      <div>
-                        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                          {item.nama_barang}
-                        </p>
-                        <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                          {item.qty} x {formatCurrency(item.harga_jual || item.harga_beli || 0)}
-                          {item.diskon > 0 && (
-                            <span className="text-accent-rose-500 ml-1">
-                              (Diskon {formatCurrency(item.diskon)})
-                            </span>
-                          )}
+                  {data.items?.map((item: any, index: number) => {
+                    const unitPrice =
+                      transactionType === 'pembelian'
+                        ? Number(item.harga_beli || 0)
+                        : Number(item.harga_jual || item.harga_beli || 0);
+                    const itemDiskon = Number(item.diskon || 0);
+                    const itemDiskonPersen = Number(item.diskon_persen || 0);
+                    const hargaFinal = Number(
+                      item.harga_final ?? Math.max(0, unitPrice - itemDiskon),
+                    );
+                    const lineSubtotal = Number(item.subtotal ?? hargaFinal * (item.qty || 0));
+
+                    return (
+                      <div key={index} className="flex items-start justify-between py-2.5">
+                        <div>
+                          <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                            {item.nama_barang}
+                          </p>
+                          <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                            {item.qty} x {formatCurrency(unitPrice)}
+                            {itemDiskon > 0 && (
+                              <span className="ml-1 font-medium text-emerald-600 dark:text-emerald-400">
+                                (Diskon{' '}
+                                {itemDiskonPersen > 0
+                                  ? `${itemDiskonPersen}% / ${formatCurrency(itemDiskon)}`
+                                  : formatCurrency(itemDiskon)}
+                                )
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <p className="pt-0.5 text-sm font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">
+                          {formatCurrency(lineSubtotal)}
                         </p>
                       </div>
-                      <p className="pt-0.5 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                        {formatCurrency(
-                          item.subtotal ||
-                            (item.harga_final ||
-                              (item.harga_jual || item.harga_beli || 0) - (item.diskon || 0)) *
-                              item.qty,
-                        )}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -175,11 +187,53 @@ export function TransactionModal({
                     )}
                   </>
                 )}
+              {transactionType === 'pembelian' &&
+                (Number(data.total_diskon_item || 0) > 0 ||
+                  Number(data.diskon_nominal || 0) > 0) && (
+                  <>
+                    <div className="flex items-center justify-between text-neutral-600 dark:text-neutral-400">
+                      <span>Sebelum Diskon</span>
+                      <span className="tabular-nums">
+                        {formatCurrency(
+                          data.total_bruto ??
+                            data.subtotal_sebelum_diskon ??
+                            data.total ??
+                            0,
+                        )}
+                      </span>
+                    </div>
+                    {Number(data.total_diskon_item || 0) > 0 && (
+                      <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                        <span>Diskon Item</span>
+                        <span className="tabular-nums">
+                          -{formatCurrency(data.total_diskon_item)}
+                        </span>
+                      </div>
+                    )}
+                    {Number(data.diskon_nominal || 0) > 0 && (
+                      <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                        <span>
+                          Diskon Global
+                          {Number(data.diskon_persen || 0) > 0
+                            ? ` (${data.diskon_persen}%)`
+                            : ''}
+                        </span>
+                        <span className="tabular-nums">
+                          -{formatCurrency(data.diskon_nominal)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
               <div className="flex items-center justify-between pt-1">
                 <span className="text-base font-bold text-neutral-900 dark:text-neutral-100">
-                  Total
+                  {transactionType === 'pembelian' &&
+                  (Number(data.total_diskon_item || 0) > 0 ||
+                    Number(data.diskon_nominal || 0) > 0)
+                    ? 'Harga Netto'
+                    : 'Total'}
                 </span>
-                <span className="text-brand-600 dark:text-brand-400 text-lg font-bold">
+                <span className="text-brand-600 dark:text-brand-400 text-lg font-bold tabular-nums">
                   {formatCurrency(data.total || data.total_sistem || 0)}
                 </span>
               </div>

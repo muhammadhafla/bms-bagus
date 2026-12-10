@@ -65,7 +65,9 @@ import { useTableNavigation } from '@/components/inventory/useTableNavigation';
 import { usePembelianShortcuts } from '@/components/purchasing/usePembelianShortcuts';
 import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
 import { CheckoutPanel } from '@/components/purchasing/CheckoutPanel';
+import { PurchasingBulkActionBar } from '@/components/purchasing/PurchasingBulkActionBar';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
+import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 
 // Then the component:
 function PembelianPageContent() {
@@ -82,12 +84,21 @@ function PembelianPageContent() {
     addItem,
     updateQty,
     updateHargaBeli,
+    updateDiskon,
+    bulkUpdateDiskon,
+    bulkRemoveItems,
     updateHargaJual,
     removeItem,
     reset,
+    getSubtotalSebelumDiskon,
+    getTotalDiskonItem,
+    getDiskonGlobalNominal,
     getTotalSistem,
     getSelisih,
     setTotalSupplier,
+    setDiskonGlobal,
+    diskonGlobalMode,
+    diskonGlobalValue,
     setTanggal,
     totalSupplier,
     tanggal,
@@ -146,6 +157,9 @@ function PembelianPageContent() {
   >(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showSaveConfirmDialog, setShowSaveConfirmDialog] = useState(false);
+  const [showBulkRemoveConfirm, setShowBulkRemoveConfirm] = useState(false);
+  const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(new Set());
+  const lastClickedIndexRef = useRef<number | null>(null);
 
   const [supplier, setSupplier] = useState('');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
@@ -158,24 +172,133 @@ function PembelianPageContent() {
     [supplierList, selectedSupplierId],
   );
 
-  const itemsNaikCount = useMemo(() => {
-    return items.filter(
-      (it) => (it.harga_beli_terakhir || 0) > 0 && (it.harga_beli || 0) > (it.harga_beli_terakhir || 0),
-    ).length;
-  }, [items]);
-
-  const itemsTurunCount = useMemo(() => {
-    return items.filter(
-      (it) => (it.harga_beli_terakhir || 0) > 0 && (it.harga_beli || 0) < (it.harga_beli_terakhir || 0),
-    ).length;
-  }, [items]);
+  const isAdmin = useAuthStore((state) => state.isAdmin);
+  const hasRole = useAuthStore((state) => state.hasRole);
+  const canViewHpp = isAdmin() || hasRole('finance');
 
   // Focus management
   const searchRef = useRef<import('@/components/inventory/SharedBarcodeSearch').SharedBarcodeSearchRef>(null);
-  
+
   const focusInput = useCallback(() => {
     searchRef.current?.focus();
   }, []);
+
+  // Sinkronkan selectedLineIds jika item dihapus/di-reset
+  useEffect(() => {
+    const validKeys = new Set(items.map((it) => it.lineId ?? it.id));
+    setSelectedLineIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (validKeys.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [items]);
+
+  const handleToggleSelectRow = useCallback(
+    (lineId: string, index: number, shiftKey: boolean) => {
+      setSelectedLineIds((prev) => {
+        const next = new Set(prev);
+        if (shiftKey && lastClickedIndexRef.current !== null && items[lastClickedIndexRef.current]) {
+          const start = Math.min(lastClickedIndexRef.current, index);
+          const end = Math.max(lastClickedIndexRef.current, index);
+          const shouldSelect = !prev.has(lineId);
+          for (let i = start; i <= end; i++) {
+            const key = items[i]?.lineId ?? items[i]?.id;
+            if (key) {
+              if (shouldSelect) next.add(key);
+              else next.delete(key);
+            }
+          }
+        } else {
+          if (next.has(lineId)) next.delete(lineId);
+          else next.add(lineId);
+        }
+        return next;
+      });
+      lastClickedIndexRef.current = index;
+    },
+    [items],
+  );
+
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectedLineIds((prev) => {
+      const allKeys = items.map((it) => it.lineId ?? it.id);
+      if (allKeys.length > 0 && allKeys.every((k) => prev.has(k))) {
+        return new Set();
+      }
+      return new Set(allKeys);
+    });
+  }, [items]);
+
+  const handleBulkApplyDiscount = useCallback(
+    (value: number, mode: DiscountMode) => {
+      const targetIds = Array.from(selectedLineIds);
+      if (targetIds.length === 0) return;
+
+      const { appliedCount, skippedIds, skippedNames } = bulkUpdateDiskon(targetIds, value, mode);
+      setSelectedLineIds(new Set(skippedIds));
+
+      if (skippedIds.length > 0 && appliedCount > 0) {
+        toast.warning(
+          `Diskon diterapkan ke ${appliedCount} barang. ${skippedIds.length} barang dilewati karena harga beli < diskon (${skippedNames.slice(0, 2).join(', ')}${skippedNames.length > 2 ? ', ...' : ''}).`,
+        );
+      } else if (skippedIds.length > 0) {
+        toast.warning(
+          `${skippedIds.length} barang dilewati karena harga beli lebih kecil dari diskon.`,
+        );
+      } else if (appliedCount > 0) {
+        toast.success(`Diskon berhasil diterapkan ke ${appliedCount} barang`);
+      }
+    },
+    [selectedLineIds, bulkUpdateDiskon],
+  );
+
+  const handleBulkResetDiscount = useCallback(() => {
+    const targetIds = Array.from(selectedLineIds);
+    if (targetIds.length === 0) return;
+    bulkUpdateDiskon(targetIds, 0, 'rp');
+    setSelectedLineIds(new Set());
+    toast.success(`Diskon direset untuk ${targetIds.length} barang`);
+  }, [selectedLineIds, bulkUpdateDiskon]);
+
+  const executeBulkRemove = useCallback(() => {
+    const targetIds = Array.from(selectedLineIds);
+    if (targetIds.length === 0) return;
+    bulkRemoveItems(targetIds);
+    setSelectedLineIds(new Set());
+    setShowBulkRemoveConfirm(false);
+    toast.info(`${targetIds.length} barang dihapus dari keranjang`);
+    focusInput();
+  }, [selectedLineIds, bulkRemoveItems, focusInput]);
+
+  const handleRequestBulkRemove = useCallback(() => {
+    if (selectedLineIds.size === 0) return;
+    if (selectedLineIds.size === 1) {
+      executeBulkRemove();
+      return;
+    }
+    setShowBulkRemoveConfirm(true);
+  }, [selectedLineIds.size, executeBulkRemove]);
+
+  const itemsNaikCount = useMemo(() => {
+    return items.filter((it) => {
+      const currReal = it.harga_final ?? it.harga_beli ?? 0;
+      return (it.harga_beli_terakhir || 0) > 0 && currReal > (it.harga_beli_terakhir || 0);
+    }).length;
+  }, [items]);
+
+  const itemsTurunCount = useMemo(() => {
+    return items.filter((it) => {
+      const currReal = it.harga_final ?? it.harga_beli ?? 0;
+      return (it.harga_beli_terakhir || 0) > 0 && currReal < (it.harga_beli_terakhir || 0);
+    }).length;
+  }, [items]);
 
   const {
     selectedIndex,
@@ -191,9 +314,19 @@ function PembelianPageContent() {
     onRemoveItem: removeItem,
     onUpdateQty: updateQty,
     onUpdateHarga: updateHargaBeli,
+    onUpdateDiskon: canViewHpp ? updateDiskon : undefined,
     onUpdateHargaJual: updateHargaJual,
     focusInput,
   });
+
+  const subtotalSebelumDiskon = getSubtotalSebelumDiskon();
+  const totalDiskonItem = getTotalDiskonItem();
+  const diskonGlobalNominal = getDiskonGlobalNominal();
+  const diskonGlobalPersenPayload =
+    diskonGlobalMode === 'persen' ? diskonGlobalValue : 0;
+  const totalSistem = getTotalSistem();
+  const selisih = getSelisih();
+  const isValid = totalSupplier === 0 || selisih === 0;
 
   const executeSimpan = async () => {
     if (items.length === 0) {
@@ -209,13 +342,19 @@ function PembelianPageContent() {
             supplier_id: selectedSupplierId,
             tanggal,
             nomor_nota: nomorNota,
+            diskon_nominal: diskonGlobalNominal,
+            diskon_persen: diskonGlobalPersenPayload,
+            total_supplier: totalSupplier,
             items: items.map((item) => ({
               id: item.id,
+              pembelian_item_id: item.pembelian_item_id,
               nama_barang: item.nama_barang,
               qty: item.qty,
-              harga_final: item.harga_beli || 0,
+              harga_beli: item.harga_beli || 0,
+              harga_final: item.harga_final ?? item.harga_beli ?? 0,
               harga_jual: item.harga_jual,
-              diskon: item.diskon ?? undefined,
+              diskon: item.diskon || 0,
+              diskon_persen: item.diskon_persen || 0,
             })),
           });
 
@@ -227,6 +366,7 @@ function PembelianPageContent() {
           setLastPurchaseItems([...items]);
           loadedEditIdRef.current = null;
           reset();
+          setSelectedLineIds(new Set());
           setSelectedSupplierId(null);
           setSupplier('');
 
@@ -240,10 +380,11 @@ function PembelianPageContent() {
             barcode: item.barcode,
             nama_barang: item.nama_barang,
             qty: item.qty,
-            harga_beli: item.harga_beli,
+            harga_beli: item.harga_beli || 0,
             harga_jual: item.harga_jual,
-            diskon: item.diskon,
-            harga_final: item.harga_final,
+            diskon: item.diskon || 0,
+            diskon_persen: item.diskon_persen || 0,
+            harga_final: item.harga_final ?? item.harga_beli ?? 0,
             subtotal: item.subtotal,
           }));
 
@@ -253,6 +394,8 @@ function PembelianPageContent() {
             nomor_nota: nomorNota,
             items: pembelianItems as any[],
             total_supplier: totalSupplier,
+            diskon_nominal: diskonGlobalNominal,
+            diskon_persen: diskonGlobalPersenPayload,
           });
 
           if (result.error) {
@@ -263,6 +406,7 @@ function PembelianPageContent() {
           setLastPurchaseItems([...items]);
           setShowSuccessDialog(true);
           reset();
+          setSelectedLineIds(new Set());
           setSelectedSupplierId(null);
           setSupplier('');
 
@@ -295,6 +439,7 @@ function PembelianPageContent() {
     showSuccessDialog ||
     showResetConfirm ||
     showSaveConfirmDialog ||
+    showBulkRemoveConfirm ||
     Boolean(confirmDiscontinuedItem);
 
   usePembelianShortcuts({
@@ -307,6 +452,7 @@ function PembelianPageContent() {
     setShowResetConfirm,
     handleSimpan: handleRequestSimpan,
     submitting,
+    canViewHpp,
     enabled: !isAnyModalOpen,
   });
 
@@ -319,7 +465,10 @@ function PembelianPageContent() {
         harga_jual: item.harga_jual,
         harga_beli: item.harga_beli_terakhir || 0,
         harga_beli_terakhir: item.harga_beli_terakhir || 0,
-        diskon: item.diskon || 0,
+        // Diskon di inventory adalah diskon jual POS; pembelian baru selalu mulai dengan diskon beli 0
+        diskon: 0,
+        diskon_persen: 0,
+        diskon_mode: 'rp',
         stok: item.stok,
         minimum_stock: item.minimum_stock,
         kategori: item.kategori,
@@ -395,14 +544,6 @@ function PembelianPageContent() {
     },
     [handleAddResolvedItem],
   );
-
-  const isAdmin = useAuthStore((state) => state.isAdmin);
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const canViewHpp = isAdmin() || hasRole('finance');
-
-  const totalSistem = getTotalSistem();
-  const selisih = getSelisih();
-  const isValid = selisih === 0;
 
   return (
     <ErrorBoundary>
@@ -515,6 +656,15 @@ function PembelianPageContent() {
               </div>
             </div>
 
+            <PurchasingBulkActionBar
+              selectedCount={selectedLineIds.size}
+              canViewHpp={canViewHpp}
+              onApplyDiscount={handleBulkApplyDiscount}
+              onResetDiscount={handleBulkResetDiscount}
+              onRemoveSelected={handleRequestBulkRemove}
+              onClearSelection={() => setSelectedLineIds(new Set())}
+            />
+
             {/* Main Table Area */}
             <div className="shadow-elevated mb-6 flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
               <ItemCart
@@ -527,12 +677,21 @@ function PembelianPageContent() {
                 setEditValue={setEditValue}
                 handleEditSubmit={handleEditSubmit}
                 handleEditKeyDown={handleEditKeyDown}
+                onUpdateDiskon={updateDiskon}
+                selectedLineIds={selectedLineIds}
+                onToggleSelectRow={handleToggleSelectRow}
+                onToggleSelectAll={handleToggleSelectAll}
                 removeItem={removeItem}
                 canViewHpp={canViewHpp}
               />
             </div>
 
             <CheckoutPanel
+              subtotalSebelumDiskon={subtotalSebelumDiskon}
+              diskonGlobalMode={diskonGlobalMode}
+              diskonGlobalValue={diskonGlobalValue}
+              diskonGlobalNominal={diskonGlobalNominal}
+              onChangeDiskonGlobal={setDiskonGlobal}
               totalSistem={totalSistem}
               totalSupplier={totalSupplier}
               selisih={selisih}
@@ -590,7 +749,9 @@ function PembelianPageContent() {
                     barcode: item.kode_barcode || item.barcode,
                     harga_beli: harga_beli || item.harga_beli_terakhir || 0,
                     harga_beli_terakhir: item.harga_beli_terakhir || 0,
-                    diskon: item.diskon || 0,
+                    diskon: 0,
+                    diskon_persen: 0,
+                    diskon_mode: 'rp',
                   },
                   qty,
                 );
@@ -646,11 +807,44 @@ function PembelianPageContent() {
                     {items.reduce((acc, it) => acc + (it.qty || 0), 0)} unit
                   </span>
                 </div>
+                {canViewHpp && (totalDiskonItem > 0 || diskonGlobalNominal > 0) && (
+                  <>
+                    <div className="flex justify-between border-t border-neutral-200 pt-2 text-sm dark:border-neutral-700/60">
+                      <span className="text-neutral-500 dark:text-neutral-400">
+                        Subtotal Barang
+                      </span>
+                      <span className="font-semibold text-neutral-900 tabular-nums dark:text-white">
+                        {formatCurrency(subtotalSebelumDiskon)}
+                      </span>
+                    </div>
+                    {totalDiskonItem > 0 && (
+                      <div className="flex justify-between text-xs text-emerald-700 dark:text-emerald-400">
+                        <span>Total Hemat Diskon Item</span>
+                        <span className="font-semibold tabular-nums">
+                          -{formatCurrency(totalDiskonItem)}
+                        </span>
+                      </div>
+                    )}
+                    {diskonGlobalNominal > 0 && (
+                      <div className="flex justify-between text-sm text-emerald-700 dark:text-emerald-400">
+                        <span>
+                          Diskon Global
+                          {diskonGlobalMode === 'persen' && diskonGlobalValue > 0
+                            ? ` (${diskonGlobalValue}%)`
+                            : ''}
+                        </span>
+                        <span className="font-semibold tabular-nums">
+                          -{formatCurrency(diskonGlobalNominal)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
                 <div className="flex items-baseline justify-between border-t border-neutral-200 pt-2 dark:border-neutral-700/60">
                   <span className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
                     Total Transaksi
                   </span>
-                  <span className="text-brand-600 dark:text-brand-400 text-lg font-black">
+                  <span className="text-brand-600 dark:text-brand-400 text-lg font-black tabular-nums">
                     {formatCurrency(totalSistem)}
                   </span>
                 </div>
@@ -662,13 +856,13 @@ function PembelianPageContent() {
                   <IconTrendingUp className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" size={16} stroke={2.5} />
                   <div>
                     <span className="font-bold">Perhatian Kenaikan Harga: </span>
-                    Terdapat <span className="font-black underline">{itemsNaikCount} barang</span> yang harga belinya naik dibanding harga beli terakhir di sistem.
+                    Terdapat <span className="font-black underline">{itemsNaikCount} barang</span> yang harga beli realnya naik dibanding harga beli terakhir di sistem.
                   </div>
                 </div>
               )}
 
               {/* Alert jika ada selisih nota supplier */}
-              {selisih !== 0 && (
+              {totalSupplier > 0 && selisih !== 0 && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
                   <IconAlertTriangle className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" size={16} />
                   <div>
@@ -740,12 +934,24 @@ function PembelianPageContent() {
             cancelLabel="Batal"
             onConfirm={() => {
               reset();
+              setSelectedLineIds(new Set());
               setTotalSupplier(0);
               focusInput();
               setShowResetConfirm(false);
               setIsBottomSheetOpen(false);
             }}
             onCancel={() => setShowResetConfirm(false)}
+            danger={true}
+          />
+
+          <ConfirmDialog
+            isOpen={showBulkRemoveConfirm}
+            title="Hapus Barang Terpilih"
+            message={`Apakah Anda yakin ingin menghapus ${selectedLineIds.size} barang terpilih dari keranjang pembelian?`}
+            confirmLabel={`Ya, Hapus (${selectedLineIds.size})`}
+            cancelLabel="Batal"
+            onConfirm={executeBulkRemove}
+            onCancel={() => setShowBulkRemoveConfirm(false)}
             danger={true}
           />
 

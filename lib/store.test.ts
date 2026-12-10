@@ -271,6 +271,83 @@ describe('usePembelianStore', () => {
 
       expect(selisih).toBe(-20000);
     });
+
+    it('should return 0 when totalSupplier is 0 (not entered)', () => {
+      getStore().addItem(createMockItem({ harga_beli: 70000, diskon: 0 }));
+      getStore().setTotalSupplier(0);
+
+      expect(getStore().getSelisih()).toBe(0);
+    });
+  });
+
+  describe('item & global discount + bulk actions', () => {
+    it('updates item discount in rp and percent modes and recalculates on harga_beli change', () => {
+      getStore().addItem(createMockItem({ id: 'inv-1', harga_beli: 10000, diskon: 0 }), 3);
+      const lineId = getStore().items[0].lineId!;
+
+      // Mode Rp per-unit
+      getStore().updateDiskon(lineId, 500, 'rp');
+      expect(getStore().items[0].diskon).toBe(500);
+      expect(getStore().items[0].diskon_persen).toBe(0);
+      expect(getStore().items[0].harga_final).toBe(9500);
+      expect(getStore().items[0].subtotal).toBe(28500);
+
+      // Mode %
+      getStore().updateDiskon(lineId, 10, 'persen');
+      expect(getStore().items[0].diskon).toBe(1000);
+      expect(getStore().items[0].diskon_persen).toBe(10);
+      expect(getStore().items[0].harga_final).toBe(9000);
+      expect(getStore().items[0].subtotal).toBe(27000);
+
+      // Update harga_beli while in % mode preserves % and recalculates nominal
+      getStore().updateHargaBeli(lineId, 20000);
+      expect(getStore().items[0].diskon).toBe(2000);
+      expect(getStore().items[0].harga_final).toBe(18000);
+      expect(getStore().items[0].subtotal).toBe(54000);
+    });
+
+    it('bulkUpdateDiskon skips items with harga_beli < diskon in rp mode and applies to valid items', () => {
+      getStore().addItem(createMockItem({ id: 'cheap', nama_barang: 'Murah', harga_beli: 400, diskon: 0 }), 2);
+      getStore().addItem(createMockItem({ id: 'mid', nama_barang: 'Sedang', harga_beli: 2000, diskon: 0 }), 1);
+      getStore().addItem(createMockItem({ id: 'high', nama_barang: 'Mahal', harga_beli: 10000, diskon: 0 }), 2);
+
+      const lineIds = getStore().items.map((it) => it.lineId!);
+      const res = getStore().bulkUpdateDiskon(lineIds, 500, 'rp');
+
+      expect(res.appliedCount).toBe(2);
+      expect(res.skippedIds).toEqual([lineIds[0]]);
+      expect(res.skippedNames).toEqual(['Murah']);
+      expect(getStore().items[0].diskon).toBe(0);
+      expect(getStore().items[1].diskon).toBe(500);
+      expect(getStore().items[2].diskon).toBe(500);
+      expect(getStore().getTotalDiskonItem()).toBe(1500);
+    });
+
+    it('bulkRemoveItems removes only selected lineIds', () => {
+      getStore().addItem(createMockItem({ id: '1', harga_beli: 1000, diskon: 0 }));
+      getStore().addItem(createMockItem({ id: '2', harga_beli: 2000, diskon: 0 }));
+      getStore().addItem(createMockItem({ id: '3', harga_beli: 3000, diskon: 0 }));
+
+      const ids = getStore().items.map((it) => it.lineId!);
+      getStore().bulkRemoveItems([ids[0], ids[2]]);
+
+      expect(getStore().items).toHaveLength(1);
+      expect(getStore().items[0].id).toBe('2');
+    });
+
+    it('calculates global discount (rp & %) without modifying item prices', () => {
+      getStore().addItem(createMockItem({ id: '1', harga_beli: 10000, diskon: 0 }), 5);
+      expect(getStore().getSubtotalSebelumDiskon()).toBe(50000);
+
+      getStore().setDiskonGlobal(5000, 'rp');
+      expect(getStore().getDiskonGlobalNominal()).toBe(5000);
+      expect(getStore().getTotalSistem()).toBe(45000);
+
+      getStore().setDiskonGlobal(10, 'persen');
+      expect(getStore().getDiskonGlobalNominal()).toBe(5000);
+      expect(getStore().getTotalSistem()).toBe(45000);
+      expect(getStore().items[0].harga_final).toBe(10000);
+    });
   });
 
   describe('loadPembelian', () => {
@@ -281,16 +358,21 @@ describe('usePembelianStore', () => {
         tanggal: '2026-08-29',
         nomor_nota: 'NOTA-001',
         total_supplier: 150000,
+        diskon_nominal: 5000,
+        diskon_persen: 10,
         items: [
           {
+            id: 'pi-1',
+            pembelian_id: 'pem-123',
             inventory_id: 'inv-1',
             nama_barang: 'Barang A',
             barcode: 'BC001',
             qty: 5,
             harga_beli: 10000,
             harga_jual: 15000,
-            diskon: 0,
-            harga_final: 10000,
+            diskon: 500,
+            diskon_persen: 5,
+            harga_final: 9500,
           },
           {
             inventory_id: 'inv-2',
@@ -313,7 +395,12 @@ describe('usePembelianStore', () => {
       expect(store.tanggal).toBe('2026-08-29');
       expect(store.nomorNota).toBe('NOTA-001');
       expect(store.totalSupplier).toBe(150000);
+      expect(store.diskonGlobalMode).toBe('persen');
+      expect(store.diskonGlobalValue).toBe(10);
       expect(store.items).toHaveLength(2);
+      expect(store.items[0].pembelian_item_id).toBe('pi-1');
+      expect(store.items[0].diskon_mode).toBe('persen');
+      expect(store.items[0].diskon_persen).toBe(5);
       expect(store.items[0].barcode).toBe('BC001');
       expect(store.items[1].barcode).toBe('BC002');
     });

@@ -2,10 +2,22 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { InventoryItem } from '@/types/inventory';
 import { getLocalDateString } from '@/lib/utils';
+import {
+  DiscountMode,
+  calculateItemDiscount,
+  calculateGlobalDiscount,
+  resolveInitialDiscountMode,
+  computeSelisihPembelian,
+  sanitizePercent,
+} from '@/lib/utils/pembelian-discount';
 
 export interface CartItem extends InventoryItem {
   lineId?: string;
+  pembelian_item_id?: string;
   qty: number;
+  diskon: number;
+  diskon_persen?: number;
+  diskon_mode?: DiscountMode;
   harga_final: number;
   subtotal: number;
 }
@@ -27,20 +39,42 @@ interface PembelianStore {
   tanggal: string;
   nomorNota: string;
   totalSupplier: number;
+  diskonGlobalMode: DiscountMode;
+  diskonGlobalValue: number;
   editId: string | null;
 
   loadPembelian: (pembelian: any) => void;
-  addItem: (item: InventoryItem, initialQty?: number) => void;
+  addItem: (
+    item: InventoryItem & {
+      lineId?: string;
+      pembelian_item_id?: string;
+      diskon_persen?: number;
+      diskon_mode?: DiscountMode;
+      harga_final?: number;
+    },
+    initialQty?: number,
+  ) => void;
   updateQty: (id: string, qty: number) => void;
   updateHargaBeli: (id: string, harga: number) => void;
+  updateDiskon: (id: string, value: number, mode?: DiscountMode) => void;
+  bulkUpdateDiskon: (
+    lineIds: string[],
+    value: number,
+    mode: DiscountMode,
+  ) => { appliedCount: number; skippedIds: string[]; skippedNames: string[] };
+  bulkRemoveItems: (lineIds: string[]) => void;
   updateHargaJual: (id: string, harga: number) => void;
   removeItem: (id: string) => void;
   setSupplier: (id: string | null) => void;
   setTanggal: (tanggal: string) => void;
   setNomorNota: (nota: string) => void;
   setTotalSupplier: (total: number) => void;
+  setDiskonGlobal: (value: number, mode?: DiscountMode) => void;
   reset: () => void;
 
+  getSubtotalSebelumDiskon: () => number;
+  getTotalDiskonItem: () => number;
+  getDiskonGlobalNominal: () => number;
   getTotalSistem: () => number;
   getSelisih: () => number;
 }
@@ -53,64 +87,101 @@ export const usePembelianStore = create<PembelianStore>()(
       tanggal: getLocalDateString(),
       nomorNota: '',
       totalSupplier: 0,
+      diskonGlobalMode: 'rp',
+      diskonGlobalValue: 0,
       editId: null,
 
-      loadPembelian: (pembelian) =>
+      loadPembelian: (pembelian) => {
+        const globalMode = resolveInitialDiscountMode(
+          pembelian.diskon_nominal,
+          pembelian.diskon_persen,
+        );
+        const globalValue =
+          globalMode === 'persen'
+            ? Number(pembelian.diskon_persen || 0)
+            : Number(pembelian.diskon_nominal || 0);
+
         set({
           items: (pembelian.items || []).map((item: any) => {
             const id = item.inventory_id || item.id;
+            const hargaBeli = Number(item.harga_beli ?? 0);
+            const itemMode = resolveInitialDiscountMode(item.diskon, item.diskon_persen);
+            const inputVal =
+              itemMode === 'persen'
+                ? Number(item.diskon_persen || 0)
+                : Number(item.diskon || 0);
+            const calc = calculateItemDiscount(hargaBeli, itemMode, inputVal);
+            const hargaFinal = item.harga_final != null ? Number(item.harga_final) : calc.hargaFinal;
+
             return {
               lineId: createCartLineId(id),
+              pembelian_item_id: item.pembelian_id ? item.id : undefined,
               id,
               barcode: item.barcode || item.kode_barcode || item.inventory?.kode_barcode || '',
               kode_barcode: item.kode_barcode || item.barcode || item.inventory?.kode_barcode || '',
               nama_barang: item.nama_barang,
               qty: item.qty,
-              harga_beli: item.harga_beli,
+              harga_beli: hargaBeli,
               harga_beli_terakhir:
-                item.harga_beli_terakhir ?? item.inventory?.harga_beli_terakhir ?? item.harga_beli ?? 0,
+                item.harga_beli_terakhir ?? item.inventory?.harga_beli_terakhir ?? hargaBeli,
               harga_jual: item.harga_jual,
-              diskon: item.diskon || 0,
-              harga_final: item.harga_final ?? item.harga_beli ?? 0,
-              subtotal: (item.harga_final ?? item.harga_beli ?? 0) * item.qty,
+              diskon: item.diskon != null ? Number(item.diskon) : calc.diskonNominal,
+              diskon_persen:
+                item.diskon_persen != null ? Number(item.diskon_persen) : calc.diskonPersen,
+              diskon_mode: itemMode,
+              harga_final: hargaFinal,
+              subtotal: hargaFinal * item.qty,
             };
           }),
           supplierId: pembelian.supplier_id,
           tanggal: pembelian.tanggal,
           nomorNota: pembelian.nomor_nota || '',
           totalSupplier: pembelian.total_supplier || 0,
+          diskonGlobalMode: globalMode,
+          diskonGlobalValue: globalValue,
           editId: pembelian.id,
-        }),
+        });
+      },
 
       addItem: (item, initialQty = 1) =>
         set((state) => {
+          const mode: DiscountMode =
+            item.diskon_mode ?? resolveInitialDiscountMode(item.diskon, item.diskon_persen);
+          const rawDiskonVal =
+            mode === 'persen' ? Number(item.diskon_persen || 0) : Number(item.diskon || 0);
+          const calc = calculateItemDiscount(item.harga_beli || 0, mode, rawDiskonVal);
+
           const existingIndex = state.items.findIndex(
             (i) =>
               i.id === item.id &&
               i.harga_beli === item.harga_beli &&
-              (i.diskon || 0) === (item.diskon || 0),
+              (i.diskon || 0) === calc.diskonNominal &&
+              (i.diskon_persen || 0) === calc.diskonPersen &&
+              (i.diskon_mode ?? 'rp') === mode,
           );
 
           if (existingIndex >= 0) {
             return {
-              items: state.items.map((item, i) =>
+              items: state.items.map((entry, i) =>
                 i === existingIndex
                   ? {
-                      ...item,
-                      qty: item.qty + initialQty,
-                      subtotal: (item.qty + initialQty) * item.harga_final,
+                      ...entry,
+                      qty: entry.qty + initialQty,
+                      subtotal: (entry.qty + initialQty) * entry.harga_final,
                     }
-                  : item,
+                  : entry,
               ),
             };
           }
 
-          const harga_final =
-            (item as any).harga_final ?? Math.max(0, (item.harga_beli || 0) - (item.diskon || 0));
+          const harga_final = item.harga_final ?? calc.hargaFinal;
           const newItem: CartItem = {
             ...item,
             lineId: createCartLineId(item.id),
             harga_beli_terakhir: item.harga_beli_terakhir ?? item.harga_beli ?? 0,
+            diskon: calc.diskonNominal,
+            diskon_persen: calc.diskonPersen,
+            diskon_mode: mode,
             qty: initialQty,
             harga_final,
             subtotal: harga_final * initialQty,
@@ -140,11 +211,86 @@ export const usePembelianStore = create<PembelianStore>()(
           return {
             items: state.items.map((item) => {
               if (!isTargetCartItem(state.items, item, id)) return item;
-              const harga_final = Math.max(0, harga - (item.diskon || 0));
-              return { ...item, harga_beli: harga, harga_final, subtotal: item.qty * harga_final };
+              const mode: DiscountMode =
+                item.diskon_mode ?? resolveInitialDiscountMode(item.diskon, item.diskon_persen);
+              const inputVal =
+                mode === 'persen' ? Number(item.diskon_persen || 0) : Number(item.diskon || 0);
+              const calc = calculateItemDiscount(harga, mode, inputVal);
+              return {
+                ...item,
+                harga_beli: harga,
+                diskon: calc.diskonNominal,
+                diskon_persen: calc.diskonPersen,
+                diskon_mode: mode,
+                harga_final: calc.hargaFinal,
+                subtotal: item.qty * calc.hargaFinal,
+              };
             }),
           };
         }),
+
+      updateDiskon: (id, value, mode) =>
+        set((state) => ({
+          items: state.items.map((item) => {
+            if (!isTargetCartItem(state.items, item, id)) return item;
+            const nextMode: DiscountMode =
+              mode ??
+              item.diskon_mode ??
+              resolveInitialDiscountMode(item.diskon, item.diskon_persen);
+            const calc = calculateItemDiscount(item.harga_beli || 0, nextMode, value);
+            return {
+              ...item,
+              diskon_mode: nextMode,
+              diskon: calc.diskonNominal,
+              diskon_persen: calc.diskonPersen,
+              harga_final: calc.hargaFinal,
+              subtotal: item.qty * calc.hargaFinal,
+            };
+          }),
+        })),
+
+      bulkUpdateDiskon: (lineIds, value, mode) => {
+        const targetSet = new Set(lineIds);
+        const skippedIds: string[] = [];
+        const skippedNames: string[] = [];
+        let appliedCount = 0;
+
+        set((state) => ({
+          items: state.items.map((item) => {
+            const rowKey = item.lineId ?? item.id;
+            if (!targetSet.has(rowKey)) return item;
+
+            if (mode === 'rp') {
+              const safeVal = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
+              if ((item.harga_beli || 0) < safeVal) {
+                skippedIds.push(rowKey);
+                skippedNames.push(item.nama_barang);
+                return item;
+              }
+            }
+
+            const calc = calculateItemDiscount(item.harga_beli || 0, mode, value);
+            appliedCount += 1;
+            return {
+              ...item,
+              diskon_mode: mode,
+              diskon: calc.diskonNominal,
+              diskon_persen: calc.diskonPersen,
+              harga_final: calc.hargaFinal,
+              subtotal: item.qty * calc.hargaFinal,
+            };
+          }),
+        }));
+
+        return { appliedCount, skippedIds, skippedNames };
+      },
+
+      bulkRemoveItems: (lineIds) => {
+        const targetSet = new Set(lineIds);
+        set((state) => ({
+          items: state.items.filter((item) => !targetSet.has(item.lineId ?? item.id)),
+        }));
+      },
 
       updateHargaJual: (id, harga) =>
         set((state) => {
@@ -165,6 +311,18 @@ export const usePembelianStore = create<PembelianStore>()(
       setTanggal: (tanggal) => set({ tanggal }),
       setNomorNota: (nota) => set({ nomorNota: nota }),
       setTotalSupplier: (total) => set({ totalSupplier: total }),
+      setDiskonGlobal: (value, mode) =>
+        set((state) => {
+          const nextMode = mode ?? state.diskonGlobalMode ?? 'rp';
+          const nextValue =
+            nextMode === 'persen'
+              ? sanitizePercent(value)
+              : Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
+          return {
+            diskonGlobalMode: nextMode,
+            diskonGlobalValue: nextValue,
+          };
+        }),
 
       reset: () =>
         set({
@@ -173,15 +331,34 @@ export const usePembelianStore = create<PembelianStore>()(
           tanggal: getLocalDateString(),
           nomorNota: '',
           totalSupplier: 0,
+          diskonGlobalMode: 'rp',
+          diskonGlobalValue: 0,
           editId: null,
         }),
 
-      getTotalSistem: () => {
+      getSubtotalSebelumDiskon: () => {
         return get().items.reduce((sum, item) => sum + item.subtotal, 0);
       },
 
+      getTotalDiskonItem: () => {
+        return get().items.reduce((sum, item) => sum + (item.diskon || 0) * item.qty, 0);
+      },
+
+      getDiskonGlobalNominal: () => {
+        const subtotal = get().getSubtotalSebelumDiskon();
+        const mode = get().diskonGlobalMode ?? 'rp';
+        const val = get().diskonGlobalValue ?? 0;
+        return calculateGlobalDiscount(subtotal, mode, val).diskonNominal;
+      },
+
+      getTotalSistem: () => {
+        const subtotal = get().getSubtotalSebelumDiskon();
+        const diskonGlobal = get().getDiskonGlobalNominal();
+        return Math.max(0, subtotal - diskonGlobal);
+      },
+
       getSelisih: () => {
-        return get().totalSupplier - get().getTotalSistem();
+        return computeSelisihPembelian(get().totalSupplier, get().getTotalSistem());
       },
     }),
     {

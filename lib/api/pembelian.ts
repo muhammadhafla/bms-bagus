@@ -1,6 +1,7 @@
 import { supabase } from './client';
 import { safeQuery } from './utils';
 import { sanitizeSearchQuery } from '@/lib/utils';
+import { computeSelisihPembelian } from '@/lib/utils/pembelian-discount';
 import { validatePembelianSubmit } from '@/lib/validation';
 
 export interface PembelianItem {
@@ -13,6 +14,7 @@ export interface PembelianItem {
   harga_beli: number;
   harga_jual?: number;
   diskon: number;
+  diskon_persen?: number;
   harga_final: number;
   subtotal: number;
   created_at?: string;
@@ -34,6 +36,12 @@ export interface Pembelian {
   tanggal: string;
   items: PembelianItem[];
   total: number;
+  subtotal_sebelum_diskon?: number;
+  diskon_nominal?: number;
+  diskon_persen?: number;
+  total_diskon_item?: number;
+  total_bruto?: number;
+  total_diskon?: number;
   total_supplier: number;
   selisih: number;
   created_at: string;
@@ -50,13 +58,19 @@ export interface UpdateBatchInput {
   supplier_id: string | null;
   tanggal: string;
   nomor_nota?: string;
+  diskon_nominal?: number;
+  diskon_persen?: number;
+  total_supplier?: number;
   items: Array<{
     id: string;
+    pembelian_item_id?: string;
     nama_barang: string;
     qty: number;
+    harga_beli: number;
     harga_final: number;
     harga_jual?: number;
     diskon?: number;
+    diskon_persen?: number;
   }>;
 }
 
@@ -113,23 +127,43 @@ export const purchasesApi = {
         return { data: null, total: 0, error: { message: result.error.message } };
       }
 
-      const formatted = (result.data?.data || []).map((item: any) => ({
-        id: item.id,
-        idempotency_key: item.idempotency_key,
-        supplier_id: item.supplier_id,
-        gudang_id: item.gudang_id,
-        gudang: item.gudang || null,
-        tanggal: item.tanggal,
-        total: item.total_sistem,
-        total_supplier: item.total_supplier,
-        selisih: item.total_sistem - item.total_supplier,
-        created_at: item.created_at,
-        nomor_nota: item.nomor_nota,
-        supplier_nama: item.supplier_nama,
-        note: item.note,
-        created_by: item.created_by,
-        created_by_nama: null,
-      }));
+      const formatted = (result.data?.data || []).map((item: any) => {
+        const totalSistem = Number(item.total_sistem || 0);
+        const totalDiskonItem = Number(item.total_diskon_item || 0);
+        const diskonNominal = Number(item.diskon_nominal || 0);
+        const diskonPersen = Number(item.diskon_persen || 0);
+        const subtotalSebelumDiskon =
+          item.subtotal_sebelum_diskon != null
+            ? Number(item.subtotal_sebelum_diskon)
+            : totalSistem;
+        const totalDiskon = totalDiskonItem + diskonNominal;
+        const totalBruto = subtotalSebelumDiskon + totalDiskonItem;
+        const totalSupplier = Number(item.total_supplier || 0);
+
+        return {
+          id: item.id,
+          idempotency_key: item.idempotency_key,
+          supplier_id: item.supplier_id,
+          gudang_id: item.gudang_id,
+          gudang: item.gudang || null,
+          tanggal: item.tanggal,
+          total: totalSistem,
+          subtotal_sebelum_diskon: subtotalSebelumDiskon,
+          diskon_nominal: diskonNominal,
+          diskon_persen: diskonPersen,
+          total_diskon_item: totalDiskonItem,
+          total_bruto: totalBruto,
+          total_diskon: totalDiskon,
+          total_supplier: totalSupplier,
+          selisih: computeSelisihPembelian(item.total_supplier, totalSistem),
+          created_at: item.created_at,
+          nomor_nota: item.nomor_nota,
+          supplier_nama: item.supplier_nama,
+          note: item.note,
+          created_by: item.created_by,
+          created_by_nama: null,
+        };
+      });
 
       return { data: formatted, total: result.data?.count || 0, error: null };
     } catch (err: any) {
@@ -173,23 +207,55 @@ export const purchasesApi = {
         console.error('Items fetch error:', itemsResult.error);
       }
 
-      const formattedItems = (itemsResult.data || []).map((item: any) => ({
-        ...item,
-        barcode: item.inventory?.kode_barcode || item.barcode || '',
-        kode_barcode: item.inventory?.kode_barcode || item.barcode || '',
-        harga_jual: item.inventory?.harga_jual || 0,
-        harga_beli_terakhir:
-          item.inventory?.harga_beli_terakhir ?? item.harga_beli ?? 0,
-      }));
+      const formattedItems = (itemsResult.data || []).map((item: any) => {
+        const hargaBeli = Number(item.harga_beli ?? 0);
+        const diskon = Number(item.diskon ?? 0);
+        const diskonPersen = Number(item.diskon_persen ?? 0);
+        const hargaFinal =
+          item.harga_final != null ? Number(item.harga_final) : Math.max(0, hargaBeli - diskon);
+        return {
+          ...item,
+          harga_beli: hargaBeli,
+          diskon,
+          diskon_persen: diskonPersen,
+          harga_final: hargaFinal,
+          barcode: item.inventory?.kode_barcode || item.barcode || '',
+          kode_barcode: item.inventory?.kode_barcode || item.barcode || '',
+          harga_jual: item.inventory?.harga_jual || 0,
+          harga_beli_terakhir:
+            item.inventory?.harga_beli_terakhir ?? hargaFinal,
+        };
+      });
+
+      const purchaseRow = purchaseResult.data || {};
+      const totalSistem = Number(purchaseRow.total_sistem || 0);
+      const totalDiskonItem =
+        purchaseRow.total_diskon_item != null
+          ? Number(purchaseRow.total_diskon_item)
+          : formattedItems.reduce((sum: number, it: any) => sum + (it.diskon || 0) * (it.qty || 0), 0);
+      const diskonNominal = Number(purchaseRow.diskon_nominal || 0);
+      const diskonPersen = Number(purchaseRow.diskon_persen || 0);
+      const subtotalSebelumDiskon =
+        purchaseRow.subtotal_sebelum_diskon != null
+          ? Number(purchaseRow.subtotal_sebelum_diskon)
+          : totalSistem;
+      const totalDiskon = totalDiskonItem + diskonNominal;
+      const totalBruto = subtotalSebelumDiskon + totalDiskonItem;
+      const totalSupplier = Number(purchaseRow.total_supplier || 0);
 
       return {
         data: {
-          ...purchaseResult.data,
+          ...purchaseRow,
           items: formattedItems,
-          total: purchaseResult.data?.total_sistem || 0,
-          total_supplier: purchaseResult.data?.total_supplier || 0,
-          selisih:
-            (purchaseResult.data?.total_sistem || 0) - (purchaseResult.data?.total_supplier || 0),
+          total: totalSistem,
+          subtotal_sebelum_diskon: subtotalSebelumDiskon,
+          diskon_nominal: diskonNominal,
+          diskon_persen: diskonPersen,
+          total_diskon_item: totalDiskonItem,
+          total_bruto: totalBruto,
+          total_diskon: totalDiskon,
+          total_supplier: totalSupplier,
+          selisih: computeSelisihPembelian(purchaseRow.total_supplier, totalSistem),
           created_by_nama: null,
         },
         error: null,
@@ -236,6 +302,8 @@ export const purchaseApi = {
     tanggal: string;
     items: PembelianItem[];
     total_supplier: number;
+    diskon_nominal?: number;
+    diskon_persen?: number;
     note?: string;
     nomor_nota?: string;
     idempotency_key?: string;
@@ -260,15 +328,18 @@ export const purchaseApi = {
         };
       }
 
-      // Prepare items for batch RPC - use harga_final (net price after diskon)
+      // Kirim harga kotor (harga_beli) + diskon item; server menghitung harga_final & HPP real secara authoritative
       const itemsPayload = data.items.map((item) => ({
+        inventory_id: item.inventory_id,
         nama_barang: item.nama_barang,
         qty: item.qty,
-        harga: item.harga_final || 0,
+        harga: item.harga_beli ?? item.harga_final ?? 0,
+        diskon: item.diskon || 0,
+        diskon_persen: item.diskon_persen || 0,
         harga_jual: item.harga_jual,
       }));
 
-      const result = await supabase.rpc('tambah_pembelian_batch', {
+      const result = await supabase.rpc('tambah_pembelian_batch_v2', {
         p_items: itemsPayload,
         // SQL function accepts NULL::uuid for purchases without a supplier, while generated RPC Args omits nullable when no DEFAULT exists
         p_supplier_id: (data.supplier_id ?? null) as unknown as string,
@@ -277,6 +348,9 @@ export const purchaseApi = {
         p_idempotency_key: data.idempotency_key,
         p_nomor_nota: data.nomor_nota || undefined,
         p_gudang_id: data.gudang_id || undefined,
+        p_diskon_nominal: data.diskon_nominal || 0,
+        p_diskon_persen: data.diskon_persen || 0,
+        p_total_supplier: data.total_supplier > 0 ? data.total_supplier : undefined,
       });
 
       if (result.error) {
@@ -301,21 +375,27 @@ export const purchaseApi = {
       if (!user) throw new Error('User not authenticated');
 
       const itemsPayload = data.items.map((item) => ({
+        pembelian_item_id: item.pembelian_item_id,
         inventory_id: item.id,
         nama_barang: item.nama_barang,
         qty: item.qty,
-        harga: item.harga_final || 0,
+        harga: item.harga_beli ?? item.harga_final ?? 0,
         harga_jual: item.harga_jual,
-        diskon: item.diskon,
+        diskon: item.diskon || 0,
+        diskon_persen: item.diskon_persen || 0,
       }));
 
-      const { data: response, error } = await supabase.rpc('update_pembelian_batch', {
+      const { data: response, error } = await supabase.rpc('update_pembelian_batch_v2', {
         p_pembelian_id: data.pembelian_id,
         p_items: itemsPayload,
         p_supplier_id: (data.supplier_id ?? null) as unknown as string,
         p_tanggal: data.tanggal,
         p_nomor_nota: data.nomor_nota || undefined,
         p_user: user.id,
+        p_diskon_nominal: data.diskon_nominal || 0,
+        p_diskon_persen: data.diskon_persen || 0,
+        p_total_supplier:
+          data.total_supplier != null && data.total_supplier > 0 ? data.total_supplier : undefined,
       });
 
       if (error) throw error;

@@ -1117,14 +1117,18 @@ export type Database = {
         Row: {
           created_at: string | null
           created_by: string | null
+          diskon_nominal: number | null
+          diskon_persen: number | null
           gudang_id: string | null
           id: string
           idempotency_key: string | null
           nomor_nota: string | null
           note: string | null
+          subtotal_sebelum_diskon: number | null
           supplier_id: string | null
           supplier_nama: string | null
           tanggal: string
+          total_diskon_item: number | null
           total_sistem: number | null
           total_supplier: number | null
         }
@@ -1132,28 +1136,36 @@ export type Database = {
         Insert: {
           created_at?: string | null
           created_by?: string | null
+          diskon_nominal?: number | null
+          diskon_persen?: number | null
           gudang_id?: string | null
           id?: string
           idempotency_key?: string | null
           nomor_nota?: string | null
           note?: string | null
+          subtotal_sebelum_diskon?: number | null
           supplier_id?: string | null
           supplier_nama?: string | null
           tanggal: string
+          total_diskon_item?: number | null
           total_sistem?: number | null
           total_supplier?: number | null
         }
         Update: {
           created_at?: string | null
           created_by?: string | null
+          diskon_nominal?: number | null
+          diskon_persen?: number | null
           gudang_id?: string | null
           id?: string
           idempotency_key?: string | null
           nomor_nota?: string | null
           note?: string | null
+          subtotal_sebelum_diskon?: number | null
           supplier_id?: string | null
           supplier_nama?: string | null
           tanggal?: string
+          total_diskon_item?: number | null
           total_sistem?: number | null
           total_supplier?: number | null
         }
@@ -1191,6 +1203,7 @@ export type Database = {
       pembelian_items: {
         Row: {
           diskon: number | null
+          diskon_persen: number | null
           harga_beli: number
           harga_final: number
           id: string
@@ -1202,6 +1215,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           diskon?: number | null
+          diskon_persen?: number | null
           harga_beli: number
           harga_final: number
           id?: string
@@ -1212,6 +1226,7 @@ export type Database = {
         }
         Update: {
           diskon?: number | null
+          diskon_persen?: number | null
           harga_beli?: number
           harga_final?: number
           id?: string
@@ -4139,6 +4154,21 @@ export type Database = {
         }
         Returns: string
       }
+      tambah_pembelian_batch_v2: {
+        Args: {
+          p_diskon_nominal?: number
+          p_diskon_persen?: number
+          p_gudang_id?: string
+          p_idempotency_key?: string
+          p_items: Json
+          p_nomor_nota?: string
+          p_supplier_id: string
+          p_tanggal: string
+          p_total_supplier?: number
+          p_user: string
+        }
+        Returns: string
+      }
       tambah_penjualan: {
         Args: {
           p_harga: number
@@ -4190,6 +4220,20 @@ export type Database = {
           p_pembelian_id: string
           p_supplier_id: string
           p_tanggal: string
+          p_user: string
+        }
+        Returns: Json
+      }
+      update_pembelian_batch_v2: {
+        Args: {
+          p_diskon_nominal?: number
+          p_diskon_persen?: number
+          p_items: Json
+          p_nomor_nota?: string
+          p_pembelian_id: string
+          p_supplier_id: string
+          p_tanggal: string
+          p_total_supplier?: number
           p_user: string
         }
         Returns: Json

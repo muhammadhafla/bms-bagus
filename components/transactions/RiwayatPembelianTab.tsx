@@ -24,6 +24,12 @@ interface PembelianRecord {
   nomor_nota: string | null;
   supplier_nama: string | null;
   total: number;
+  subtotal_sebelum_diskon?: number;
+  diskon_nominal?: number;
+  diskon_persen?: number;
+  total_diskon_item?: number;
+  total_bruto?: number;
+  total_diskon?: number;
   total_supplier: number;
   selisih: number;
   created_at: string;
@@ -35,6 +41,31 @@ interface PembelianRecord {
     nama: string;
     kode_gudang: string;
   } | null;
+}
+
+function getDiscountSourceInfo(record: {
+  total_diskon_item?: number;
+  diskon_nominal?: number;
+}) {
+  const itemDiskon = Number(record.total_diskon_item || 0);
+  const globalDiskon = Number(record.diskon_nominal || 0);
+  const hasItem = itemDiskon > 0;
+  const hasGlobal = globalDiskon > 0;
+
+  let label = '';
+  if (hasItem && hasGlobal) label = 'Item + Global';
+  else if (hasItem) label = 'Item';
+  else if (hasGlobal) label = 'Global';
+
+  const tooltipParts: string[] = [];
+  if (hasItem) tooltipParts.push(`Diskon Item: ${formatCurrency(itemDiskon)}`);
+  if (hasGlobal) tooltipParts.push(`Diskon Global: ${formatCurrency(globalDiskon)}`);
+
+  return {
+    totalDiskon: itemDiskon + globalDiskon,
+    label,
+    tooltip: tooltipParts.join(' | '),
+  };
 }
 
 interface PembelianDetail extends PembelianRecord {
@@ -142,110 +173,167 @@ export function RiwayatPembelianTab({
     });
   };
 
-  const renderMobileCard = (record: PembelianRecord, index: number) => (
-    <div
-      key={record.id}
-      onClick={() => handleViewDetail(record.id)}
-      className="cursor-pointer rounded-2xl border border-neutral-100 bg-white p-3 shadow-sm transition-transform active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
-    >
-      <div className="mb-3 flex items-start justify-between">
-        <div>
-          <p className="mb-1 text-xs text-neutral-500">{formatDateTime(record.tanggal)}</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <p className="font-mono font-medium text-neutral-900 dark:text-white">
-              {record.nomor_nota || '-'}
-            </p>
-            <span className="bg-accent-teal-100 text-accent-teal-700 dark:bg-accent-teal-900/30 dark:text-accent-teal-400 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold">
-              Selesai
-            </span>
-            <span className="inline-flex items-center rounded border border-neutral-200 bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-              {record.gudang?.nama || 'Gudang Pusat'}
-            </span>
+  const renderMobileCard = (record: PembelianRecord, _index: number) => {
+    const discountInfo = getDiscountSourceInfo(record);
+    const totalDiskon = record.total_diskon ?? discountInfo.totalDiskon;
+    const totalBruto = record.total_bruto ?? record.total + totalDiskon;
+
+    return (
+      <div
+        key={record.id}
+        onClick={() => handleViewDetail(record.id)}
+        className="cursor-pointer rounded-2xl border border-neutral-100 bg-white p-3 shadow-sm transition-transform active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
+      >
+        <div className="mb-3 flex items-start justify-between">
+          <div>
+            <p className="mb-1 text-xs text-neutral-500">{formatDateTime(record.tanggal)}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-mono font-medium text-neutral-900 dark:text-white">
+                {record.nomor_nota || '-'}
+              </p>
+              <span className="bg-accent-teal-100 text-accent-teal-700 dark:bg-accent-teal-900/30 dark:text-accent-teal-400 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold">
+                Selesai
+              </span>
+              <span className="inline-flex items-center rounded border border-neutral-200 bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                {record.gudang?.nama || 'Gudang Pusat'}
+              </span>
+            </div>
+          </div>
+          <div className="p-1 text-neutral-400 dark:text-neutral-500">
+            <IconChevronRight className="h-5 w-5" />
           </div>
         </div>
-        <div className="p-1 text-neutral-400 dark:text-neutral-500">
-          <IconChevronRight className="h-5 w-5" />
+        <div className="mt-3 flex items-end justify-between border-t border-neutral-100 pt-3 dark:border-neutral-800">
+          <div>
+            <p className="text-xs text-neutral-500">Supplier</p>
+            <p className="font-medium text-neutral-800 dark:text-neutral-200">
+              {record.supplier_nama || '-'}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-neutral-500">
+              {totalDiskon > 0 ? 'Harga Netto' : 'Total'}
+            </p>
+            {totalDiskon > 0 && (
+              <div className="mb-0.5 flex flex-col items-end gap-0.5">
+                <span className="text-[11px] text-neutral-400 line-through tabular-nums">
+                  {formatCurrency(totalBruto)}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 tabular-nums dark:bg-emerald-950/50 dark:text-emerald-400">
+                  -{formatCurrency(totalDiskon)} ({discountInfo.label})
+                </span>
+              </div>
+            )}
+            <p className="font-bold text-neutral-900 tabular-nums dark:text-white">
+              {formatCurrency(record.total)}
+            </p>
+          </div>
         </div>
       </div>
-      <div className="mt-3 flex items-end justify-between border-t border-neutral-100 pt-3 dark:border-neutral-800">
-        <div>
-          <p className="text-xs text-neutral-500">Supplier</p>
-          <p className="font-medium text-neutral-800 dark:text-neutral-200">
-            {record.supplier_nama || '-'}
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs text-neutral-500">Total</p>
-          <p className="font-bold text-neutral-900 dark:text-white">
-            {formatCurrency(record.total)}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
+    );
+  };
 
   const renderTableHeader = () => (
     <tr>
-      <th className="w-16 px-5 py-4 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+      <th className="w-12 px-3.5 py-3.5 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
         #
       </th>
-      <th className="px-5 py-4 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
-        No. Nota
+      <th className="px-3.5 py-3.5 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+        No. Nota & Gudang
       </th>
-      <th className="px-5 py-4 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
-        Gudang Masuk
-      </th>
-      <th className="px-5 py-4 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+      <th className="px-3.5 py-3.5 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
         Tanggal & Waktu
       </th>
-      <th className="px-5 py-4 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+      <th className="px-3.5 py-3.5 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
         Supplier
       </th>
-      <th className="px-5 py-4 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
-        Total
+      <th className="px-3.5 py-3.5 text-right text-sm font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+        Sebelum Diskon
       </th>
-      <th className="w-32 px-5 py-4 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+      <th className="px-3.5 py-3.5 text-right text-sm font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+        Diskon
+      </th>
+      <th className="px-3.5 py-3.5 text-right text-sm font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+        Harga Netto
+      </th>
+      <th className="w-28 px-3.5 py-3.5 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
         Status
       </th>
     </tr>
   );
 
-  const renderTableRow = (record: PembelianRecord, index: number, pageOffset: number) => (
-    <tr
-      key={record.id}
-      onClick={() => handleViewDetail(record.id)}
-      className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
-    >
-      <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
-        {pageOffset + index + 1}
-      </td>
-      <td className="px-5 py-4 font-mono text-sm font-medium text-neutral-900 dark:text-neutral-100">
-        {record.nomor_nota || '-'}
-      </td>
-      <td className="px-5 py-4 text-sm">
-        <span className="inline-flex items-center rounded-lg bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-          {record.gudang?.nama || 'Gudang Pusat'}
-        </span>
-      </td>
-      <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
-        {formatDateTime(record.tanggal)}
-      </td>
-      <td className="px-5 py-4 text-sm font-medium text-neutral-800 dark:text-neutral-200">
-        {record.supplier_nama || '-'}
-      </td>
-      <td className="px-5 py-4 text-right text-sm font-bold text-neutral-900 dark:text-neutral-100">
-        {formatCurrency(record.total)}
-      </td>
-      <td className="px-5 py-4 text-center">
-        <div className="flex items-center justify-center gap-2">
-          <span className="bg-accent-teal-100 text-accent-teal-700 dark:bg-accent-teal-900/30 dark:text-accent-teal-400 inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold">
-            Selesai
+  const renderTableRow = (record: PembelianRecord, index: number, pageOffset: number) => {
+    const discountInfo = getDiscountSourceInfo(record);
+    const totalDiskon = record.total_diskon ?? discountInfo.totalDiskon;
+    const totalBruto = record.total_bruto ?? record.total + totalDiskon;
+
+    return (
+      <tr
+        key={record.id}
+        onClick={() => handleViewDetail(record.id)}
+        className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
+      >
+        <td className="px-3.5 py-3 text-sm text-neutral-600 dark:text-neutral-400">
+          {pageOffset + index + 1}
+        </td>
+        <td className="px-3.5 py-3">
+          <div className="font-mono text-sm font-medium text-neutral-900 dark:text-neutral-100">
+            {record.nomor_nota || '-'}
+          </div>
+          <span className="mt-1 inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+            {record.gudang?.nama || 'Gudang Pusat'}
           </span>
-          <IconChevronRight className="group-hover:text-brand-500 h-4 w-4 text-neutral-400 transition-colors" />
-        </div>
-      </td>
-    </tr>
-  );
+        </td>
+        <td className="px-3.5 py-3 text-sm text-neutral-600 dark:text-neutral-400">
+          {formatDateTime(record.tanggal)}
+        </td>
+        <td className="px-3.5 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-200">
+          {record.supplier_nama || '-'}
+        </td>
+        <td className="px-3.5 py-3 text-right text-sm whitespace-nowrap tabular-nums">
+          <span
+            className={
+              totalDiskon > 0
+                ? 'text-neutral-400 line-through dark:text-neutral-500'
+                : 'font-medium text-neutral-700 dark:text-neutral-300'
+            }
+          >
+            {formatCurrency(totalBruto)}
+          </span>
+        </td>
+        <td
+          className="px-3.5 py-3 text-right text-sm whitespace-nowrap tabular-nums"
+          title={discountInfo.tooltip || undefined}
+        >
+          {totalDiskon > 0 ? (
+            <div className="inline-flex flex-col items-end">
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                -{formatCurrency(totalDiskon)}
+              </span>
+              {discountInfo.label && (
+                <span className="mt-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  {discountInfo.label}
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="text-neutral-400 dark:text-neutral-600">-</span>
+          )}
+        </td>
+        <td className="px-3.5 py-3 text-right text-sm font-bold whitespace-nowrap text-neutral-900 tabular-nums dark:text-neutral-100">
+          {formatCurrency(record.total)}
+        </td>
+        <td className="px-3.5 py-3 text-center">
+          <div className="flex items-center justify-center gap-2">
+            <span className="bg-accent-teal-100 text-accent-teal-700 dark:bg-accent-teal-900/30 dark:text-accent-teal-400 inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold">
+              Selesai
+            </span>
+            <IconChevronRight className="group-hover:text-brand-500 h-4 w-4 text-neutral-400 transition-colors" />
+          </div>
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <>
@@ -324,13 +412,63 @@ export function RiwayatPembelianTab({
                     {detail.gudang?.nama || 'Gudang Pusat'}
                   </p>
                 </div>
-                <div className="col-span-2 mt-2 border-t border-neutral-200 pt-3 sm:col-span-4 dark:border-neutral-800">
-                  <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Total Nilai
-                  </p>
-                  <p className="text-brand-600 dark:text-brand-400 text-xl font-bold">
-                    {formatCurrency(detail.total || 0)}
-                  </p>
+                <div className="col-span-2 mt-2 space-y-2 border-t border-neutral-200 pt-3 sm:col-span-4 dark:border-neutral-800">
+                  {((detail.total_diskon ?? 0) > 0 ||
+                    (detail.total_diskon_item ?? 0) > 0 ||
+                    (detail.diskon_nominal ?? 0) > 0) && (
+                    <div className="space-y-1.5 text-sm">
+                      <div className="flex items-center justify-between text-neutral-600 dark:text-neutral-400">
+                        <span>Total Sebelum Diskon (Bruto)</span>
+                        <span className="font-medium tabular-nums">
+                          {formatCurrency(detail.total_bruto ?? detail.total ?? 0)}
+                        </span>
+                      </div>
+                      {(detail.total_diskon_item ?? 0) > 0 && (
+                        <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                          <span>Diskon Item</span>
+                          <span className="font-semibold tabular-nums">
+                            -{formatCurrency(detail.total_diskon_item || 0)}
+                          </span>
+                        </div>
+                      )}
+                      {(detail.diskon_nominal ?? 0) > 0 && (
+                        <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                          <span>
+                            Diskon Global
+                            {(detail.diskon_persen ?? 0) > 0 ? ` (${detail.diskon_persen}%)` : ''}
+                          </span>
+                          <span className="font-semibold tabular-nums">
+                            -{formatCurrency(detail.diskon_nominal || 0)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      {(detail.total_diskon ?? 0) > 0 ? 'Harga Netto' : 'Total Nilai'}
+                    </p>
+                    <p className="text-brand-600 dark:text-brand-400 text-xl font-bold tabular-nums">
+                      {formatCurrency(detail.total || 0)}
+                    </p>
+                  </div>
+
+                  {(detail.total_supplier || 0) > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200/70 pt-2 text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                      <span>
+                        Tagihan Supplier:{' '}
+                        <strong className="text-neutral-900 tabular-nums dark:text-neutral-200">
+                          {formatCurrency(detail.total_supplier)}
+                        </strong>
+                      </span>
+                      {detail.selisih !== 0 && (
+                        <span className="font-semibold text-amber-600 tabular-nums dark:text-amber-400">
+                          Selisih: {formatCurrency(detail.selisih)}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -388,42 +526,61 @@ export function RiwayatPembelianTab({
                       <table className="w-full text-sm">
                         <thead className="bg-neutral-50 dark:bg-neutral-900">
                           <tr>
-                            <th className="px-4 py-3 text-left font-semibold text-neutral-600 dark:text-neutral-400">
+                            <th className="px-3.5 py-3 text-left font-semibold text-neutral-600 dark:text-neutral-400">
                               Nama Barang
                             </th>
-                            <th className="px-4 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
+                            <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
                               Qty
                             </th>
-                            <th className="px-4 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
-                              Harga
+                            <th className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+                              Harga Awal
                             </th>
-                            <th className="px-4 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
+                            <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
                               Diskon
                             </th>
-                            <th className="px-4 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
+                            <th className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+                              Harga Netto
+                            </th>
+                            <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
                               Subtotal
                             </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
                           {filteredItems.map((item: any, idx: number) => {
+                            const hargaAwal = Number(item.harga_beli || 0);
+                            const diskonItem = Number(item.diskon || 0);
+                            const diskonPersen = Number(item.diskon_persen || 0);
+                            const hargaNetto = Number(item.harga_final ?? hargaAwal - diskonItem);
+
                             return (
                               <tr
                                 key={idx}
                                 className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
                               >
-                                <td className="px-4 py-3 font-medium text-neutral-900 dark:text-neutral-100">
+                                <td className="px-3.5 py-3 font-medium text-neutral-900 dark:text-neutral-100">
                                   {item.nama_barang}
                                 </td>
-                                <td className="px-4 py-3 text-right">{item.qty}</td>
-                                <td className="px-4 py-3 text-right">
-                                  {formatCurrency(item.harga_beli || 0)}
+                                <td className="px-3.5 py-3 text-right tabular-nums">{item.qty}</td>
+                                <td className="px-3.5 py-3 text-right whitespace-nowrap tabular-nums">
+                                  {formatCurrency(hargaAwal)}
                                 </td>
-                                <td className="px-4 py-3 text-right text-neutral-500">
-                                  {item.diskon ? formatCurrency(item.diskon) : '-'}
+                                <td className="px-3.5 py-3 text-right whitespace-nowrap tabular-nums">
+                                  {diskonItem > 0 ? (
+                                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                                      {diskonPersen > 0
+                                        ? `${diskonPersen}% (-${formatCurrency(diskonItem)})`
+                                        : `-${formatCurrency(diskonItem)}`}
+                                    </span>
+                                  ) : (
+                                    <span className="text-neutral-400">-</span>
+                                  )}
                                 </td>
-                                <td className="px-4 py-3 text-right font-semibold text-neutral-900 dark:text-neutral-100">
-                                  {formatCurrency((item.harga_final || 0) * (item.qty || 0))}
+                                <td className="px-3.5 py-3 text-right font-medium whitespace-nowrap text-neutral-800 tabular-nums dark:text-neutral-200">
+                                  {formatCurrency(hargaNetto)}
+                                </td>
+                                <td className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-900 tabular-nums dark:text-neutral-100">
+                                  {formatCurrency(hargaNetto * (item.qty || 0))}
                                 </td>
                               </tr>
                             );

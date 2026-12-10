@@ -1,15 +1,17 @@
 import { useHotkeys } from 'react-hotkeys-hook';
+import type { TableEditMode } from '@/components/inventory/useTableNavigation';
 
 interface PembelianShortcutsProps {
   items: any[];
   setSelectedIndex: React.Dispatch<React.SetStateAction<number | null>>;
-  setEditMode: (mode: 'qty' | 'harga' | 'harga_jual' | null) => void;
+  setEditMode: (mode: TableEditMode) => void;
   setEditValue: (value: number) => void;
   removeItem: (id: string) => void;
   selectedIndex: number | null;
   setShowResetConfirm: (show: boolean) => void;
   handleSimpan: () => void;
   submitting: boolean;
+  canViewHpp?: boolean;
   enabled?: boolean;
 }
 
@@ -23,6 +25,7 @@ export function usePembelianShortcuts({
   setShowResetConfirm,
   handleSimpan,
   submitting,
+  canViewHpp = true,
   enabled = true,
 }: PembelianShortcutsProps) {
   useHotkeys('f2', (e) => {
@@ -51,6 +54,20 @@ export function usePembelianShortcuts({
       setEditValue(items[0].harga_jual || 0);
     }
   }, { enableOnFormTags: true, enabled }, [items, enabled, setSelectedIndex, setEditMode, setEditValue]);
+
+  useHotkeys('f7', (e) => {
+    e.preventDefault();
+    if (!canViewHpp || items.length === 0) return;
+    const targetIdx = selectedIndex !== null && items[selectedIndex] ? selectedIndex : 0;
+    const targetItem = items[targetIdx];
+    setSelectedIndex(targetIdx);
+    setEditMode('diskon');
+    setEditValue(
+      targetItem.diskon_mode === 'persen'
+        ? targetItem.diskon_persen || 0
+        : targetItem.diskon || 0,
+    );
+  }, { enableOnFormTags: true, enabled }, [items, selectedIndex, canViewHpp, enabled, setSelectedIndex, setEditMode, setEditValue]);
 
   useHotkeys('delete', (e) => {
     e.preventDefault();

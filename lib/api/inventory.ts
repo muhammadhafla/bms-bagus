@@ -424,6 +424,9 @@ export const inventoryApi = {
           id,
           qty,
           harga_beli,
+          diskon,
+          diskon_persen,
+          harga_final,
           pembelian!inner (
             tanggal,
             supplier_nama
@@ -442,13 +445,24 @@ export const inventoryApi = {
 
       const totalPages = Math.ceil((result.count || 0) / limit);
 
-      const formattedData = (result.data || []).map((item: any) => ({
-        id: item.id,
-        qty: item.qty,
-        harga_beli: item.harga_beli,
-        tanggal: item.pembelian?.tanggal,
-        supplier_nama: item.pembelian?.supplier_nama,
-      }));
+      const formattedData = (result.data || []).map((item: any) => {
+        const hargaBeli = Number(item.harga_beli ?? 0);
+        const diskon = Number(item.diskon ?? 0);
+        const diskonPersen = Number(item.diskon_persen ?? 0);
+        const hargaFinal =
+          item.harga_final != null ? Number(item.harga_final) : Math.max(0, hargaBeli - diskon);
+
+        return {
+          id: item.id,
+          qty: item.qty,
+          harga_beli: hargaBeli,
+          diskon,
+          diskon_persen: diskonPersen,
+          harga_final: hargaFinal,
+          tanggal: item.pembelian?.tanggal,
+          supplier_nama: item.pembelian?.supplier_nama,
+        };
+      });
 
       // In case ordering by foreign table doesn't work perfectly, we ensure it's sorted here
       formattedData.sort((a: any, b: any) => {

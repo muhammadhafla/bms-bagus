@@ -375,7 +375,7 @@ describe('validateInventoryUpdate', () => {
 });
 
 describe('validatePembelianSubmit', () => {
-  it('should return success for valid data', () => {
+  it('should return success for valid data with item and global discount', () => {
     const result = validatePembelianSubmit({
       supplier_id: null,
       tanggal: '2024-01-01',
@@ -384,15 +384,59 @@ describe('validatePembelianSubmit', () => {
           inventory_id: '123',
           barcode: 'ABC123',
           nama_barang: 'Test',
-          qty: 1,
+          qty: 2,
           harga_beli: 100000,
-          harga_final: 100000,
-          subtotal: 100000,
+          diskon: 5000,
+          diskon_persen: 5,
+          harga_final: 95000,
+          subtotal: 190000,
         },
       ],
-      total_supplier: 100000,
+      total_supplier: 180000,
+      diskon_nominal: 10000,
+      diskon_persen: 0,
     });
     expect(result.success).toBe(true);
+  });
+
+  it('should reject when item diskon exceeds harga_beli or percent > 100', () => {
+    const overDiskon = validatePembelianSubmit({
+      supplier_id: null,
+      tanggal: '2024-01-01',
+      items: [
+        {
+          inventory_id: '123',
+          nama_barang: 'Test',
+          qty: 1,
+          harga_beli: 1000,
+          diskon: 1500,
+          harga_final: 0,
+          subtotal: 0,
+        },
+      ],
+      total_supplier: 0,
+    });
+    expect(overDiskon.success).toBe(false);
+
+    const overPercent = validatePembelianSubmit({
+      supplier_id: null,
+      tanggal: '2024-01-01',
+      items: [
+        {
+          inventory_id: '123',
+          nama_barang: 'Test',
+          qty: 1,
+          harga_beli: 1000,
+          diskon: 0,
+          diskon_persen: 120,
+          harga_final: 1000,
+          subtotal: 1000,
+        },
+      ],
+      total_supplier: 0,
+      diskon_persen: 150,
+    });
+    expect(overPercent.success).toBe(false);
   });
 });
 

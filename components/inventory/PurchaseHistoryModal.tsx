@@ -115,26 +115,47 @@ export function PurchaseHistoryModal({
                     <th className="px-4 py-3 font-semibold">Tanggal</th>
                     <th className="px-4 py-3 font-semibold">Supplier</th>
                     <th className="px-4 py-3 text-right font-semibold">Qty</th>
-                    <th className="px-4 py-3 text-right font-semibold">Harga Beli</th>
+                    <th className="px-4 py-3 text-right font-semibold">Harga Beli Real</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/60">
-                  {historyData.map((item: any) => (
-                    <tr key={item.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
-                      <td className="px-4 py-3 text-neutral-900 dark:text-neutral-100">
-                        {formatDate(item.tanggal)}
-                      </td>
-                      <td className="px-4 py-3 text-neutral-900 dark:text-neutral-100">
-                        {item.supplier_nama || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-right font-medium text-neutral-900 dark:text-neutral-100">
-                        {item.qty}
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold text-neutral-900 dark:text-neutral-100">
-                        {formatCurrency(item.harga_beli)}
-                      </td>
-                    </tr>
-                  ))}
+                  {historyData.map((item: any) => {
+                    const hargaAwal = Number(item.harga_beli ?? 0);
+                    const diskon = Number(item.diskon ?? 0);
+                    const diskonPersen = Number(item.diskon_persen ?? 0);
+                    const hargaReal = Number(item.harga_final ?? hargaAwal);
+
+                    return (
+                      <tr key={item.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+                        <td className="px-4 py-3 text-neutral-900 dark:text-neutral-100">
+                          {formatDate(item.tanggal)}
+                        </td>
+                        <td className="px-4 py-3 text-neutral-900 dark:text-neutral-100">
+                          {item.supplier_nama || '-'}
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums dark:text-neutral-100">
+                          {item.qty}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          <div className="font-semibold text-neutral-900 dark:text-neutral-100">
+                            {formatCurrency(hargaReal)}
+                          </div>
+                          {diskon > 0 && (
+                            <div className="mt-0.5 flex items-center justify-end gap-1.5 text-xs">
+                              <span className="text-neutral-400 line-through">
+                                {formatCurrency(hargaAwal)}
+                              </span>
+                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                                {diskonPersen > 0
+                                  ? `-${diskonPersen}%`
+                                  : `-${formatCurrency(diskon)}`}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -195,8 +216,20 @@ export function PurchaseHistoryModal({
                               {/* Harga & Qty */}
                               <div className="flex shrink-0 flex-col items-end">
                                 <span className="text-xs font-bold text-brand-600 tabular-nums dark:text-brand-400">
-                                  {formatCurrency(item.harga_beli)}
+                                  {formatCurrency(item.harga_final ?? item.harga_beli)}
                                 </span>
+                                {Number(item.diskon || 0) > 0 && (
+                                  <div className="mt-0.5 flex items-center gap-1 text-[10px]">
+                                    <span className="text-neutral-400 line-through tabular-nums">
+                                      {formatCurrency(item.harga_beli)}
+                                    </span>
+                                    <span className="rounded bg-emerald-50 px-1 py-0.2 font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                                      {Number(item.diskon_persen || 0) > 0
+                                        ? `-${item.diskon_persen}%`
+                                        : `-${formatCurrency(item.diskon)}`}
+                                    </span>
+                                  </div>
+                                )}
                                 <span className="mt-0.5 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
                                   {item.qty} pcs
                                 </span>

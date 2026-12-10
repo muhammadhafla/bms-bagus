@@ -15,9 +15,16 @@ import { Button, Modal, TextInput } from '@/components/ui';
 import DateInput from '@/components/ui/DateInput';
 import SelectInput from '@/components/ui/SelectInput';
 import { PriceInput } from '@/components/ui/PriceInput';
+import { PercentInput } from '@/components/purchasing/PercentInput';
 import { Supplier } from '@/lib/api';
+import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 
 interface CheckoutPanelProps {
+  subtotalSebelumDiskon: number;
+  diskonGlobalMode: DiscountMode;
+  diskonGlobalValue: number;
+  diskonGlobalNominal: number;
+  onChangeDiskonGlobal: (value: number, mode?: DiscountMode) => void;
   totalSistem: number;
   totalSupplier: number;
   selisih: number;
@@ -44,6 +51,11 @@ interface CheckoutPanelProps {
 }
 
 export function CheckoutPanel({
+  subtotalSebelumDiskon,
+  diskonGlobalMode,
+  diskonGlobalValue,
+  diskonGlobalNominal,
+  onChangeDiskonGlobal,
   totalSistem,
   totalSupplier,
   selisih,
@@ -68,106 +80,192 @@ export function CheckoutPanel({
   setTotalSupplier,
   canViewHpp = true,
 }: CheckoutPanelProps) {
+  const handleGlobalModeSwitch = (nextMode: DiscountMode) => {
+    if (nextMode === diskonGlobalMode) return;
+    onChangeDiskonGlobal(0, nextMode);
+  };
+
   return (
     <>
-      {/* Desktop Footer Section */}
+      {/* Desktop Footer Section (2-tier compact untuk kenyamanan 1280px–1366px) */}
       <div className="relative bottom-0 hidden flex-shrink-0 xl:block">
-        <div className="shadow-elevated rounded-3xl border border-white/40 bg-white/80 p-4 backdrop-blur-xl lg:p-5 dark:border-white/10 dark:bg-neutral-900/80">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-              {canViewHpp ? (
-                <>
-                  <div className="grid grid-cols-3 gap-2 sm:gap-4">
-                    <div className="rounded-xl border border-white/40 bg-white/50 px-3 py-2.5 text-center shadow-sm backdrop-blur-md lg:rounded-2xl lg:px-5 lg:py-4 lg:text-left dark:border-white/10 dark:bg-neutral-950/50">
-                      <p className="text-[10px] font-medium whitespace-nowrap text-neutral-500 sm:text-xs lg:text-sm dark:text-neutral-400">
-                        Total Sistem
-                      </p>
-                      <p className="mt-0.5 text-sm font-black text-neutral-900 sm:text-xl lg:text-2xl dark:text-white">
-                        {formatCurrency(totalSistem)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-white/40 bg-white/50 px-3 py-2.5 text-center shadow-sm backdrop-blur-md lg:rounded-2xl lg:px-5 lg:py-4 lg:text-left dark:border-white/10 dark:bg-neutral-950/50">
-                      <p className="text-[10px] font-medium whitespace-nowrap text-neutral-500 sm:text-xs lg:text-sm dark:text-neutral-400">
-                        Total Tagihan
-                      </p>
-                      <p className="mt-0.5 text-sm font-black text-neutral-900 sm:text-xl lg:text-2xl dark:text-white">
-                        {formatCurrency(totalSupplier)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-white/40 bg-white/50 px-3 py-2.5 text-center shadow-sm backdrop-blur-md lg:rounded-2xl lg:px-5 lg:py-4 lg:text-left dark:border-white/10 dark:bg-neutral-950/50">
-                      <p className="text-[10px] font-medium whitespace-nowrap text-neutral-500 sm:text-xs lg:text-sm dark:text-neutral-400">
-                        Selisih
-                      </p>
-                      <p
-                        className={`mt-0.5 text-sm font-black sm:text-xl lg:text-2xl ${
-                          isValid ? 'text-brand-600 dark:text-brand-400' : 'text-red-600 dark:text-red-400'
-                        }`}
-                      >
-                        {formatCurrency(selisih)}
-                      </p>
-                    </div>
+        <div className="shadow-elevated rounded-3xl border border-white/40 bg-white/80 p-4 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/80">
+          <div className="flex flex-col gap-3">
+            {canViewHpp ? (
+              <div className="grid grid-cols-12 gap-3">
+                {/* Kartu 1: Subtotal & Diskon Global */}
+                <div className="col-span-5 rounded-2xl border border-white/40 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-neutral-500 dark:text-neutral-400">
+                      Subtotal Item
+                    </span>
+                    <span className="font-bold text-neutral-800 tabular-nums dark:text-neutral-200">
+                      {formatCurrency(subtotalSebelumDiskon)}
+                    </span>
                   </div>
 
-                  {/* Price Change Summary Chips */}
-                  {(itemsNaikCount > 0 || itemsTurunCount > 0) && (
-                    <div className="flex flex-col gap-1.5 border-l border-neutral-200/60 pl-3 dark:border-neutral-800/60">
-                      {itemsNaikCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/80 bg-rose-50/80 px-2.5 py-1 text-xs font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300">
-                          <IconTrendingUp size={13} stroke={2.5} />
-                          {itemsNaikCount} barang naik
-                        </span>
-                      )}
-                      {itemsTurunCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300">
-                          <IconTrendingDown size={13} stroke={2.5} />
-                          {itemsTurunCount} barang turun
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                        Diskon Global
+                      </span>
+                      {diskonGlobalNominal > 0 && diskonGlobalMode === 'persen' && (
+                        <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums dark:bg-emerald-950/50 dark:text-emerald-400">
+                          -{formatCurrency(diskonGlobalNominal)}
                         </span>
                       )}
                     </div>
-                  )}
-                </>
-              ) : (
-                <div className="rounded-xl border border-white/40 bg-white/50 px-4 py-3 text-left shadow-sm backdrop-blur-md lg:rounded-2xl dark:border-white/10 dark:bg-neutral-950/50">
+
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className="flex rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 dark:border-neutral-700 dark:bg-neutral-800"
+                        role="group"
+                        aria-label="Mode diskon global"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleGlobalModeSwitch('rp')}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                            diskonGlobalMode === 'rp'
+                              ? 'bg-brand-500 text-white'
+                              : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400'
+                          }`}
+                        >
+                          Rp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleGlobalModeSwitch('persen')}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                            diskonGlobalMode === 'persen'
+                              ? 'bg-brand-500 text-white'
+                              : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400'
+                          }`}
+                        >
+                          %
+                        </button>
+                      </div>
+
+                      <div className="w-32">
+                        {diskonGlobalMode === 'rp' ? (
+                          <PriceInput
+                            key="desktop-global-rp"
+                            value={diskonGlobalValue}
+                            onChange={(val) => onChangeDiskonGlobal(val, 'rp')}
+                            min={0}
+                            max={subtotalSebelumDiskon}
+                            placeholder="0"
+                            className="!rounded-lg border border-neutral-200 bg-white !px-2.5 !py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+                          />
+                        ) : (
+                          <PercentInput
+                            key="desktop-global-persen"
+                            value={diskonGlobalValue}
+                            onChange={(val) => onChangeDiskonGlobal(val, 'persen')}
+                            ariaLabel="Persentase diskon global"
+                            className="!py-1"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Kartu 2: Total Sistem */}
+                <div className="col-span-3 flex flex-col justify-center rounded-2xl border border-white/40 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                   <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Total Item
+                    Total Sistem
                   </p>
-                  <p className="mt-0.5 text-lg font-black text-neutral-900 dark:text-white">
-                    {itemsCount} Barang
+                  <p className="mt-0.5 text-xl font-black text-neutral-900 tabular-nums lg:text-2xl dark:text-white">
+                    {formatCurrency(totalSistem)}
                   </p>
                 </div>
-              )}
-            </div>
 
-            <div className="flex items-center justify-end gap-3">
-              <div className="group relative">
-                <span className="pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-bold text-neutral-600 group-hover:block sm:block dark:bg-neutral-700 dark:text-neutral-300">
-                  F6
-                </span>
-                <Button
-                  variant="secondary"
-                  onClick={() => setShowResetConfirm(true)}
-                  className="border-white/40 bg-white/50 backdrop-blur-md dark:border-white/10 dark:bg-neutral-800/50"
-                  leftIcon={<IconRefresh className="h-5 w-5" />}
-                >
-                  <span className="hidden sm:inline">Reset</span>
-                </Button>
+                {/* Kartu 3: Total Tagihan */}
+                <div className="col-span-2 flex flex-col justify-center rounded-2xl border border-white/40 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                  <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                    Total Tagihan
+                  </p>
+                  <p className="mt-0.5 text-lg font-black text-neutral-900 tabular-nums lg:text-xl dark:text-white">
+                    {formatCurrency(totalSupplier)}
+                  </p>
+                </div>
+
+                {/* Kartu 4: Selisih */}
+                <div className="col-span-2 flex flex-col justify-center rounded-2xl border border-white/40 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                  <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                    Selisih
+                  </p>
+                  <p
+                    className={`mt-0.5 text-lg font-black tabular-nums lg:text-xl ${
+                      totalSupplier === 0
+                        ? 'text-neutral-400 dark:text-neutral-500'
+                        : isValid
+                          ? 'text-brand-600 dark:text-brand-400'
+                          : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    {formatCurrency(selisih)}
+                  </p>
+                </div>
               </div>
-              <div className="group relative">
-                <span className="bg-brand-200 dark:bg-brand-900 text-brand-700 dark:text-brand-300 pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded px-1.5 py-0.5 text-[10px] font-bold group-hover:block sm:block">
-                  F9
+            ) : null}
+
+            {/* Baris Bawah: Status/Chip Harga & Tombol Aksi */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center rounded-full border border-neutral-200/80 bg-white/70 px-3 py-1 text-xs font-semibold text-neutral-700 dark:border-neutral-800 dark:bg-neutral-950/60 dark:text-neutral-300">
+                  {itemsCount} Macam Barang
                 </span>
-                <Button
-                  onClick={handleSimpan}
-                  disabled={itemsCount === 0 || submitting}
-                  variant="primary"
-                  size="lg"
-                  className="shadow-brand px-8"
-                  leftIcon={<IconDeviceFloppy className="h-5 w-5" />}
-                >
-                  <span className="hidden sm:inline">
-                    {submitting ? 'Menyimpan...' : editId ? 'Simpan Revisi' : 'Simpan Pembelian'}
+                {canViewHpp && itemsNaikCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/80 bg-rose-50/80 px-2.5 py-1 text-xs font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300">
+                    <IconTrendingUp size={13} stroke={2.5} />
+                    {itemsNaikCount} barang naik
                   </span>
-                </Button>
+                )}
+                {canViewHpp && itemsTurunCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <IconTrendingDown size={13} stroke={2.5} />
+                    {itemsTurunCount} barang turun
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="group relative">
+                  <span className="pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-bold text-neutral-600 group-hover:block sm:block dark:bg-neutral-700 dark:text-neutral-300">
+                    F6
+                  </span>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setShowResetConfirm(true)}
+                    className="border-white/40 bg-white/50 backdrop-blur-md dark:border-white/10 dark:bg-neutral-800/50"
+                    leftIcon={<IconRefresh className="h-5 w-5" />}
+                  >
+                    <span className="hidden sm:inline">Reset</span>
+                  </Button>
+                </div>
+                <div className="group relative">
+                  <span className="bg-brand-200 dark:bg-brand-900 text-brand-700 dark:text-brand-300 pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded px-1.5 py-0.5 text-[10px] font-bold group-hover:block sm:block">
+                    F9
+                  </span>
+                  <Button
+                    onClick={handleSimpan}
+                    disabled={itemsCount === 0 || submitting}
+                    variant="primary"
+                    size="lg"
+                    className="shadow-brand px-8"
+                    leftIcon={<IconDeviceFloppy className="h-5 w-5" />}
+                  >
+                    <span className="hidden sm:inline">
+                      {submitting
+                        ? 'Menyimpan...'
+                        : editId
+                          ? 'Simpan Revisi'
+                          : 'Simpan Pembelian'}
+                    </span>
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
@@ -192,7 +290,7 @@ export function CheckoutPanel({
               <p className="mb-0.5 text-[10px] leading-tight font-medium text-neutral-500 dark:text-neutral-400">
                 {canViewHpp ? 'Total Sistem' : 'Total Item'}
               </p>
-              <p className="text-brand-600 dark:text-brand-400 text-lg leading-tight font-black">
+              <p className="text-brand-600 dark:text-brand-400 text-lg leading-tight font-black tabular-nums">
                 {canViewHpp ? formatCurrency(totalSistem) : `${itemsCount} Barang`}
               </p>
             </div>
@@ -215,7 +313,9 @@ export function CheckoutPanel({
         <div className="flex flex-col gap-5">
           <div className="flex items-center gap-2.5 rounded-xl border border-brand-200/60 bg-brand-50/50 p-3 text-xs text-brand-900 dark:border-brand-900/40 dark:bg-brand-950/40 dark:text-brand-300">
             <IconBuildingWarehouse size={18} className="shrink-0 text-brand-600 dark:text-brand-400" />
-            <span>Penerimaan masuk ke <strong>Gudang Utama & Pusat</strong> (Pengadaan Terpusat Satu Pintu).</span>
+            <span>
+              Penerimaan masuk ke <strong>Gudang Utama & Pusat</strong> (Pengadaan Terpusat Satu Pintu).
+            </span>
           </div>
 
           <div className="flex flex-col gap-4">
@@ -249,8 +349,86 @@ export function CheckoutPanel({
 
             {canViewHpp && (
               <>
+                <div className="space-y-3 rounded-2xl border border-neutral-200/80 bg-neutral-50/80 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/60">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-neutral-600 dark:text-neutral-400">Subtotal Item</span>
+                    <span className="font-semibold text-neutral-900 tabular-nums dark:text-white">
+                      {formatCurrency(subtotalSebelumDiskon)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                        Diskon Global
+                      </label>
+                      {diskonGlobalNominal > 0 && (
+                        <span className="text-xs font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
+                          -{formatCurrency(diskonGlobalNominal)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 rounded-xl border border-neutral-200 bg-white p-0.5 dark:border-neutral-700 dark:bg-neutral-800">
+                        <button
+                          type="button"
+                          onClick={() => handleGlobalModeSwitch('rp')}
+                          className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+                            diskonGlobalMode === 'rp'
+                              ? 'bg-brand-500 text-white'
+                              : 'text-neutral-500 dark:text-neutral-400'
+                          }`}
+                        >
+                          Rp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleGlobalModeSwitch('persen')}
+                          className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+                            diskonGlobalMode === 'persen'
+                              ? 'bg-brand-500 text-white'
+                              : 'text-neutral-500 dark:text-neutral-400'
+                          }`}
+                        >
+                          %
+                        </button>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        {diskonGlobalMode === 'rp' ? (
+                          <PriceInput
+                            key="mobile-global-rp"
+                            value={diskonGlobalValue}
+                            onChange={(val) => onChangeDiskonGlobal(val, 'rp')}
+                            min={0}
+                            max={subtotalSebelumDiskon}
+                            placeholder="0"
+                            className="w-full"
+                          />
+                        ) : (
+                          <PercentInput
+                            key="mobile-global-persen"
+                            value={diskonGlobalValue}
+                            onChange={(val) => onChangeDiskonGlobal(val, 'persen')}
+                            ariaLabel="Persentase diskon global"
+                            className="!rounded-xl !py-2.5"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-neutral-200/80 pt-2.5 dark:border-neutral-800">
+                    <span className="text-sm font-bold text-neutral-800 dark:text-neutral-200">
+                      Total Sistem
+                    </span>
+                    <span className="text-brand-600 dark:text-brand-400 text-lg font-black tabular-nums">
+                      {formatCurrency(totalSistem)}
+                    </span>
+                  </div>
+                </div>
+
                 <PriceInput
-                  label="Total Tagihan"
+                  label="Total Tagihan (Opsional)"
                   value={totalSupplier || 0}
                   onChange={setTotalSupplier}
                   className="w-full transition-all focus:outline-none"
@@ -263,8 +441,12 @@ export function CheckoutPanel({
                     Selisih
                   </span>
                   <span
-                    className={`text-lg font-black ${
-                      isValid ? 'text-brand-600 dark:text-brand-400' : 'text-red-600 dark:text-red-400'
+                    className={`text-lg font-black tabular-nums ${
+                      totalSupplier === 0
+                        ? 'text-neutral-400 dark:text-neutral-500'
+                        : isValid
+                          ? 'text-brand-600 dark:text-brand-400'
+                          : 'text-red-600 dark:text-red-400'
                     }`}
                   >
                     {formatCurrency(selisih)}

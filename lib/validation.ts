@@ -37,12 +37,24 @@ export const pembelianItemSchema = z
     harga_beli: z.number().min(0, 'Harga beli tidak boleh negatif').optional(),
     harga_jual: z.number().min(0, 'Harga jual tidak boleh negatif').optional(),
     diskon: z.number().min(0, 'Diskon tidak boleh negatif').optional(),
+    diskon_persen: z
+      .number()
+      .min(0, 'Diskon persen tidak boleh negatif')
+      .max(100, 'Diskon persen maksimal 100%')
+      .optional(),
     harga_final: z.number().min(0, 'Harga final tidak boleh negatif'),
     subtotal: z.number().min(0, 'Subtotal tidak boleh negatif').optional(),
   })
   .refine(
     (data) => Boolean((data.inventory_id && data.inventory_id.trim()) || (data.barcode && data.barcode.trim())),
     { message: 'Item wajib memiliki inventory ID atau barcode', path: ['inventory_id'] },
+  )
+  .refine(
+    (data) => {
+      if (data.harga_beli === undefined) return true;
+      return (data.diskon || 0) <= data.harga_beli;
+    },
+    { message: 'Diskon tidak boleh melebihi harga beli', path: ['diskon'] },
   )
   .refine(
     (data) => {
@@ -66,6 +78,12 @@ export const pembelianSubmitSchema = z.object({
   tanggal: z.string().min(1, 'Tanggal wajib diisi'),
   items: z.array(pembelianItemSchema).min(1, 'Minimal 1 item'),
   total_supplier: z.number().min(0, 'Total supplier tidak boleh negatif'),
+  diskon_nominal: z.number().min(0, 'Diskon global tidak boleh negatif').optional(),
+  diskon_persen: z
+    .number()
+    .min(0, 'Diskon global persen tidak boleh negatif')
+    .max(100, 'Diskon global persen maksimal 100%')
+    .optional(),
   gudang_id: z.uuid('Format gudang ID tidak valid').nullable().optional(),
   nomor_nota: z.string().max(100).optional(),
   note: z.string().max(1000).optional(),

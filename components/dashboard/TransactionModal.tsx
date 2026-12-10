@@ -37,6 +37,7 @@ export function TransactionModal({
       }
     },
     enabled: isOpen && !!transactionId && !!transactionType,
+    staleTime: 0,
   });
 
   const formatDate = (dateStr: string) => {

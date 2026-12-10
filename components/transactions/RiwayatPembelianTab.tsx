@@ -6,6 +6,7 @@ import { purchasesApi, PembelianItem } from '@/lib/api/pembelian';
 import { inventoryApi } from '@/lib/api';
 import { useBulkPrintStore } from '@/lib/store';
 import { formatCurrency, formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
+import { queryKeys } from '@/lib/queryKeys';
 import { useQuery } from '@tanstack/react-query';
 import {
   IconChevronRight,
@@ -98,7 +99,7 @@ export function RiwayatPembelianTab({
   const addBulkPrintItem = useBulkPrintStore((state) => state.addItem);
 
   const { data: detail, isLoading: detailLoading, error: queryError } = useQuery({
-    queryKey: ['purchaseDetail', selectedId],
+    queryKey: queryKeys.transactions.purchaseDetail(selectedId),
     queryFn: async () => {
       if (!selectedId) return null;
       const res = await purchasesApi.getById(selectedId);
@@ -106,6 +107,7 @@ export function RiwayatPembelianTab({
       return res.data as PembelianDetail;
     },
     enabled: slideOverOpen && !!selectedId,
+    staleTime: 0,
   });
 
   const detailError = queryError ? queryError.message : null;

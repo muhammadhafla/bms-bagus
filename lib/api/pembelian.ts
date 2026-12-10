@@ -229,10 +229,14 @@ export const purchasesApi = {
 
       const purchaseRow = purchaseResult.data || {};
       const totalSistem = Number(purchaseRow.total_sistem || 0);
-      const totalDiskonItem =
-        purchaseRow.total_diskon_item != null
-          ? Number(purchaseRow.total_diskon_item)
-          : formattedItems.reduce((sum: number, it: any) => sum + (it.diskon || 0) * (it.qty || 0), 0);
+      const computedItemsDiskon = formattedItems.reduce(
+        (sum: number, it: any) => sum + (it.diskon || 0) * (it.qty || 0),
+        0,
+      );
+      const totalDiskonItem = Math.max(
+        Number(purchaseRow.total_diskon_item || 0),
+        computedItemsDiskon,
+      );
       const diskonNominal = Number(purchaseRow.diskon_nominal || 0);
       const diskonPersen = Number(purchaseRow.diskon_persen || 0);
       const subtotalSebelumDiskon =

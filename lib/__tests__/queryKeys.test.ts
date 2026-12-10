@@ -48,6 +48,9 @@ describe('queryKeys & cross-module invalidation helpers', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.inventory.all });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.warehouse.stocksAll });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.pembelianAll });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.purchaseDetailAll });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.transactionDetailAll });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.purchaseHistoryAll });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.ledger.all });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.cashFlow.kasLog });
   });

@@ -57,6 +57,10 @@ export const queryKeys = {
   transactions: {
     penjualanAll: ['penjualan'] as const,
     pembelianAll: ['pembelian'] as const,
+    purchaseDetailAll: ['purchaseDetail'] as const,
+    purchaseDetail: (id: string | null) => ['purchaseDetail', id] as const,
+    transactionDetailAll: ['transactionDetail'] as const,
+    purchaseHistoryAll: ['purchaseHistory'] as const,
     returPenjualanAll: ['retur_penjualan'] as const,
     returPembelianAll: ['retur_pembelian'] as const,
   },
@@ -210,6 +214,9 @@ export async function invalidatePurchasingMutation(client: QueryInvalidator) {
   await Promise.all([
     invalidateInventoryMutation(client),
     client.invalidateQueries({ queryKey: queryKeys.transactions.pembelianAll }),
+    client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseDetailAll }),
+    client.invalidateQueries({ queryKey: queryKeys.transactions.transactionDetailAll }),
+    client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseHistoryAll }),
     client.invalidateQueries({ queryKey: queryKeys.ledger.all }),
     client.invalidateQueries({ queryKey: queryKeys.cashFlow.kasLog }),
     client.invalidateQueries({ queryKey: queryKeys.cashFlow.cashFlowSummary }),

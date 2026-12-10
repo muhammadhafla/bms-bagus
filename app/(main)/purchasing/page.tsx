@@ -371,7 +371,7 @@ function PembelianPageContent() {
           setSupplier('');
 
           // Invalidate stale caches across modules
-          invalidatePurchasingMutation(queryClient);
+          await invalidatePurchasingMutation(queryClient);
 
           router.push('/transactions/history?type=pembelian');
         } else {
@@ -411,7 +411,7 @@ function PembelianPageContent() {
           setSupplier('');
 
           // Invalidate stale caches across modules
-          invalidatePurchasingMutation(queryClient);
+          await invalidatePurchasingMutation(queryClient);
         }
       } catch (err: any) {
         toast.error(err.message || 'Terjadi kesalahan saat menyimpan transaksi');

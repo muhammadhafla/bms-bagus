@@ -40,6 +40,7 @@ export function PurchaseHistoryModal({
       return inventoryApi.getPurchaseHistory(inventoryId, { page, limit });
     },
     enabled: !!inventoryId && isOpen,
+    staleTime: 0,
   });
 
   const historyData = useMemo(() => data?.data?.data || [], [data?.data?.data]);

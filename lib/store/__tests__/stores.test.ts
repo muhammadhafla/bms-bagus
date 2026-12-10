@@ -142,6 +142,142 @@ describe('useTransferStore & useBulkPrintStore', () => {
       expect(useTransferStore.getState().sourcePembelianLabel).toBeNull();
       expect(useTransferStore.getState().catatan).toBe('');
     });
+
+    it('bulkUpdateQty handles fixed and percent modes, clamps to stok_tersedia, and skips zero stock', () => {
+      useTransferStore.getState().prefillFromPembelian({
+        pembelianId: 'pemb-bulk',
+        pembelianLabel: 'Nota BULK-01',
+        gudangAsalId: 'g-pusat',
+        catatan: '',
+        items: [
+          {
+            inventory_id: 'inv-1',
+            nama_barang: 'Item A',
+            kode_barcode: '111',
+            unit: 'pcs',
+            stok_tersedia: 10,
+            qty_kirim: 4,
+            catatan: '',
+          },
+          {
+            inventory_id: 'inv-2',
+            nama_barang: 'Item B',
+            kode_barcode: '222',
+            unit: 'pcs',
+            stok_tersedia: 3,
+            qty_kirim: 1,
+            catatan: '',
+          },
+          {
+            inventory_id: 'inv-zero',
+            nama_barang: 'Item Kosong',
+            kode_barcode: '333',
+            unit: 'pcs',
+            stok_tersedia: 0,
+            qty_kirim: 1,
+            catatan: '',
+          },
+        ],
+      });
+
+      const fixedRes = useTransferStore
+        .getState()
+        .bulkUpdateQty(['inv-1', 'inv-2', 'inv-zero'], 5, 'fixed');
+      expect(fixedRes).toEqual({
+        updatedCount: 2,
+        clampedIds: ['inv-2'],
+        clampedNames: ['Item B'],
+        skippedZeroStockIds: ['inv-zero'],
+        skippedZeroStockNames: ['Item Kosong'],
+      });
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-1')?.qty_kirim).toBe(5);
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-2')?.qty_kirim).toBe(3);
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-zero')?.qty_kirim).toBe(1);
+
+      // Percent 50%: inv-1 (5 -> 3), inv-2 (3 -> 2)
+      const pctRes = useTransferStore
+        .getState()
+        .bulkUpdateQty(['inv-1', 'inv-2'], 50, 'percent');
+      expect(pctRes.updatedCount).toBe(2);
+      expect(pctRes.clampedIds).toEqual([]);
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-1')?.qty_kirim).toBe(3);
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-2')?.qty_kirim).toBe(2);
+
+      // Percent 10% on qty 2 rounds to min 1 pcs; 300% on qty 2 = 6 -> clamped to 3
+      const pctClampRes = useTransferStore
+        .getState()
+        .bulkUpdateQty(['inv-2'], 300, 'percent');
+      expect(pctClampRes.clampedIds).toEqual(['inv-2']);
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-2')?.qty_kirim).toBe(3);
+
+      const pctMinRes = useTransferStore
+        .getState()
+        .bulkUpdateQty(['inv-1'], 10, 'percent');
+      expect(pctMinRes.updatedCount).toBe(1);
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-1')?.qty_kirim).toBe(1);
+    });
+
+    it('bulkSetMaxQty, bulkUpdateCatatan, and bulkRemoveItems update and clean state', () => {
+      useTransferStore.getState().prefillFromPembelian({
+        pembelianId: 'pemb-bulk-2',
+        pembelianLabel: 'Nota BULK-02',
+        gudangAsalId: 'g-pusat',
+        catatan: '',
+        items: [
+          {
+            inventory_id: 'inv-1',
+            nama_barang: 'Item A',
+            kode_barcode: '111',
+            unit: 'pcs',
+            stok_tersedia: 12,
+            qty_kirim: 2,
+            catatan: 'Lama',
+          },
+          {
+            inventory_id: 'inv-2',
+            nama_barang: 'Item B',
+            kode_barcode: '222',
+            unit: 'pcs',
+            stok_tersedia: 8,
+            qty_kirim: 3,
+            catatan: '',
+          },
+          {
+            inventory_id: 'inv-zero',
+            nama_barang: 'Item Kosong',
+            kode_barcode: '333',
+            unit: 'pcs',
+            stok_tersedia: 0,
+            qty_kirim: 1,
+            catatan: '',
+          },
+        ],
+      });
+      useTransferStore.getState().setHighlightedItemId('inv-1');
+
+      const maxRes = useTransferStore.getState().bulkSetMaxQty(['inv-1', 'inv-zero']);
+      expect(maxRes).toEqual({
+        updatedCount: 1,
+        skippedZeroStockIds: ['inv-zero'],
+        skippedZeroStockNames: ['Item Kosong'],
+      });
+      expect(useTransferStore.getState().items.find((i) => i.inventory_id === 'inv-1')?.qty_kirim).toBe(12);
+
+      const noteCount = useTransferStore
+        .getState()
+        .bulkUpdateCatatan(['inv-1', 'inv-2'], '  Kardus #1  ');
+      expect(noteCount).toBe(2);
+      expect(useTransferStore.getState().items[0].catatan).toBe('Kardus #1');
+      expect(useTransferStore.getState().items[1].catatan).toBe('Kardus #1');
+
+      useTransferStore.getState().bulkUpdateCatatan(['inv-1'], '');
+      expect(useTransferStore.getState().items[0].catatan).toBe('');
+
+      const removed = useTransferStore.getState().bulkRemoveItems(['inv-1', 'inv-zero']);
+      expect(removed).toBe(2);
+      expect(useTransferStore.getState().items.map((i) => i.inventory_id)).toEqual(['inv-2']);
+      expect(useTransferStore.getState().highlightedItemId).toBeNull();
+    });
   });
 
   describe('useBulkPrintStore', () => {

@@ -12,6 +12,8 @@ interface TransferShortcutsProps {
   handleSimpan: () => void;
   submitting: boolean;
   enabled?: boolean;
+  hasSelection?: boolean;
+  onClearSelection?: () => void;
 }
 
 export function useTransferShortcuts({
@@ -25,6 +27,8 @@ export function useTransferShortcuts({
   handleSimpan,
   submitting,
   enabled = true,
+  hasSelection = false,
+  onClearSelection,
 }: TransferShortcutsProps) {
   // F2: Edit Qty on active or first item
   useHotkeys(
@@ -54,15 +58,19 @@ export function useTransferShortcuts({
     { enableOnFormTags: true, enabled },
   );
 
-  // Escape key: Cancel inline edit
+  // Escape key: Cancel inline edit & clear bulk selection
   useHotkeys(
     'escape',
     (e) => {
       e.preventDefault();
       setEditMode(null);
       setSelectedIndex(null);
+      if (hasSelection) {
+        onClearSelection?.();
+      }
     },
     { enableOnFormTags: true, enabled },
+    [hasSelection, onClearSelection, setEditMode, setSelectedIndex],
   );
 
   // F6: Trigger reset confirm dialog

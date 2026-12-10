@@ -1,9 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { IconX, IconTruckDelivery, IconAlertTriangle } from '@tabler/icons-react';
 import { TransferCartItem } from '@/lib/store/useTransferStore';
-import { Badge } from '@/components/ui';
 
 interface TransferItemCartProps {
   items: TransferCartItem[];
@@ -18,6 +17,9 @@ interface TransferItemCartProps {
   removeItem: (inventory_id: string) => void;
   updateQty: (inventory_id: string, qty: number) => void;
   updateCatatan: (inventory_id: string, catatan: string) => void;
+  selectedIds: Set<string>;
+  onToggleSelectRow: (inventoryId: string, index: number, shiftKey: boolean) => void;
+  onToggleSelectAll: () => void;
   highlightedItemId?: string | null;
 }
 
@@ -34,9 +36,32 @@ export const TransferItemCart = React.memo(function TransferItemCart({
   removeItem,
   updateQty,
   updateCatatan,
+  selectedIds,
+  onToggleSelectRow,
+  onToggleSelectAll,
   highlightedItemId,
 }: TransferItemCartProps) {
-  if (items.length === 0) {
+  const desktopSelectAllRef = useRef<HTMLInputElement>(null);
+  const mobileSelectAllRef = useRef<HTMLInputElement>(null);
+
+  const safeItems = Array.isArray(items) ? items : [];
+  const allSelected =
+    safeItems.length > 0 && safeItems.every((item) => selectedIds.has(item.inventory_id));
+  const isIndeterminate =
+    safeItems.length > 0 &&
+    !allSelected &&
+    safeItems.some((item) => selectedIds.has(item.inventory_id));
+
+  useEffect(() => {
+    if (desktopSelectAllRef.current) {
+      desktopSelectAllRef.current.indeterminate = isIndeterminate;
+    }
+    if (mobileSelectAllRef.current) {
+      mobileSelectAllRef.current.indeterminate = isIndeterminate;
+    }
+  }, [isIndeterminate]);
+
+  if (safeItems.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-neutral-400">
         <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-[2rem] border-2 border-dashed border-neutral-200 bg-neutral-50/50 shadow-sm backdrop-blur-md sm:mb-6 sm:h-28 sm:w-28 dark:border-neutral-800 dark:bg-neutral-900/50">
@@ -62,6 +87,16 @@ export const TransferItemCart = React.memo(function TransferItemCart({
       <table className="hidden w-full min-w-[850px] lg:table">
         <thead className="sticky top-0 z-10 border-b border-neutral-200/60 bg-white/95 backdrop-blur-xl dark:border-neutral-800/60 dark:bg-neutral-950/95">
           <tr>
+            <th className="w-10 px-3 py-3.5 text-center">
+              <input
+                ref={desktopSelectAllRef}
+                type="checkbox"
+                checked={allSelected}
+                onChange={onToggleSelectAll}
+                aria-label="Pilih semua barang di keranjang"
+                className="h-4 w-4 cursor-pointer rounded border-neutral-300 accent-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-neutral-600"
+              />
+            </th>
             <th className="w-12 px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
               #
             </th>
@@ -89,7 +124,8 @@ export const TransferItemCart = React.memo(function TransferItemCart({
           </tr>
         </thead>
         <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/60 text-sm">
-          {items.map((item, index) => {
+          {safeItems.map((item, index) => {
+            const isChecked = selectedIds.has(item.inventory_id);
             const isSelected = selectedIndex === index;
             const isHighlighted = highlightedItemId === item.inventory_id;
             const isExceeded = item.qty_kirim > item.stok_tersedia;
@@ -100,11 +136,28 @@ export const TransferItemCart = React.memo(function TransferItemCart({
                 className={`transition-colors ${
                   isHighlighted
                     ? 'bg-amber-50/70 dark:bg-amber-950/30'
+                    : isChecked
+                    ? 'bg-brand-50/70 dark:bg-brand-950/30'
                     : isSelected
                     ? 'bg-brand-50/50 dark:bg-brand-900/20'
                     : 'hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40'
                 }`}
               >
+                {/* Checkbox */}
+                <td className="px-3 py-3 text-center">
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => {}}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleSelectRow(item.inventory_id, index, e.shiftKey);
+                    }}
+                    aria-label={`Pilih ${item.nama_barang}`}
+                    className="h-4 w-4 cursor-pointer rounded border-neutral-300 accent-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-neutral-600"
+                  />
+                </td>
+
                 {/* # */}
                 <td className="px-4 py-3 text-neutral-500 dark:text-neutral-400 font-mono text-xs">
                   {index + 1}
@@ -268,7 +321,25 @@ export const TransferItemCart = React.memo(function TransferItemCart({
 
       {/* Mobile Card Layout */}
       <div className="block space-y-3 p-3 sm:p-4 lg:hidden">
-        {items.map((item, index) => {
+        <div className="flex items-center justify-between rounded-xl border border-neutral-200/70 bg-white/80 px-3 py-2 text-xs font-semibold text-neutral-700 dark:border-neutral-800/70 dark:bg-neutral-900/70 dark:text-neutral-200">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              ref={mobileSelectAllRef}
+              type="checkbox"
+              checked={allSelected}
+              onChange={onToggleSelectAll}
+              aria-label="Pilih semua barang di keranjang"
+              className="h-4 w-4 cursor-pointer rounded border-neutral-300 accent-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-neutral-600"
+            />
+            <span>Pilih Semua ({safeItems.length})</span>
+          </label>
+          <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+            {selectedIds.size > 0 ? `${selectedIds.size} dipilih` : 'Pilih massal'}
+          </span>
+        </div>
+
+        {safeItems.map((item, index) => {
+          const isChecked = selectedIds.has(item.inventory_id);
           const isHighlighted = highlightedItemId === item.inventory_id;
           const isExceeded = item.qty_kirim > item.stok_tersedia;
 
@@ -278,24 +349,41 @@ export const TransferItemCart = React.memo(function TransferItemCart({
               className={`relative rounded-2xl border p-3.5 shadow-sm transition-all ${
                 isHighlighted
                   ? 'border-amber-400 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/20'
+                  : isChecked
+                  ? 'border-brand-400/80 bg-brand-50/50 dark:border-brand-700 dark:bg-brand-950/30'
                   : 'border-neutral-200/60 bg-white/70 backdrop-blur-md dark:border-neutral-800/60 dark:bg-neutral-900/70'
               }`}
             >
               <button
+                type="button"
+                aria-label={`Hapus ${item.nama_barang}`}
                 onClick={() => removeItem(item.inventory_id)}
                 className="absolute top-3 right-3 rounded-xl p-1.5 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-900/30 dark:hover:text-rose-400"
               >
                 <IconX size={18} />
               </button>
 
-              <div className="mb-2 pr-8">
-                <h4 className="font-bold text-neutral-900 dark:text-white text-sm leading-snug">
-                  {item.nama_barang}
-                </h4>
-                <p className="mt-0.5 font-mono text-xs text-neutral-500">
-                  {item.kode_barcode || 'Tanpa barcode'}
-                  {item.rak_lokasi ? ` • Rak: ${item.rak_lokasi}` : ''}
-                </p>
+              <div className="mb-2 flex items-start gap-2.5 pr-8">
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  onChange={() => {}}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSelectRow(item.inventory_id, index, e.shiftKey);
+                  }}
+                  aria-label={`Pilih ${item.nama_barang}`}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-neutral-300 accent-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-neutral-600"
+                />
+                <div className="min-w-0 flex-1">
+                  <h4 className="font-bold text-neutral-900 dark:text-white text-sm leading-snug">
+                    {item.nama_barang}
+                  </h4>
+                  <p className="mt-0.5 font-mono text-xs text-neutral-500">
+                    {item.kode_barcode || 'Tanpa barcode'}
+                    {item.rak_lokasi ? ` • Rak: ${item.rak_lokasi}` : ''}
+                  </p>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3 mb-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">

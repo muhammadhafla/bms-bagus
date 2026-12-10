@@ -31,10 +31,11 @@ import { supabase } from '@/lib/api/client';
 import { Gudang, TransferStok } from '@/types/warehouse';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/lib/auth';
-import { useTransferStore } from '@/lib/store/useTransferStore';
+import { useTransferStore, type TransferBulkQtyMode } from '@/lib/store/useTransferStore';
 import { invalidateWarehouseMutation } from '@/lib/queryKeys';
 import { WarehouseBarcodeSearch, WarehouseBarcodeSearchRef, WarehouseSearchResultItem } from '@/components/warehouse/WarehouseBarcodeSearch';
 import { TransferItemCart } from '@/components/warehouse/TransferItemCart';
+import { TransferBulkActionBar } from '@/components/warehouse/TransferBulkActionBar';
 import { TransferCheckoutPanel } from '@/components/warehouse/TransferCheckoutPanel';
 import { useTransferShortcuts } from '@/components/warehouse/useTransferShortcuts';
 import { useTransferTableNavigation } from '@/components/warehouse/useTransferTableNavigation';
@@ -93,6 +94,10 @@ function NewTransferContent() {
     updateQty,
     updateCatatan,
     removeItem,
+    bulkUpdateQty,
+    bulkSetMaxQty,
+    bulkUpdateCatatan,
+    bulkRemoveItems,
     reset,
     clearItemsOnly,
     getTotalItems,
@@ -107,6 +112,9 @@ function NewTransferContent() {
   const { submitting, runWithLock } = useSubmitLock();
   const [createdTransfer, setCreatedTransfer] = useState<TransferStok | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const lastClickedIndexRef = useRef<number | null>(null);
+  const [showBulkRemoveConfirm, setShowBulkRemoveConfirm] = useState(false);
 
   // Fetch Gudang List
   const { data: gudangRes } = useQuery({
@@ -184,6 +192,151 @@ function NewTransferContent() {
       return () => clearTimeout(timer);
     }
   }, [highlightedItemId, setHighlightedItemId]);
+
+  // Sinkronkan selectedIds saat item berubah / di-reset
+  useEffect(() => {
+    if (items.length === 0) {
+      lastClickedIndexRef.current = null;
+    }
+    const validIds = new Set(items.map((it) => it.inventory_id));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (validIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [items]);
+
+  const handleToggleSelectRow = useCallback(
+    (inventoryId: string, index: number, shiftKey: boolean) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (
+          shiftKey &&
+          lastClickedIndexRef.current !== null &&
+          items[lastClickedIndexRef.current]
+        ) {
+          const start = Math.min(lastClickedIndexRef.current, index);
+          const end = Math.max(lastClickedIndexRef.current, index);
+          const shouldSelect = !prev.has(inventoryId);
+          for (let i = start; i <= end; i++) {
+            const key = items[i]?.inventory_id;
+            if (key) {
+              if (shouldSelect) next.add(key);
+              else next.delete(key);
+            }
+          }
+        } else {
+          if (next.has(inventoryId)) next.delete(inventoryId);
+          else next.add(inventoryId);
+        }
+        return next;
+      });
+      lastClickedIndexRef.current = index;
+    },
+    [items],
+  );
+
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectedIds((prev) => {
+      const allKeys = items.map((it) => it.inventory_id);
+      if (allKeys.length > 0 && allKeys.every((k) => prev.has(k))) {
+        return new Set();
+      }
+      return new Set(allKeys);
+    });
+  }, [items]);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+    lastClickedIndexRef.current = null;
+  }, []);
+
+  const handleBulkApplyQty = useCallback(
+    (value: number, mode: TransferBulkQtyMode) => {
+      const targetIds = Array.from(selectedIds);
+      if (targetIds.length === 0) return;
+
+      const {
+        updatedCount,
+        clampedIds,
+        clampedNames,
+        skippedZeroStockIds,
+        skippedZeroStockNames,
+      } = bulkUpdateQty(targetIds, value, mode);
+
+      const formatPreview = (names: string[]) =>
+        `${names.slice(0, 2).join(', ')}${names.length > 2 ? ', ...' : ''}`;
+
+      if (clampedIds.length > 0 || skippedZeroStockIds.length > 0) {
+        const parts: string[] = [];
+        if (updatedCount > 0) {
+          parts.push(`Qty diperbarui untuk ${updatedCount} barang.`);
+        }
+        if (clampedIds.length > 0) {
+          parts.push(
+            `${clampedIds.length} barang disesuaikan ke stok tersedia (${formatPreview(clampedNames)}).`,
+          );
+        }
+        if (skippedZeroStockIds.length > 0) {
+          parts.push(
+            `${skippedZeroStockIds.length} barang dilewati karena stok asal kosong (${formatPreview(skippedZeroStockNames)}).`,
+          );
+        }
+        toast.warning(parts.join(' '));
+      } else if (updatedCount > 0) {
+        toast.success(`Qty berhasil diterapkan ke ${updatedCount} barang`);
+      }
+    },
+    [selectedIds, bulkUpdateQty],
+  );
+
+  const handleBulkSetMaxQty = useCallback(() => {
+    const targetIds = Array.from(selectedIds);
+    if (targetIds.length === 0) return;
+
+    const { updatedCount, skippedZeroStockIds, skippedZeroStockNames } = bulkSetMaxQty(targetIds);
+    if (skippedZeroStockIds.length > 0) {
+      const preview = `${skippedZeroStockNames.slice(0, 2).join(', ')}${skippedZeroStockNames.length > 2 ? ', ...' : ''}`;
+      toast.warning(
+        updatedCount > 0
+          ? `Qty ${updatedCount} barang dipenuhkan ke stok tersedia. ${skippedZeroStockIds.length} barang stok kosong dilewati (${preview}).`
+          : `${skippedZeroStockIds.length} barang dilewati karena stok asal kosong (${preview}).`,
+      );
+    } else if (updatedCount > 0) {
+      toast.success(`Qty ${updatedCount} barang dipenuhkan ke stok tersedia`);
+    }
+  }, [selectedIds, bulkSetMaxQty]);
+
+  const handleBulkApplyCatatan = useCallback(
+    (nextCatatan: string) => {
+      const targetIds = Array.from(selectedIds);
+      if (targetIds.length === 0) return;
+
+      const updatedCount = bulkUpdateCatatan(targetIds, nextCatatan);
+      if (updatedCount > 0) {
+        toast.success(`Catatan diterapkan ke ${updatedCount} barang`);
+      }
+    },
+    [selectedIds, bulkUpdateCatatan],
+  );
+
+  const handleBulkClearCatatan = useCallback(() => {
+    const targetIds = Array.from(selectedIds);
+    if (targetIds.length === 0) return;
+
+    const updatedCount = bulkUpdateCatatan(targetIds, '');
+    if (updatedCount > 0) {
+      toast.info(`Catatan dikosongkan untuk ${updatedCount} barang`);
+    }
+  }, [selectedIds, bulkUpdateCatatan]);
 
   // Handle warehouse origin change with confirmation
   const handleOriginWarehouseChange = (newGudangId: string) => {
@@ -263,6 +416,31 @@ function NewTransferContent() {
     focusInput: focusSearchInput,
   });
 
+  const executeBulkRemove = useCallback(() => {
+    const targetIds = Array.from(selectedIds);
+    if (targetIds.length === 0) return;
+
+    const removedCount = bulkRemoveItems(targetIds);
+    setSelectedIds(new Set());
+    lastClickedIndexRef.current = null;
+    setShowBulkRemoveConfirm(false);
+    setSelectedIndex(null);
+    setEditMode(null);
+    if (removedCount > 0) {
+      toast.info(`${removedCount} barang dihapus dari daftar kirim`);
+    }
+    focusSearchInput();
+  }, [selectedIds, bulkRemoveItems, focusSearchInput, setSelectedIndex, setEditMode]);
+
+  const handleRequestBulkRemove = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    if (selectedIds.size === 1) {
+      executeBulkRemove();
+      return;
+    }
+    setShowBulkRemoveConfirm(true);
+  }, [selectedIds.size, executeBulkRemove]);
+
   // Submit Mutation
   const submitTransfer = async (autoKirim: boolean) => {
     if (!gudangAsalId || !gudangTujuanId) {
@@ -334,6 +512,7 @@ function NewTransferContent() {
   const isAnyModalOpen =
     showResetConfirm ||
     showWarehouseChangeConfirm ||
+    showBulkRemoveConfirm ||
     showSuccessModal ||
     isBottomSheetOpen;
 
@@ -349,6 +528,8 @@ function NewTransferContent() {
     handleSimpan: () => submitTransfer(true),
     submitting,
     enabled: !isAnyModalOpen,
+    hasSelection: selectedIds.size > 0,
+    onClearSelection: handleClearSelection,
   });
 
   const gudangAsalNama =
@@ -476,6 +657,16 @@ function NewTransferContent() {
           )}
         </div>
 
+        <TransferBulkActionBar
+          selectedCount={selectedIds.size}
+          onApplyQty={handleBulkApplyQty}
+          onSetMaxQty={handleBulkSetMaxQty}
+          onApplyCatatan={handleBulkApplyCatatan}
+          onClearCatatan={handleBulkClearCatatan}
+          onRemoveSelected={handleRequestBulkRemove}
+          onClearSelection={handleClearSelection}
+        />
+
         {/* Main Cart Table Area */}
         <div className="shadow-elevated mb-5 flex min-h-[350px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
           <TransferItemCart
@@ -491,6 +682,9 @@ function NewTransferContent() {
             removeItem={removeItem}
             updateQty={updateQty}
             updateCatatan={updateCatatan}
+            selectedIds={selectedIds}
+            onToggleSelectRow={handleToggleSelectRow}
+            onToggleSelectAll={handleToggleSelectAll}
             highlightedItemId={highlightedItemId}
           />
         </div>
@@ -513,6 +707,18 @@ function NewTransferContent() {
           setCatatan={setCatatan}
           tanggalKirim={tanggalKirim}
           setTanggalKirim={setTanggalKirim}
+        />
+
+        {/* Modal: Confirm Bulk Remove Items */}
+        <ConfirmDialog
+          isOpen={showBulkRemoveConfirm}
+          title="Hapus Barang Terpilih"
+          message={`Apakah Anda yakin ingin menghapus ${selectedIds.size} barang yang dipilih dari daftar kirim?`}
+          confirmLabel="Ya, Hapus"
+          cancelLabel="Batal"
+          onConfirm={executeBulkRemove}
+          onCancel={() => setShowBulkRemoveConfirm(false)}
+          danger
         />
 
         {/* Modal: Confirm Reset Cart (F6) */}

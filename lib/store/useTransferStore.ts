@@ -13,6 +13,22 @@ export interface TransferCartItem {
   rak_lokasi?: string | null;
 }
 
+export type TransferBulkQtyMode = 'fixed' | 'percent';
+
+export interface BulkQtyUpdateResult {
+  updatedCount: number;
+  clampedIds: string[];
+  clampedNames: string[];
+  skippedZeroStockIds: string[];
+  skippedZeroStockNames: string[];
+}
+
+export interface BulkMaxQtyResult {
+  updatedCount: number;
+  skippedZeroStockIds: string[];
+  skippedZeroStockNames: string[];
+}
+
 interface TransferStore {
   items: TransferCartItem[];
   gudangAsalId: string;
@@ -44,6 +60,14 @@ interface TransferStore {
   updateQty: (inventory_id: string, qty: number) => void;
   updateCatatan: (inventory_id: string, catatan: string) => void;
   removeItem: (inventory_id: string) => void;
+  bulkUpdateQty: (
+    inventoryIds: string[],
+    value: number,
+    mode: TransferBulkQtyMode,
+  ) => BulkQtyUpdateResult;
+  bulkSetMaxQty: (inventoryIds: string[]) => BulkMaxQtyResult;
+  bulkUpdateCatatan: (inventoryIds: string[], catatan: string) => number;
+  bulkRemoveItems: (inventoryIds: string[]) => number;
   reset: () => void;
   clearItemsOnly: () => void;
 
@@ -179,6 +203,141 @@ export const useTransferStore = create<TransferStore>()(
         set((state) => ({
           items: state.items.filter((item) => item.inventory_id !== inventory_id),
         }));
+      },
+
+      bulkUpdateQty: (inventoryIds: string[], value: number, mode: TransferBulkQtyMode) => {
+        const emptyResult: BulkQtyUpdateResult = {
+          updatedCount: 0,
+          clampedIds: [],
+          clampedNames: [],
+          skippedZeroStockIds: [],
+          skippedZeroStockNames: [],
+        };
+        if (inventoryIds.length === 0 || !Number.isFinite(value) || value <= 0) {
+          return emptyResult;
+        }
+
+        const targetSet = new Set(inventoryIds);
+        const clampedIds: string[] = [];
+        const clampedNames: string[] = [];
+        const skippedZeroStockIds: string[] = [];
+        const skippedZeroStockNames: string[] = [];
+        let updatedCount = 0;
+
+        set((state) => ({
+          items: state.items.map((item) => {
+            if (!targetSet.has(item.inventory_id)) return item;
+
+            if (item.stok_tersedia <= 0) {
+              skippedZeroStockIds.push(item.inventory_id);
+              skippedZeroStockNames.push(item.nama_barang);
+              return item;
+            }
+
+            const rawTarget =
+              mode === 'fixed'
+                ? Math.max(1, Math.round(value))
+                : Math.max(1, Math.round((item.qty_kirim * value) / 100));
+            const nextQty = Math.min(rawTarget, item.stok_tersedia);
+
+            if (rawTarget > item.stok_tersedia) {
+              clampedIds.push(item.inventory_id);
+              clampedNames.push(item.nama_barang);
+            }
+
+            updatedCount += 1;
+            return { ...item, qty_kirim: nextQty };
+          }),
+        }));
+
+        return {
+          updatedCount,
+          clampedIds,
+          clampedNames,
+          skippedZeroStockIds,
+          skippedZeroStockNames,
+        };
+      },
+
+      bulkSetMaxQty: (inventoryIds: string[]) => {
+        if (inventoryIds.length === 0) {
+          return {
+            updatedCount: 0,
+            skippedZeroStockIds: [],
+            skippedZeroStockNames: [],
+          };
+        }
+
+        const targetSet = new Set(inventoryIds);
+        const skippedZeroStockIds: string[] = [];
+        const skippedZeroStockNames: string[] = [];
+        let updatedCount = 0;
+
+        set((state) => ({
+          items: state.items.map((item) => {
+            if (!targetSet.has(item.inventory_id)) return item;
+
+            if (item.stok_tersedia <= 0) {
+              skippedZeroStockIds.push(item.inventory_id);
+              skippedZeroStockNames.push(item.nama_barang);
+              return item;
+            }
+
+            updatedCount += 1;
+            return { ...item, qty_kirim: item.stok_tersedia };
+          }),
+        }));
+
+        return {
+          updatedCount,
+          skippedZeroStockIds,
+          skippedZeroStockNames,
+        };
+      },
+
+      bulkUpdateCatatan: (inventoryIds: string[], catatan: string) => {
+        if (inventoryIds.length === 0) return 0;
+
+        const targetSet = new Set(inventoryIds);
+        const cleaned = catatan.trim();
+        let updatedCount = 0;
+
+        set((state) => ({
+          items: state.items.map((item) => {
+            if (!targetSet.has(item.inventory_id)) return item;
+            updatedCount += 1;
+            return { ...item, catatan: cleaned };
+          }),
+        }));
+
+        return updatedCount;
+      },
+
+      bulkRemoveItems: (inventoryIds: string[]) => {
+        if (inventoryIds.length === 0) return 0;
+
+        const targetSet = new Set(inventoryIds);
+        let removedCount = 0;
+
+        set((state) => {
+          const nextItems = state.items.filter((item) => {
+            if (targetSet.has(item.inventory_id)) {
+              removedCount += 1;
+              return false;
+            }
+            return true;
+          });
+          const nextHighlight =
+            state.highlightedItemId && targetSet.has(state.highlightedItemId)
+              ? null
+              : state.highlightedItemId;
+          return {
+            items: nextItems,
+            highlightedItemId: nextHighlight,
+          };
+        });
+
+        return removedCount;
       },
 
       reset: () => {

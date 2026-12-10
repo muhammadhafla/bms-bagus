@@ -62,4 +62,32 @@ describe('useTransferShortcuts', () => {
     fireEvent.keyDown(document.body, { key: 'F9', code: 'F9', repeat: false });
     expect(handleSimpan).not.toHaveBeenCalled();
   });
+
+  it('clears bulk selection on Escape when hasSelection is true', () => {
+    const setSelectedIndex = vi.fn();
+    const setEditMode = vi.fn();
+    const onClearSelection = vi.fn();
+
+    renderHook(() =>
+      useTransferShortcuts({
+        items: mockItems,
+        setSelectedIndex,
+        setEditMode,
+        setEditValue: vi.fn(),
+        removeItem: vi.fn(),
+        selectedIndex: 0,
+        setShowResetConfirm: vi.fn(),
+        handleSimpan: vi.fn(),
+        submitting: false,
+        enabled: true,
+        hasSelection: true,
+        onClearSelection,
+      }),
+    );
+
+    fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
+    expect(setEditMode).toHaveBeenCalledWith(null);
+    expect(setSelectedIndex).toHaveBeenCalledWith(null);
+    expect(onClearSelection).toHaveBeenCalledTimes(1);
+  });
 });

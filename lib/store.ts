@@ -36,6 +36,7 @@ function isTargetCartItem(items: CartItem[], item: CartItem, targetId: string): 
 interface PembelianStore {
   items: CartItem[];
   supplierId: string | null;
+  gudangId: string | null;
   tanggal: string;
   nomorNota: string;
   totalSupplier: number;
@@ -66,6 +67,7 @@ interface PembelianStore {
   updateHargaJual: (id: string, harga: number) => void;
   removeItem: (id: string) => void;
   setSupplier: (id: string | null) => void;
+  setGudangId: (id: string | null) => void;
   setTanggal: (tanggal: string) => void;
   setNomorNota: (nota: string) => void;
   setTotalSupplier: (total: number) => void;
@@ -84,6 +86,7 @@ export const usePembelianStore = create<PembelianStore>()(
     (set, get) => ({
       items: [],
       supplierId: null,
+      gudangId: null,
       tanggal: getLocalDateString(),
       nomorNota: '',
       totalSupplier: 0,
@@ -134,6 +137,7 @@ export const usePembelianStore = create<PembelianStore>()(
             };
           }),
           supplierId: pembelian.supplier_id,
+          gudangId: pembelian.gudang_id ?? null,
           tanggal: pembelian.tanggal,
           nomorNota: pembelian.nomor_nota || '',
           totalSupplier: pembelian.total_supplier || 0,
@@ -308,6 +312,7 @@ export const usePembelianStore = create<PembelianStore>()(
         })),
 
       setSupplier: (id) => set({ supplierId: id }),
+      setGudangId: (id) => set({ gudangId: id }),
       setTanggal: (tanggal) => set({ tanggal }),
       setNomorNota: (nota) => set({ nomorNota: nota }),
       setTotalSupplier: (total) => set({ totalSupplier: total }),
@@ -328,6 +333,7 @@ export const usePembelianStore = create<PembelianStore>()(
         set({
           items: [],
           supplierId: null,
+          gudangId: null,
           tanggal: getLocalDateString(),
           nomorNota: '',
           totalSupplier: 0,

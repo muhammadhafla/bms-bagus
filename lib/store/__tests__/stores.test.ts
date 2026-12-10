@@ -98,6 +98,50 @@ describe('useTransferStore & useBulkPrintStore', () => {
       useTransferStore.getState().updateQty('inv-1', 0);
       expect(useTransferStore.getState().items).toHaveLength(0);
     });
+
+    it('prefills from pembelian, clears source link, and resets source metadata on reset()', () => {
+      useTransferStore.getState().prefillFromPembelian({
+        pembelianId: 'pemb-1',
+        pembelianLabel: 'Nota INV-01',
+        gudangAsalId: 'g-pusat',
+        gudangTujuanId: 'g-pusat',
+        catatan: 'Dari Pembelian Nota INV-01',
+        items: [
+          {
+            inventory_id: 'inv-1',
+            nama_barang: 'Buku',
+            kode_barcode: '111',
+            unit: 'pcs',
+            stok_tersedia: 10,
+            qty_kirim: 4,
+            catatan: '',
+          },
+        ],
+      });
+
+      const prefilled = useTransferStore.getState();
+      expect(prefilled.sourcePembelianId).toBe('pemb-1');
+      expect(prefilled.sourcePembelianLabel).toBe('Nota INV-01');
+      expect(prefilled.gudangAsalId).toBe('g-pusat');
+      expect(prefilled.gudangTujuanId).toBe('');
+      expect(prefilled.items).toHaveLength(1);
+
+      useTransferStore.getState().clearSourcePembelian();
+      expect(useTransferStore.getState().sourcePembelianId).toBeNull();
+      expect(useTransferStore.getState().sourcePembelianLabel).toBeNull();
+
+      useTransferStore.getState().prefillFromPembelian({
+        pembelianId: 'pemb-2',
+        pembelianLabel: 'Nota INV-02',
+        gudangAsalId: 'g-pusat',
+        catatan: 'Dari Pembelian Nota INV-02',
+        items: [],
+      });
+      useTransferStore.getState().reset();
+      expect(useTransferStore.getState().sourcePembelianId).toBeNull();
+      expect(useTransferStore.getState().sourcePembelianLabel).toBeNull();
+      expect(useTransferStore.getState().catatan).toBe('');
+    });
   });
 
   describe('useBulkPrintStore', () => {

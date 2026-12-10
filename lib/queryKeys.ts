@@ -31,6 +31,9 @@ export const queryKeys = {
       ['warehouse-stocks', gudangId, filters] as const,
     outbounds: ['warehouse-outbounds'] as const,
     transfers: ['warehouse-transfers'] as const,
+    transfersByPembelianAll: ['warehouse-transfers-by-pembelian'] as const,
+    transfersByPembelian: (pembelianId: string | null) =>
+      ['warehouse-transfers-by-pembelian', pembelianId] as const,
     summary: ['warehouse-summary'] as const,
   },
 
@@ -159,6 +162,9 @@ export const queryKeys = {
   warehouseOps: {
     masterList: ['warehouse-list-master'] as const,
     transfers: ['warehouse-transfers'] as const,
+    transfersByPembelianAll: ['warehouse-transfers-by-pembelian'] as const,
+    transfersByPembelian: (pembelianId: string | null) =>
+      ['warehouse-transfers-by-pembelian', pembelianId] as const,
     outbounds: ['warehouse-outbounds'] as const,
     summary: ['warehouse-summary'] as const,
   },
@@ -240,7 +246,9 @@ export async function invalidateWarehouseMutation(client: QueryInvalidator) {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.warehouse.stocksAll }),
     client.invalidateQueries({ queryKey: queryKeys.warehouseOps.transfers }),
+    client.invalidateQueries({ queryKey: queryKeys.warehouseOps.transfersByPembelianAll }),
     client.invalidateQueries({ queryKey: queryKeys.warehouseOps.outbounds }),
     client.invalidateQueries({ queryKey: queryKeys.warehouseOps.summary }),
+    client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseDetailAll }),
   ]);
 }

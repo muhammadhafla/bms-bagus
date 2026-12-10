@@ -2765,6 +2765,7 @@ export type Database = {
           id: string
           kurir_pengirim: string | null
           nomor_transfer: string
+          pembelian_id: string | null
           received_by: string | null
           status: Database["public"]["Enums"]["status_transfer"]
           tanggal_kirim: string | null
@@ -2782,6 +2783,7 @@ export type Database = {
           id?: string
           kurir_pengirim?: string | null
           nomor_transfer: string
+          pembelian_id?: string | null
           received_by?: string | null
           status?: Database["public"]["Enums"]["status_transfer"]
           tanggal_kirim?: string | null
@@ -2798,6 +2800,7 @@ export type Database = {
           id?: string
           kurir_pengirim?: string | null
           nomor_transfer?: string
+          pembelian_id?: string | null
           received_by?: string | null
           status?: Database["public"]["Enums"]["status_transfer"]
           tanggal_kirim?: string | null
@@ -2845,6 +2848,13 @@ export type Database = {
             columns: ["gudang_tujuan_id"]
             isOneToOne: false
             referencedRelation: "gudang"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transfer_stok_pembelian_id_fkey"
+            columns: ["pembelian_id"]
+            isOneToOne: false
+            referencedRelation: "pembelian"
             referencedColumns: ["id"]
           },
           {
@@ -3300,6 +3310,19 @@ export type Database = {
           p_gudang_tujuan_id: string
           p_items?: Json
           p_kurir_pengirim?: string
+          p_user?: string
+        }
+        Returns: Json
+      }
+      create_transfer_stok_batch_v2: {
+        Args: {
+          p_auto_kirim?: boolean
+          p_catatan?: string
+          p_gudang_asal_id: string
+          p_gudang_tujuan_id: string
+          p_items?: Json
+          p_kurir_pengirim?: string
+          p_pembelian_id?: string
           p_user?: string
         }
         Returns: Json

@@ -1,10 +1,15 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { purchasesApi, PembelianItem } from '@/lib/api/pembelian';
+import { gudangApi, transferStokApi } from '@/lib/api/warehouse';
 import { inventoryApi } from '@/lib/api';
 import { useBulkPrintStore } from '@/lib/store';
+import { useTransferStore } from '@/lib/store/useTransferStore';
+import { useAuthStore } from '@/lib/auth';
+import type { Gudang, TransferStok } from '@/types/warehouse';
 import { formatCurrency, formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
 import { queryKeys } from '@/lib/queryKeys';
 import { useQuery } from '@tanstack/react-query';
@@ -14,9 +19,20 @@ import {
   IconEdit,
   IconSearch,
   IconX,
+  IconTruckDelivery,
+  IconArrowRight,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOver } from '@/components/ui/SlideOver';
+import { renderTransferStatusBadge } from '@/app/(main)/warehouse/transfers/_components/TransferStatusBadge';
+import {
+  aggregatePurchaseItems,
+  buildPurchaseTransferPrefill,
+  calculateRemainingTransferQty,
+  canUserTransferFromWarehouse,
+  formatPrefillWarningMessage,
+} from '@/lib/utils/purchase-to-transfer';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
 
 interface PembelianRecord {
@@ -93,10 +109,28 @@ export function RiwayatPembelianTab({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [slideOverOpen, setSlideOverOpen] = useState(false);
   const [itemSearch, setItemSearch] = useState('');
+  const [showFullTransferConfirm, setShowFullTransferConfirm] = useState(false);
+  const [showOverwriteDraftConfirm, setShowOverwriteDraftConfirm] = useState(false);
+  const [pendingForceFull, setPendingForceFull] = useState(false);
+  const [preparingTransfer, setPreparingTransfer] = useState(false);
 
   const router = useRouter();
+  const isAdmin = useAuthStore((s) => s.isAdmin);
+  const hasRole = useAuthStore((s) => s.hasRole);
+  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const profile = useAuthStore((s) => s.profile);
   const resetBulkPrint = useBulkPrintStore((state) => state.reset);
   const addBulkPrintItem = useBulkPrintStore((state) => state.addItem);
+
+  const { data: gudangRes } = useQuery({
+    queryKey: queryKeys.warehouse.list,
+    queryFn: () => gudangApi.getAll({ activeOnly: true }),
+  });
+  const gudangList: Gudang[] = useMemo(() => gudangRes?.data || [], [gudangRes?.data]);
+  const defaultGudang = useMemo(
+    () => gudangList.find((g) => g.is_default) || gudangList[0] || null,
+    [gudangList],
+  );
 
   const { data: detail, isLoading: detailLoading, error: queryError } = useQuery({
     queryKey: queryKeys.transactions.purchaseDetail(selectedId),
@@ -111,6 +145,38 @@ export function RiwayatPembelianTab({
   });
 
   const detailError = queryError ? queryError.message : null;
+
+  const { data: linkedTransfers = [], isLoading: linkedTransfersLoading } = useQuery({
+    queryKey: queryKeys.warehouseOps.transfersByPembelian(selectedId),
+    queryFn: async () => {
+      if (!selectedId) return [] as TransferStok[];
+      const res = await transferStokApi.getByPembelianId(selectedId);
+      if (res.error) throw res.error;
+      return res.data || [];
+    },
+    enabled: slideOverOpen && !!selectedId,
+    staleTime: 0,
+  });
+
+  const transferSummary = useMemo(
+    () =>
+      calculateRemainingTransferQty(
+        aggregatePurchaseItems(detail?.items || []),
+        linkedTransfers,
+      ),
+    [detail?.items, linkedTransfers],
+  );
+
+  const canTransferSelected = useMemo(() => {
+    if (!detail || !detail.items || detail.items.length === 0) return false;
+    return canUserTransferFromWarehouse({
+      isAdmin: isAdmin(),
+      hasAnyRole,
+      userGudangId: profile?.default_gudang_id,
+      sourceGudangId: detail.gudang_id || defaultGudang?.id || null,
+      activeWarehouseCount: gudangList.length,
+    });
+  }, [detail, isAdmin, hasAnyRole, profile?.default_gudang_id, defaultGudang?.id, gudangList.length]);
 
   const detailItems = detail?.items;
   const filteredItems = useMemo(() => {
@@ -134,6 +200,75 @@ export function RiwayatPembelianTab({
     // Optionally we can wait a bit before clearing ID to let slideover close animation play
     setTimeout(() => setSelectedId(null), 300);
   };
+
+  const executeTransferFromHistory = useCallback(
+    async (forceFullFallback: boolean) => {
+      if (!detail || !detail.items || detail.items.length === 0) return;
+      setPreparingTransfer(true);
+      try {
+        const prefill = await buildPurchaseTransferPrefill({
+          pembelian: {
+            id: detail.id,
+            nomorNota: detail.nomor_nota,
+            supplierNama: detail.supplier_nama,
+            tanggal: detail.tanggal,
+            gudangId: detail.gudang_id,
+            items: detail.items,
+          },
+          existingTransfers: linkedTransfers,
+          fallbackGudangId: defaultGudang?.id || '',
+          forceFullFallback,
+          includeSupplierInLabel: isAdmin() || hasRole('finance'),
+        });
+
+        if (prefill.items.length === 0) {
+          toast.error(
+            formatPrefillWarningMessage(prefill.warnings) ||
+              'Tidak ada barang dengan stok tersedia untuk ditransfer.',
+          );
+          return;
+        }
+
+        useTransferStore.getState().prefillFromPembelian({
+          pembelianId: prefill.pembelianId,
+          pembelianLabel: prefill.pembelianLabel,
+          gudangAsalId: prefill.gudangAsalId,
+          catatan: prefill.catatan,
+          items: prefill.items,
+        });
+
+        const warnMsg = formatPrefillWarningMessage(prefill.warnings);
+        if (warnMsg) {
+          toast.warning(warnMsg);
+        }
+
+        setShowFullTransferConfirm(false);
+        setShowOverwriteDraftConfirm(false);
+        handleCloseSlideOver();
+        router.push('/warehouse/transfers/new');
+      } catch (err: any) {
+        toast.error(err?.message || 'Gagal menyiapkan data transfer stok');
+      } finally {
+        setPreparingTransfer(false);
+      }
+    },
+    [detail, linkedTransfers, defaultGudang?.id, isAdmin, hasRole, router],
+  );
+
+  const handleClickTransfer = useCallback(() => {
+    if (!detail) return;
+    if (transferSummary.isFullyTransferred) {
+      setPendingForceFull(true);
+      setShowFullTransferConfirm(true);
+      return;
+    }
+    if (useTransferStore.getState().items.length > 0) {
+      setPendingForceFull(false);
+      setShowOverwriteDraftConfirm(true);
+      return;
+    }
+    void executeTransferFromHistory(false);
+  }, [detail, transferSummary.isFullyTransferred, executeTransferFromHistory]);
 
   const handleCetakLabel = async () => {
     if (!detail || !detail.items || detail.items.length === 0) return;
@@ -483,6 +618,58 @@ export function RiwayatPembelianTab({
                 </div>
               )}
 
+              {/* Seksi Transfer Stok Terkait */}
+              <div className="rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <IconTruckDelivery className="text-brand-600 dark:text-brand-400 h-4 w-4" />
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
+                      Transfer Stok Terkait
+                    </h3>
+                  </div>
+                  {transferSummary.totalQtyBeli > 0 && (
+                    <span className="inline-flex items-center rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-neutral-700 tabular-nums dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                      {transferSummary.totalQtyTransferred} / {transferSummary.totalQtyBeli} unit ditransfer
+                    </span>
+                  )}
+                </div>
+
+                {linkedTransfersLoading ? (
+                  <p className="text-xs text-neutral-500">Memuat riwayat transfer...</p>
+                ) : linkedTransfers.length > 0 ? (
+                  <div className="space-y-2">
+                    {linkedTransfers.map((trf) => (
+                      <button
+                        key={trf.id}
+                        type="button"
+                        onClick={() => {
+                          handleCloseSlideOver();
+                          router.push(`/warehouse/transfers?detailId=${trf.id}`);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 text-left transition-colors hover:border-brand-400 hover:bg-brand-50/30 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-brand-700"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-neutral-900 dark:text-white">
+                              {trf.nomor_transfer}
+                            </span>
+                            {renderTransferStatusBadge(trf.status)}
+                          </div>
+                          <p className="mt-1 truncate text-xs text-neutral-500 dark:text-neutral-400">
+                            Tujuan: <strong className="text-neutral-700 dark:text-neutral-200">{trf.gudang_tujuan?.nama || '-'}</strong> • {trf.total_items || 0} item ({trf.total_qty_kirim || 0} pcs)
+                          </p>
+                        </div>
+                        <IconArrowRight className="h-4 w-4 shrink-0 text-neutral-400" />
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-neutral-500 italic dark:text-neutral-400">
+                    Belum ada transfer stok yang ditautkan ke nota pembelian ini.
+                  </p>
+                )}
+              </div>
+
               <div>
                 <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2">
@@ -613,7 +800,7 @@ export function RiwayatPembelianTab({
                 )}
               </div>
 
-              <div className="flex flex-row justify-end gap-2 border-t border-neutral-200 pt-4 sm:gap-3 dark:border-neutral-800">
+              <div className="flex flex-row flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4 sm:gap-3 dark:border-neutral-800">
                 <Button
                   variant="secondary"
                   className="flex-1 !px-2 !text-xs whitespace-nowrap sm:flex-none sm:!px-4 sm:!text-sm"
@@ -625,6 +812,17 @@ export function RiwayatPembelianTab({
                 >
                   Revisi Transaksi
                 </Button>
+                {canTransferSelected && (
+                  <Button
+                    variant="secondary"
+                    className="flex-1 !px-2 !text-xs whitespace-nowrap sm:flex-none sm:!px-4 sm:!text-sm"
+                    disabled={preparingTransfer || linkedTransfersLoading}
+                    onClick={handleClickTransfer}
+                    leftIcon={<IconTruckDelivery className="h-3 w-3 sm:h-4 sm:w-4" />}
+                  >
+                    {preparingTransfer ? 'Menyiapkan...' : 'Transfer ke Gudang Lain'}
+                  </Button>
+                )}
                 <Button
                   onClick={handleCetakLabel}
                   variant="primary"
@@ -638,6 +836,42 @@ export function RiwayatPembelianTab({
           )}
         </div>
       </SlideOver>
+
+      <ConfirmDialog
+        isOpen={showFullTransferConfirm}
+        title="Nota Sudah Ditransfer 100%"
+        message="Seluruh kuantitas barang pada nota pembelian ini sudah ditransfer melalui dokumen transfer aktif sebelumnya. Tetap buat transfer baru berdasarkan stok gudang saat ini?"
+        confirmLabel="Ya, Tetap Buat Transfer"
+        cancelLabel="Batal"
+        isLoading={preparingTransfer}
+        onConfirm={() => {
+          setShowFullTransferConfirm(false);
+          if (useTransferStore.getState().items.length > 0) {
+            setPendingForceFull(true);
+            setShowOverwriteDraftConfirm(true);
+            return;
+          }
+          void executeTransferFromHistory(true);
+        }}
+        onCancel={() => {
+          setShowFullTransferConfirm(false);
+          setPendingForceFull(false);
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={showOverwriteDraftConfirm}
+        title="Timpa Draft Transfer?"
+        message={`Keranjang transfer stok saat ini masih berisi ${useTransferStore.getState().items.length} barang. Timpa daftar tersebut dengan barang dari nota pembelian ini?`}
+        confirmLabel="Ya, Timpa & Lanjutkan"
+        cancelLabel="Batal"
+        isLoading={preparingTransfer}
+        onConfirm={() => void executeTransferFromHistory(pendingForceFull)}
+        onCancel={() => {
+          setShowOverwriteDraftConfirm(false);
+          setPendingForceFull(false);
+        }}
+      />
     </>
   );
 }

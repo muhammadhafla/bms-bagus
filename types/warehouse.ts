@@ -83,6 +83,7 @@ export interface TransferStok {
   tanggal_terima?: string | null;
   kurir_pengirim?: string | null;
   catatan?: string | null;
+  pembelian_id?: string | null;
   created_by?: string | null;
   approved_by?: string | null;
   received_by?: string | null;
@@ -90,6 +91,12 @@ export interface TransferStok {
   updated_at: string;
   gudang_asal?: Gudang;
   gudang_tujuan?: Gudang;
+  pembelian?: {
+    id: string;
+    nomor_nota?: string | null;
+    supplier_nama?: string | null;
+    tanggal?: string | null;
+  } | null;
   created_by_profile?: { id: string; nama: string };
   approved_by_profile?: { id: string; nama: string };
   received_by_profile?: { id: string; nama: string };

@@ -12,6 +12,8 @@ import {
   IconPlus,
   IconHistory,
   IconCheck,
+  IconReceipt,
+  IconX,
 } from '@tabler/icons-react';
 import {
   AmbientLayout,
@@ -51,17 +53,16 @@ function NewTransferContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { user, profile, hasRole, isAdmin } = useAuthStore(
+  const { user, profile, isAdmin } = useAuthStore(
     useShallow((state) => ({
       user: state.user,
       profile: state.profile,
-      hasRole: state.hasRole,
       isAdmin: state.isAdmin,
     })),
   );
-  const isSupervisorOrAdmin = isAdmin() || hasRole('kepala_cabang');
+  const canChangeOriginWarehouse = isAdmin();
 
-  const paramAsal = searchParams.get('asal') || (!isSupervisorOrAdmin ? profile?.default_gudang_id : null);
+  const paramAsal = searchParams.get('asal') || (!canChangeOriginWarehouse ? profile?.default_gudang_id : null);
   const paramBarcode = searchParams.get('itemBarcode');
   const initialParamsHandledRef = useRef(false);
 
@@ -79,12 +80,15 @@ function NewTransferContent() {
     catatan,
     tanggalKirim,
     highlightedItemId,
+    sourcePembelianId,
+    sourcePembelianLabel,
     setGudangAsalId,
     setGudangTujuanId,
     setKurir,
     setCatatan,
     setTanggalKirim,
     setHighlightedItemId,
+    clearSourcePembelian,
     addItem,
     updateQty,
     updateCatatan,
@@ -111,16 +115,31 @@ function NewTransferContent() {
   });
   const gudangList: Gudang[] = useMemo(() => gudangRes?.data || [], [gudangRes?.data]);
 
-  // Set default warehouses or handle URL params
+  // Set default warehouses or handle URL params / prefill
   useEffect(() => {
     if (gudangList.length >= 2) {
       if (paramAsal && gudangList.some((g) => g.id === paramAsal)) {
-        setGudangAsalId(paramAsal);
-        if (!gudangTujuanId || gudangTujuanId === paramAsal) {
+        if (gudangAsalId !== paramAsal) {
+          setGudangAsalId(paramAsal);
+        }
+        if (
+          !gudangTujuanId ||
+          gudangTujuanId === paramAsal ||
+          !gudangList.some((g) => g.id === gudangTujuanId)
+        ) {
           const other = gudangList.find((g) => g.id !== paramAsal);
           if (other) setGudangTujuanId(other.id);
         }
-      } else if (!gudangAsalId && !gudangTujuanId) {
+      } else if (gudangAsalId && gudangList.some((g) => g.id === gudangAsalId)) {
+        if (
+          !gudangTujuanId ||
+          gudangTujuanId === gudangAsalId ||
+          !gudangList.some((g) => g.id === gudangTujuanId)
+        ) {
+          const other = gudangList.find((g) => g.id !== gudangAsalId);
+          if (other) setGudangTujuanId(other.id);
+        }
+      } else {
         const def = gudangList.find((g) => g.is_default) || gudangList[0];
         const other = gudangList.find((g) => g.id !== def.id) || gudangList[1];
         setGudangAsalId(def.id);
@@ -174,6 +193,7 @@ function NewTransferContent() {
       setPendingGudangAsalId(newGudangId);
       setShowWarehouseChangeConfirm(true);
     } else {
+      clearSourcePembelian();
       setGudangAsalId(newGudangId);
       if (gudangTujuanId === newGudangId) {
         const other = gudangList.find((g) => g.id !== newGudangId);
@@ -185,6 +205,7 @@ function NewTransferContent() {
   const confirmWarehouseChange = () => {
     if (pendingGudangAsalId) {
       clearItemsOnly();
+      clearSourcePembelian();
       setGudangAsalId(pendingGudangAsalId);
       if (gudangTujuanId === pendingGudangAsalId) {
         const other = gudangList.find((g) => g.id !== pendingGudangAsalId);
@@ -275,6 +296,7 @@ function NewTransferContent() {
           kurir_pengirim: kurir || null,
           catatan: catatan || null,
           autoKirim,
+          pembelian_id: sourcePembelianId || null,
           items: items.map((ci) => ({
             inventory_id: ci.inventory_id,
             qty_kirim: ci.qty_kirim,
@@ -293,6 +315,7 @@ function NewTransferContent() {
         setCreatedTransfer(transferDoc);
 
         invalidateWarehouseMutation(queryClient);
+        reset();
 
         toast.success(
           autoKirim
@@ -394,7 +417,7 @@ function NewTransferContent() {
                 label="Gudang Asal (Pengirim)"
                 value={gudangAsalId}
                 onChange={handleOriginWarehouseChange}
-                disabled={!isSupervisorOrAdmin && !!profile?.default_gudang_id}
+                disabled={!canChangeOriginWarehouse && !!profile?.default_gudang_id}
                 options={gudangList.map((g) => ({
                   value: g.id,
                   label: `${g.nama} (${g.kode_gudang})`,
@@ -427,6 +450,30 @@ function NewTransferContent() {
               />
             </div>
           </div>
+
+          {sourcePembelianId && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200/80 bg-brand-50/70 px-4 py-2.5 text-xs text-brand-900 dark:border-brand-800/60 dark:bg-brand-950/40 dark:text-brand-200">
+              <div className="flex items-center gap-2.5">
+                <IconReceipt size={18} className="shrink-0 text-brand-600 dark:text-brand-400" />
+                <div>
+                  <span className="font-bold">
+                    Transfer dari Pembelian: {sourcePembelianLabel || 'Nota Pembelian'}
+                  </span>
+                  <span className="ml-2 hidden text-brand-700/80 sm:inline dark:text-brand-300/80">
+                    • Anda bebas menyesuaikan qty atau menghapus item untuk pengiriman parsial.
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={clearSourcePembelian}
+                className="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-brand-700 transition-colors hover:bg-white dark:border-brand-700 dark:bg-neutral-900/60 dark:text-brand-300"
+              >
+                <IconX size={13} />
+                Lepas Tautan
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Main Cart Table Area */}

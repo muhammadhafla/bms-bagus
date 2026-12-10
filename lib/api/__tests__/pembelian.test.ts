@@ -76,20 +76,28 @@ describe('purchasesApi & purchaseApi', () => {
   });
 
   describe('purchasesApi.getById', () => {
-    it('loads header + items and calculates selisih', async () => {
+    it('loads header + gudang + items and calculates selisih', async () => {
+      const selectPembelianMock = vi.fn(() => ({
+        eq: () => ({
+          abortSignal: () => ({
+            single: vi.fn().mockResolvedValue({
+              data: {
+                id: 'p-1',
+                total_sistem: 50000,
+                total_supplier: 45000,
+                gudang_id: 'g-2',
+                gudang: { id: 'g-2', nama: 'Gudang Cabang', kode_gudang: 'CBG' },
+              },
+              error: null,
+            }),
+          }),
+        }),
+      }));
+
       fromMock.mockImplementation((table: string) => {
         if (table === 'pembelian') {
           return {
-            select: () => ({
-              eq: () => ({
-                abortSignal: () => ({
-                  single: vi.fn().mockResolvedValue({
-                    data: { id: 'p-1', total_sistem: 50000, total_supplier: 45000 },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
+            select: selectPembelianMock,
           };
         }
         return {
@@ -114,6 +122,8 @@ describe('purchasesApi & purchaseApi', () => {
 
       const res = await purchasesApi.getById('p-1');
       expect(res.error).toBeNull();
+      expect(selectPembelianMock).toHaveBeenCalledWith('*, gudang:gudang_id(id, nama, kode_gudang)');
+      expect(res.data?.gudang?.nama).toBe('Gudang Cabang');
       expect(res.data?.selisih).toBe(-5000);
       expect(res.data?.items[0].barcode).toBe('B-01');
     });

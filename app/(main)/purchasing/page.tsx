@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useState, useCallback, useEffect, useRef, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePembelianStore, useBulkPrintStore } from '@/lib/store';
+import { useTransferStore } from '@/lib/store/useTransferStore';
 import {
   inventoryApi,
   PembelianItem,
@@ -12,6 +13,14 @@ import {
   supplierApi,
   Supplier,
 } from '@/lib/api';
+import { gudangApi, transferStokApi } from '@/lib/api/warehouse';
+import type { Gudang } from '@/types/warehouse';
+import {
+  ACTIVE_TRANSFER_EXCLUDED_STATUSES,
+  buildPurchaseTransferPrefill,
+  canUserTransferFromWarehouse,
+  formatPrefillWarningMessage,
+} from '@/lib/utils/purchase-to-transfer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys, invalidatePurchasingMutation } from '@/lib/queryKeys';
 import { InventoryItem } from '@/types/inventory';
@@ -39,6 +48,8 @@ import {
   IconArrowLeft,
   IconTrendingUp,
   IconAlertTriangle,
+  IconTruckDelivery,
+  IconBuildingWarehouse,
 } from '@tabler/icons-react';
 import { PriceInput } from '@/components/ui/PriceInput';
 import DateInput from '@/components/ui/DateInput';
@@ -104,11 +115,23 @@ function PembelianPageContent() {
     tanggal,
     nomorNota,
     setNomorNota,
+    gudangId,
+    setGudangId,
     editId,
     loadPembelian,
   } = usePembelianStore();
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [lastPurchaseItems, setLastPurchaseItems] = useState<typeof items>([]);
+  const [lastSavedPurchase, setLastSavedPurchase] = useState<{
+    id: string;
+    nomorNota: string;
+    supplierNama: string | null;
+    tanggal: string;
+    gudangId: string | null;
+    items: typeof items;
+  } | null>(null);
+  const [showTransferOverwriteConfirm, setShowTransferOverwriteConfirm] = useState(false);
+  const [preparingTransfer, setPreparingTransfer] = useState(false);
   const loadedEditIdRef = useRef<string | null>(null);
 
   // Load existing purchase if editId is provided
@@ -174,7 +197,61 @@ function PembelianPageContent() {
 
   const isAdmin = useAuthStore((state) => state.isAdmin);
   const hasRole = useAuthStore((state) => state.hasRole);
+  const hasAnyRole = useAuthStore((state) => state.hasAnyRole);
+  const profile = useAuthStore((state) => state.profile);
   const canViewHpp = isAdmin() || hasRole('finance');
+
+  const { data: gudangRes } = useQuery({
+    queryKey: queryKeys.warehouse.list,
+    queryFn: () => gudangApi.getAll({ activeOnly: true }),
+  });
+  const gudangList: Gudang[] = useMemo(() => gudangRes?.data || [], [gudangRes?.data]);
+  const defaultGudang = useMemo(
+    () => gudangList.find((g) => g.is_default) || gudangList[0] || null,
+    [gudangList],
+  );
+  const canChooseGudang = !editId && (isAdmin() || hasRole('finance'));
+
+  const effectiveGudangId = useMemo(() => {
+    if (editId) {
+      return gudangId || defaultGudang?.id || '';
+    }
+    if (!canChooseGudang) {
+      return profile?.default_gudang_id || defaultGudang?.id || '';
+    }
+    if (gudangId && gudangList.some((g) => g.id === gudangId)) {
+      return gudangId;
+    }
+    return defaultGudang?.id || '';
+  }, [editId, gudangId, canChooseGudang, profile?.default_gudang_id, defaultGudang?.id, gudangList]);
+
+  useEffect(() => {
+    if (
+      canChooseGudang &&
+      defaultGudang &&
+      (!gudangId || !gudangList.some((g) => g.id === gudangId))
+    ) {
+      setGudangId(defaultGudang.id);
+    }
+  }, [canChooseGudang, defaultGudang, gudangId, gudangList, setGudangId]);
+
+  const selectedGudangNama = useMemo(
+    () => gudangList.find((g) => g.id === effectiveGudangId)?.nama || 'Gudang Pusat',
+    [gudangList, effectiveGudangId],
+  );
+
+  const { data: editLinkedTransfersRes } = useQuery({
+    queryKey: queryKeys.warehouseOps.transfersByPembelian(editId),
+    queryFn: () => transferStokApi.getByPembelianId(editId!),
+    enabled: Boolean(editId),
+  });
+  const activeEditTransfers = useMemo(
+    () =>
+      (editLinkedTransfersRes?.data || []).filter(
+        (t) => !ACTIVE_TRANSFER_EXCLUDED_STATUSES.has(t.status),
+      ),
+    [editLinkedTransfersRes?.data],
+  );
 
   // Focus management
   const searchRef = useRef<import('@/components/inventory/SharedBarcodeSearch').SharedBarcodeSearchRef>(null);
@@ -392,6 +469,7 @@ function PembelianPageContent() {
             supplier_id: selectedSupplierId,
             tanggal,
             nomor_nota: nomorNota,
+            gudang_id: effectiveGudangId || undefined,
             items: pembelianItems as any[],
             total_supplier: totalSupplier,
             diskon_nominal: diskonGlobalNominal,
@@ -404,6 +482,14 @@ function PembelianPageContent() {
 
           toast.success('Transaksi berhasil disimpan');
           setLastPurchaseItems([...items]);
+          setLastSavedPurchase({
+            id: String(result.data?.pembelian_id || ''),
+            nomorNota,
+            supplierNama: supplier || null,
+            tanggal,
+            gudangId: effectiveGudangId || defaultGudang?.id || null,
+            items: [...items],
+          });
           setShowSuccessDialog(true);
           reset();
           setSelectedLineIds(new Set());
@@ -437,10 +523,79 @@ function PembelianPageContent() {
     showNewItemDialog ||
     showImportWizard ||
     showSuccessDialog ||
+    showTransferOverwriteConfirm ||
     showResetConfirm ||
     showSaveConfirmDialog ||
     showBulkRemoveConfirm ||
     Boolean(confirmDiscontinuedItem);
+
+  const canTransferLastPurchase = useMemo(() => {
+    if (!lastSavedPurchase?.id) return false;
+    return canUserTransferFromWarehouse({
+      isAdmin: isAdmin(),
+      hasAnyRole,
+      userGudangId: profile?.default_gudang_id,
+      sourceGudangId: lastSavedPurchase.gudangId || defaultGudang?.id || null,
+      activeWarehouseCount: gudangList.length,
+    });
+  }, [lastSavedPurchase, isAdmin, hasAnyRole, profile?.default_gudang_id, defaultGudang?.id, gudangList.length]);
+
+  const executeTransferFromLastPurchase = useCallback(async () => {
+    if (!lastSavedPurchase?.id) return;
+    setPreparingTransfer(true);
+    try {
+      const prefill = await buildPurchaseTransferPrefill({
+        pembelian: {
+          id: lastSavedPurchase.id,
+          nomorNota: lastSavedPurchase.nomorNota,
+          supplierNama: lastSavedPurchase.supplierNama,
+          tanggal: lastSavedPurchase.tanggal,
+          gudangId: lastSavedPurchase.gudangId,
+          items: lastSavedPurchase.items,
+        },
+        fallbackGudangId: defaultGudang?.id || '',
+        includeSupplierInLabel: canViewHpp,
+      });
+
+      if (prefill.items.length === 0) {
+        toast.error(
+          formatPrefillWarningMessage(prefill.warnings) ||
+            'Tidak ada barang dengan stok tersedia untuk ditransfer.',
+        );
+        return;
+      }
+
+      useTransferStore.getState().prefillFromPembelian({
+        pembelianId: prefill.pembelianId,
+        pembelianLabel: prefill.pembelianLabel,
+        gudangAsalId: prefill.gudangAsalId,
+        catatan: prefill.catatan,
+        items: prefill.items,
+      });
+
+      const warnMsg = formatPrefillWarningMessage(prefill.warnings);
+      if (warnMsg) {
+        toast.warning(warnMsg);
+      }
+
+      setShowTransferOverwriteConfirm(false);
+      setShowSuccessDialog(false);
+      router.push('/warehouse/transfers/new');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyiapkan data transfer stok');
+    } finally {
+      setPreparingTransfer(false);
+    }
+  }, [lastSavedPurchase, defaultGudang?.id, canViewHpp, router]);
+
+  const handleClickTransferAfterPurchase = useCallback(() => {
+    if (!lastSavedPurchase?.id) return;
+    if (useTransferStore.getState().items.length > 0) {
+      setShowTransferOverwriteConfirm(true);
+      return;
+    }
+    void executeTransferFromLastPurchase();
+  }, [lastSavedPurchase, executeTransferFromLastPurchase]);
 
   usePembelianShortcuts({
     items,
@@ -623,6 +778,21 @@ function PembelianPageContent() {
 
                 <div className="animate-fade-in-up hidden xl:block">
                   <SelectInput
+                    label="Gudang Masuk"
+                    value={effectiveGudangId}
+                    onChange={(id) => setGudangId(id || null)}
+                    disabled={!canChooseGudang}
+                    options={gudangList.map((g) => ({
+                      value: g.id,
+                      label: `${g.nama} (${g.kode_gudang})`,
+                    }))}
+                    placeholder="-- Pilih Gudang --"
+                    className="min-w-[14rem]"
+                  />
+                </div>
+
+                <div className="animate-fade-in-up hidden xl:block">
+                  <SelectInput
                     label="Supplier"
                     value={selectedSupplierId || ''}
                     onChange={(id) => {
@@ -655,6 +825,16 @@ function PembelianPageContent() {
                 )}
               </div>
             </div>
+
+            {editId && activeEditTransfers.length > 0 && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+                <IconTruckDelivery className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" size={18} />
+                <div>
+                  <span className="font-bold">Terhubung dengan {activeEditTransfers.length} Transfer Stok Aktif: </span>
+                  Anda tetap dapat merevisi harga, diskon, atau menambah qty, namun qty item tidak dapat dikurangi di bawah total yang sudah ditransfer dan nota tidak dapat dihapus penuh selama transfer masih aktif.
+                </div>
+              </div>
+            )}
 
             <PurchasingBulkActionBar
               selectedCount={selectedLineIds.size}
@@ -715,6 +895,11 @@ function PembelianPageContent() {
               supplierList={selectableSuppliers}
               setTotalSupplier={setTotalSupplier}
               canViewHpp={canViewHpp}
+              gudangList={gudangList}
+              selectedGudangId={effectiveGudangId}
+              onChangeGudangId={(id) => setGudangId(id || null)}
+              isGudangLocked={!canChooseGudang}
+              selectedGudangNama={selectedGudangNama}
             />
           </div>
 
@@ -777,6 +962,13 @@ function PembelianPageContent() {
               </p>
 
               <div className="space-y-2.5 rounded-2xl border border-neutral-200/80 bg-neutral-50/70 p-4 dark:border-neutral-800/80 dark:bg-neutral-900/50">
+                <div className="flex justify-between text-sm">
+                  <span className="text-neutral-500 dark:text-neutral-400">Gudang Masuk</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-neutral-900 dark:text-white">
+                    <IconBuildingWarehouse size={14} className="text-brand-600 dark:text-brand-400" />
+                    {selectedGudangNama}
+                  </span>
+                </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-neutral-500 dark:text-neutral-400">Supplier</span>
                   <span className="font-semibold text-neutral-900 dark:text-white">
@@ -900,13 +1092,27 @@ function PembelianPageContent() {
           >
             <div className="p-6">
               <p className="mb-6 text-neutral-600 dark:text-neutral-400">
-                Transaksi pembelian berhasil disimpan. Apakah Anda ingin langsung mencetak label
-                barcode untuk barang-barang ini?
+                Transaksi pembelian berhasil disimpan ke{' '}
+                <strong className="text-neutral-900 dark:text-white">
+                  {gudangList.find((g) => g.id === lastSavedPurchase?.gudangId)?.nama ||
+                    selectedGudangNama}
+                </strong>
+                . Anda dapat langsung mencetak label barcode atau mendistribusikan barang ke gudang lain.
               </p>
-              <div className="flex justify-end gap-3">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3">
                 <Button variant="secondary" onClick={() => setShowSuccessDialog(false)}>
                   Nanti Saja
                 </Button>
+                {canTransferLastPurchase && (
+                  <Button
+                    variant="secondary"
+                    leftIcon={<IconTruckDelivery className="h-5 w-5" />}
+                    disabled={preparingTransfer}
+                    onClick={handleClickTransferAfterPurchase}
+                  >
+                    {preparingTransfer ? 'Menyiapkan...' : 'Transfer ke Gudang Lain'}
+                  </Button>
+                )}
                 <Button
                   variant="primary"
                   leftIcon={<IconPrinter className="h-5 w-5" />}
@@ -925,6 +1131,17 @@ function PembelianPageContent() {
               </div>
             </div>
           </Modal>
+
+          <ConfirmDialog
+            isOpen={showTransferOverwriteConfirm}
+            title="Timpa Draft Transfer?"
+            message={`Keranjang transfer stok saat ini masih berisi ${useTransferStore.getState().items.length} barang. Timpa daftar tersebut dengan barang dari transaksi pembelian ini?`}
+            confirmLabel="Ya, Timpa & Lanjutkan"
+            cancelLabel="Batal"
+            isLoading={preparingTransfer}
+            onConfirm={() => void executeTransferFromLastPurchase()}
+            onCancel={() => setShowTransferOverwriteConfirm(false)}
+          />
 
           <ConfirmDialog
             isOpen={showResetConfirm}

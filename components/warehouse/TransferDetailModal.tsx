@@ -177,6 +177,26 @@ export default function TransferDetailModal({
                 : '-'}
             </span>
           </div>
+          {selectedTransfer.pembelian ? (
+            <div className="col-span-2 sm:col-span-3 border-t border-neutral-200/70 dark:border-neutral-800 pt-2">
+              <span className="text-neutral-500 block">Referensi Pembelian:</span>
+              <span className="font-semibold text-brand-700 dark:text-brand-300">
+                {selectedTransfer.pembelian.nomor_nota || 'Tanpa No. Nota'}
+              </span>
+              {selectedTransfer.pembelian.supplier_nama && (
+                <span className="ml-2 text-neutral-600 dark:text-neutral-400">
+                  ({selectedTransfer.pembelian.supplier_nama})
+                </span>
+              )}
+            </div>
+          ) : selectedTransfer.pembelian_id ? (
+            <div className="col-span-2 sm:col-span-3 border-t border-neutral-200/70 dark:border-neutral-800 pt-2">
+              <span className="text-neutral-500 block">Sumber Mutasi:</span>
+              <span className="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+                Pembelian Stok
+              </span>
+            </div>
+          ) : null}
         </div>
 
         {/* Quick Action: Terima Semua Sesuai Kirim (Saat IN_TRANSIT) */}

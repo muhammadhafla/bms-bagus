@@ -180,7 +180,7 @@ export const purchasesApi = {
       const purchaseResult = await safeQuery<any>(async () => {
         const result = await supabase
           .from('pembelian')
-          .select('*')
+          .select('*, gudang:gudang_id(id, nama, kode_gudang)')
           .eq('id', id)
           .abortSignal(controller.signal)
           .single();

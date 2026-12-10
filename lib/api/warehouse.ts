@@ -352,6 +352,7 @@ export const transferStokApi = {
           *,
           gudang_asal:gudang_asal_id ( id, kode_gudang, nama, tipe ),
           gudang_tujuan:gudang_tujuan_id ( id, kode_gudang, nama, tipe ),
+          pembelian:pembelian_id ( id, nomor_nota, supplier_nama, tanggal ),
           created_by_profile:created_by ( id, nama ),
           approved_by_profile:approved_by ( id, nama ),
           received_by_profile:received_by ( id, nama ),
@@ -442,6 +443,7 @@ export const transferStokApi = {
           *,
           gudang_asal:gudang_asal_id ( id, kode_gudang, nama, tipe, alamat, penanggung_jawab ),
           gudang_tujuan:gudang_tujuan_id ( id, kode_gudang, nama, tipe, alamat, penanggung_jawab ),
+          pembelian:pembelian_id ( id, nomor_nota, supplier_nama, tanggal ),
           created_by_profile:created_by ( id, nama ),
           approved_by_profile:approved_by ( id, nama ),
           received_by_profile:received_by ( id, nama ),
@@ -490,6 +492,53 @@ export const transferStokApi = {
     });
   },
 
+  async getByPembelianId(pembelianId: string) {
+    return safeQuery<TransferStok[]>(async () => {
+      const result = await supabase
+        .from('transfer_stok')
+        .select(
+          `
+          *,
+          gudang_asal:gudang_asal_id ( id, kode_gudang, nama, tipe ),
+          gudang_tujuan:gudang_tujuan_id ( id, kode_gudang, nama, tipe ),
+          items:transfer_stok_items (
+            id,
+            transfer_id,
+            inventory_id,
+            qty_kirim,
+            qty_terima,
+            catatan
+          )
+        `,
+        )
+        .eq('pembelian_id', pembelianId)
+        .order('created_at', { ascending: false });
+
+      if (result.error) {
+        return { data: null, error: result.error as Error | null };
+      }
+
+      const transfers: TransferStok[] = (result.data || []).map((t: any) => {
+        const items = t.items || [];
+        const total_items = items.length;
+        const total_qty_kirim = items.reduce((acc: number, it: any) => acc + (it.qty_kirim || 0), 0);
+        const total_qty_terima = items.reduce(
+          (acc: number, it: any) => acc + (it.qty_terima || 0),
+          0,
+        );
+
+        return {
+          ...t,
+          total_items,
+          total_qty_kirim,
+          total_qty_terima,
+        };
+      });
+
+      return { data: transfers, error: null };
+    });
+  },
+
   async create(
     data: {
       gudang_asal_id: string;
@@ -497,6 +546,7 @@ export const transferStokApi = {
       kurir_pengirim?: string | null;
       catatan?: string | null;
       autoKirim?: boolean;
+      pembelian_id?: string | null;
       items: Array<{
         inventory_id: string;
         qty_kirim: number;
@@ -507,7 +557,7 @@ export const transferStokApi = {
   ) {
     return safeQuery<TransferStok>(
       async () => {
-        const rpcRes = await (supabase.rpc as any)('create_transfer_stok_batch', {
+        const rpcRes = await (supabase.rpc as any)('create_transfer_stok_batch_v2', {
           p_gudang_asal_id: data.gudang_asal_id,
           p_gudang_tujuan_id: data.gudang_tujuan_id,
           p_kurir_pengirim: data.kurir_pengirim || null,
@@ -515,6 +565,7 @@ export const transferStokApi = {
           p_auto_kirim: !!data.autoKirim,
           p_items: data.items,
           p_user: userId || null,
+          p_pembelian_id: data.pembelian_id || null,
         });
 
         if (!rpcRes.error && rpcRes.data) {
@@ -529,7 +580,7 @@ export const transferStokApi = {
           return { data: null, error: rpcRes.error as Error };
         }
 
-        // Fallback if RPC is not yet deployed
+        // Fallback if RPC v2 is not yet deployed
         const { data: nomorData, error: nomorError } = await supabase.rpc('generate_nomor_transfer');
         if (nomorError) throw nomorError;
 
@@ -545,6 +596,7 @@ export const transferStokApi = {
             catatan: data.catatan,
             status: 'DRAFT',
             created_by: userId || null,
+            pembelian_id: data.pembelian_id || null,
           })
           .select()
           .single();

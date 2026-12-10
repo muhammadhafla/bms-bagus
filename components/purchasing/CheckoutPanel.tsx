@@ -17,6 +17,7 @@ import SelectInput from '@/components/ui/SelectInput';
 import { PriceInput } from '@/components/ui/PriceInput';
 import { PercentInput } from '@/components/purchasing/PercentInput';
 import { Supplier } from '@/lib/api';
+import type { Gudang } from '@/types/warehouse';
 import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 
 interface CheckoutPanelProps {
@@ -48,6 +49,11 @@ interface CheckoutPanelProps {
   supplierList: Supplier[];
   setTotalSupplier: (val: number) => void;
   canViewHpp?: boolean;
+  gudangList?: Gudang[];
+  selectedGudangId?: string;
+  onChangeGudangId?: (id: string) => void;
+  isGudangLocked?: boolean;
+  selectedGudangNama?: string;
 }
 
 export function CheckoutPanel({
@@ -79,6 +85,11 @@ export function CheckoutPanel({
   supplierList,
   setTotalSupplier,
   canViewHpp = true,
+  gudangList = [],
+  selectedGudangId = '',
+  onChangeGudangId,
+  isGudangLocked = true,
+  selectedGudangNama = 'Gudang Pusat',
 }: CheckoutPanelProps) {
   const handleGlobalModeSwitch = (nextMode: DiscountMode) => {
     if (nextMode === diskonGlobalMode) return;
@@ -311,12 +322,25 @@ export function CheckoutPanel({
         title="Selesaikan Pembelian"
       >
         <div className="flex flex-col gap-5">
-          <div className="flex items-center gap-2.5 rounded-xl border border-brand-200/60 bg-brand-50/50 p-3 text-xs text-brand-900 dark:border-brand-900/40 dark:bg-brand-950/40 dark:text-brand-300">
-            <IconBuildingWarehouse size={18} className="shrink-0 text-brand-600 dark:text-brand-400" />
-            <span>
-              Penerimaan masuk ke <strong>Gudang Utama & Pusat</strong> (Pengadaan Terpusat Satu Pintu).
-            </span>
-          </div>
+          {!isGudangLocked && gudangList.length > 0 && onChangeGudangId ? (
+            <SelectInput
+              label="Gudang Masuk"
+              value={selectedGudangId}
+              onChange={(id) => onChangeGudangId(id)}
+              options={gudangList.map((g) => ({
+                value: g.id,
+                label: `${g.nama} (${g.kode_gudang})`,
+              }))}
+              placeholder="-- Pilih Gudang Masuk --"
+            />
+          ) : (
+            <div className="flex items-center gap-2.5 rounded-xl border border-brand-200/60 bg-brand-50/50 p-3 text-xs text-brand-900 dark:border-brand-900/40 dark:bg-brand-950/40 dark:text-brand-300">
+              <IconBuildingWarehouse size={18} className="shrink-0 text-brand-600 dark:text-brand-400" />
+              <span>
+                Penerimaan masuk ke <strong>{selectedGudangNama}</strong>.
+              </span>
+            </div>
+          )}
 
           <div className="flex flex-col gap-4">
             <DateInput label="Tanggal" value={tanggal} onChange={setTanggal} inputSize="md" />

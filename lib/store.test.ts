@@ -231,8 +231,28 @@ describe('usePembelianStore', () => {
       const store = getStore();
 
       expect(store.supplierId).toBeNull();
+      expect(store.gudangId).toBeNull();
       expect(store.tanggal).toBe(today);
       expect(store.totalSupplier).toBe(0);
+    });
+
+    it('should persist and reset gudangId and load gudang_id on loadPembelian', () => {
+      getStore().setGudangId('g-cabang');
+      expect(getStore().gudangId).toBe('g-cabang');
+
+      getStore().loadPembelian({
+        id: 'pemb-1',
+        supplier_id: null,
+        gudang_id: 'g-pusat',
+        tanggal: '2026-12-10',
+        nomor_nota: 'INV-1',
+        total_supplier: 0,
+        items: [],
+      });
+      expect(getStore().gudangId).toBe('g-pusat');
+
+      getStore().reset();
+      expect(getStore().gudangId).toBeNull();
     });
   });
 

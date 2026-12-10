@@ -21,6 +21,8 @@ interface TransferStore {
   catatan: string;
   tanggalKirim: string;
   highlightedItemId: string | null;
+  sourcePembelianId: string | null;
+  sourcePembelianLabel: string | null;
 
   setGudangAsalId: (id: string) => void;
   setGudangTujuanId: (id: string) => void;
@@ -28,6 +30,15 @@ interface TransferStore {
   setCatatan: (catatan: string) => void;
   setTanggalKirim: (date: string) => void;
   setHighlightedItemId: (id: string | null) => void;
+  prefillFromPembelian: (payload: {
+    pembelianId: string;
+    pembelianLabel: string;
+    gudangAsalId: string;
+    gudangTujuanId?: string;
+    catatan: string;
+    items: TransferCartItem[];
+  }) => void;
+  clearSourcePembelian: () => void;
 
   addItem: (item: Omit<TransferCartItem, 'qty_kirim' | 'catatan'> & { qty_kirim?: number; catatan?: string }) => { added: boolean; isIncremented: boolean; message?: string };
   updateQty: (inventory_id: string, qty: number) => void;
@@ -50,6 +61,8 @@ export const useTransferStore = create<TransferStore>()(
       catatan: '',
       tanggalKirim: getLocalDateString(),
       highlightedItemId: null,
+      sourcePembelianId: null,
+      sourcePembelianLabel: null,
 
       setGudangAsalId: (id: string) => set({ gudangAsalId: id }),
       setGudangTujuanId: (id: string) => set({ gudangTujuanId: id }),
@@ -57,6 +70,26 @@ export const useTransferStore = create<TransferStore>()(
       setCatatan: (catatan: string) => set({ catatan }),
       setTanggalKirim: (tanggalKirim: string) => set({ tanggalKirim }),
       setHighlightedItemId: (id: string | null) => set({ highlightedItemId: id }),
+      prefillFromPembelian: (payload) =>
+        set({
+          items: payload.items,
+          gudangAsalId: payload.gudangAsalId,
+          gudangTujuanId:
+            payload.gudangTujuanId && payload.gudangTujuanId !== payload.gudangAsalId
+              ? payload.gudangTujuanId
+              : '',
+          kurir: '',
+          catatan: payload.catatan,
+          tanggalKirim: getLocalDateString(),
+          highlightedItemId: null,
+          sourcePembelianId: payload.pembelianId,
+          sourcePembelianLabel: payload.pembelianLabel,
+        }),
+      clearSourcePembelian: () =>
+        set({
+          sourcePembelianId: null,
+          sourcePembelianLabel: null,
+        }),
 
       addItem: (newItem) => {
         const state = get();
@@ -155,6 +188,8 @@ export const useTransferStore = create<TransferStore>()(
           catatan: '',
           tanggalKirim: getLocalDateString(),
           highlightedItemId: null,
+          sourcePembelianId: null,
+          sourcePembelianLabel: null,
         });
       },
 

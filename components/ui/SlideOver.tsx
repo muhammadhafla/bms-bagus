@@ -13,10 +13,11 @@ interface SlideOverProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
-export function SlideOver({ isOpen, onClose, title, children, size = 'md' }: SlideOverProps) {
+export function SlideOver({ isOpen, onClose, title, children, footer, size = 'md' }: SlideOverProps) {
   const titleId = useId();
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -80,6 +81,11 @@ export function SlideOver({ isOpen, onClose, title, children, size = 'md' }: Sli
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
+        {footer && (
+          <div className="shrink-0 border-t border-neutral-200 bg-white/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-5 sm:py-3.5 dark:border-neutral-800 dark:bg-neutral-950/95">
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     document.body,

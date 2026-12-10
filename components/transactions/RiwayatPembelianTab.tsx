@@ -494,8 +494,83 @@ export function RiwayatPembelianTab({
         onClose={handleCloseSlideOver}
         title="Detail Pembelian"
         size="xl"
+        footer={
+          !detailLoading && !detailError && detail ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              {canTransferSelected ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2 sm:contents">
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-center whitespace-nowrap sm:w-auto sm:justify-start"
+                      onClick={() => {
+                        handleCloseSlideOver();
+                        router.push(`/purchasing?editId=${detail.id}`);
+                      }}
+                      leftIcon={<IconEdit className="h-4 w-4" />}
+                    >
+                      Revisi
+                    </Button>
+                    <div className="sm:hidden">
+                      <Button
+                        variant="secondary"
+                        className="w-full justify-center whitespace-nowrap"
+                        disabled={preparingTransfer || linkedTransfersLoading}
+                        onClick={handleClickTransfer}
+                        leftIcon={<IconTruckDelivery className="h-4 w-4" />}
+                      >
+                        {preparingTransfer ? 'Menyiapkan...' : 'Transfer Stok'}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <Button
+                      variant="secondary"
+                      className="hidden whitespace-nowrap sm:inline-flex"
+                      disabled={preparingTransfer || linkedTransfersLoading}
+                      onClick={handleClickTransfer}
+                      leftIcon={<IconTruckDelivery className="h-4 w-4" />}
+                    >
+                      {preparingTransfer ? 'Menyiapkan...' : 'Transfer Stok'}
+                    </Button>
+                    <Button
+                      onClick={handleCetakLabel}
+                      variant="primary"
+                      leftIcon={<IconPrinter className="h-4 w-4" />}
+                      className="w-full whitespace-nowrap sm:w-auto"
+                    >
+                      Cetak Label
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex items-center justify-between gap-2.5 sm:w-full">
+                  <Button
+                    variant="ghost"
+                    className="whitespace-nowrap"
+                    onClick={() => {
+                      handleCloseSlideOver();
+                      router.push(`/purchasing?editId=${detail.id}`);
+                    }}
+                    leftIcon={<IconEdit className="h-4 w-4" />}
+                  >
+                    Revisi
+                  </Button>
+                  <Button
+                    onClick={handleCetakLabel}
+                    variant="primary"
+                    leftIcon={<IconPrinter className="h-4 w-4" />}
+                    className="flex-1 whitespace-nowrap sm:flex-none"
+                  >
+                    Cetak Label
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : undefined
+        }
       >
-        <div className="p-6">
+        <div>
           {detailLoading ? (
             <div className="flex h-40 items-center justify-center">
               <div className="border-brand-500 h-10 w-10 animate-spin rounded-full border-4 border-t-transparent" />
@@ -798,39 +873,6 @@ export function RiwayatPembelianTab({
                 ) : (
                   <p className="text-sm text-neutral-500 italic">Tidak ada rincian barang</p>
                 )}
-              </div>
-
-              <div className="flex flex-row flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4 sm:gap-3 dark:border-neutral-800">
-                <Button
-                  variant="secondary"
-                  className="flex-1 !px-2 !text-xs whitespace-nowrap sm:flex-none sm:!px-4 sm:!text-sm"
-                  onClick={() => {
-                    handleCloseSlideOver();
-                    router.push(`/purchasing?editId=${detail.id}`);
-                  }}
-                  leftIcon={<IconEdit className="h-3 w-3 sm:h-4 sm:w-4" />}
-                >
-                  Revisi Transaksi
-                </Button>
-                {canTransferSelected && (
-                  <Button
-                    variant="secondary"
-                    className="flex-1 !px-2 !text-xs whitespace-nowrap sm:flex-none sm:!px-4 sm:!text-sm"
-                    disabled={preparingTransfer || linkedTransfersLoading}
-                    onClick={handleClickTransfer}
-                    leftIcon={<IconTruckDelivery className="h-3 w-3 sm:h-4 sm:w-4" />}
-                  >
-                    {preparingTransfer ? 'Menyiapkan...' : 'Transfer ke Gudang Lain'}
-                  </Button>
-                )}
-                <Button
-                  onClick={handleCetakLabel}
-                  variant="primary"
-                  leftIcon={<IconPrinter className="h-3 w-3 sm:h-5 sm:w-5" />}
-                  className="flex-1 !px-2 !text-xs whitespace-nowrap sm:flex-none sm:!px-4 sm:!text-sm"
-                >
-                  Cetak Label Bulk
-                </Button>
               </div>
             </div>
           )}

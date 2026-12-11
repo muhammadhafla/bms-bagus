@@ -179,13 +179,23 @@ export default function EditStockBinModal({
         </div>
 
         <div className="flex justify-end gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <Button variant="secondary" onClick={onClose}>
+          <Button
+            variant="subtle"
+            size="sm"
+            type="button"
+            onClick={onClose}
+            disabled={updateBinMutation.isPending}
+            className="shrink-0 whitespace-nowrap"
+          >
             Batal
           </Button>
           <Button
             variant="primary"
+            size="sm"
+            type="button"
             loading={updateBinMutation.isPending}
             onClick={() => updateBinMutation.mutate()}
+            className="whitespace-nowrap"
           >
             Simpan Perubahan
           </Button>

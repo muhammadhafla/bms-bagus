@@ -501,17 +501,19 @@ export default function LabelTemplatesPage() {
                     <div className="pb-safe flex flex-col justify-end gap-2 border-t border-neutral-100 bg-neutral-50/50 px-4 py-4 sm:flex-row sm:gap-3 sm:px-6 dark:border-neutral-800 dark:bg-neutral-950/50">
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="subtle"
+                        size="sm"
                         onClick={() => setIsModalOpen(false)}
-                        className="order-2 w-full sm:order-1 sm:w-auto"
+                        className="order-2 w-full whitespace-nowrap sm:order-1 sm:w-auto"
                       >
                         Batal
                       </Button>
                       <Button
                         type="submit"
                         variant="primary"
+                        size="sm"
                         disabled={saving}
-                        className="order-1 w-full sm:order-2 sm:w-auto"
+                        className="order-1 w-full whitespace-nowrap sm:order-2 sm:w-auto"
                       >
                         {saving ? 'Menyimpan...' : 'Simpan'}
                       </Button>

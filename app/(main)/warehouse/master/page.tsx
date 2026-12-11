@@ -377,16 +377,25 @@ export default function WarehouseMasterPage() {
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
-                  <Button variant="secondary" onClick={() => setIsModalOpen(false)}>
+                <div className="flex justify-end gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+                  <Button
+                    variant="subtle"
+                    size="sm"
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="whitespace-nowrap"
+                  >
                     Batal
                   </Button>
                   <Button
                     variant="primary"
+                    size="sm"
+                    type="button"
                     loading={saveMutation.isPending}
                     onClick={() => saveMutation.mutate()}
+                    className="whitespace-nowrap"
                   >
-                    Simpan Master Gudang
+                    Simpan Gudang
                   </Button>
                 </div>
               </div>

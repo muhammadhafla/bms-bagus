@@ -356,11 +356,23 @@ function DompetContent() {
             rows={3}
           />
           
-          <div className="mt-4 flex gap-3 justify-end">
-            <Button variant="secondary" onClick={() => setIsModalOpen(false)} type="button">
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="whitespace-nowrap"
+            >
               Batal
             </Button>
-            <Button variant="primary" type="submit" disabled={submitMutation.isPending}>
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              disabled={submitMutation.isPending}
+              className="whitespace-nowrap"
+            >
               {submitMutation.isPending ? 'Mengirim...' : 'Kirim Pengajuan'}
             </Button>
           </div>

@@ -633,16 +633,22 @@ function AdminGajiContent() {
         footer={
           <div className="flex w-full justify-end gap-2">
             <Button
-              variant="secondary"
+              variant="subtle"
+              size="sm"
+              type="button"
               onClick={() => setIsConfirmOpen(false)}
               disabled={prosesGajiMutation.isPending}
+              className="whitespace-nowrap"
             >
               Batal
             </Button>
             <Button
               variant="primary"
+              size="sm"
+              type="button"
               onClick={() => prosesGajiMutation.mutate(selectedPeriode)}
               disabled={prosesGajiMutation.isPending || !selectedPeriode}
+              className="whitespace-nowrap"
             >
               {prosesGajiMutation.isPending ? 'Memproses...' : 'Ya, Proses Gaji'}
             </Button>

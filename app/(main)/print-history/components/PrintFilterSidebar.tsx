@@ -81,15 +81,23 @@ export function PrintFilterSidebar({
 
         <div className="mt-6 flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
           <Button
-            variant="secondary"
-            className="w-1/2"
+            variant="subtle"
+            size="sm"
+            type="button"
+            className="flex-1 whitespace-nowrap"
             onClick={() => {
               onFilterChange({ startDate: '', endDate: '', status: '', gudangId: '' });
             }}
           >
             Reset Filter
           </Button>
-          <Button variant="primary" className="w-1/2" onClick={onClose}>
+          <Button
+            variant="primary"
+            size="sm"
+            type="button"
+            className="flex-1 whitespace-nowrap"
+            onClick={onClose}
+          >
             Terapkan
           </Button>
         </div>

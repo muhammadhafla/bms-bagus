@@ -190,19 +190,22 @@ export function LedgerModals({
             rows={2}
           />
 
-          <div className="mt-2 flex justify-end gap-3">
-            <Button variant="secondary" onClick={onCloseModal} type="button">
+          <div className="mt-2 flex justify-end gap-2">
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              onClick={onCloseModal}
+              className="shrink-0 whitespace-nowrap"
+            >
               Batal
             </Button>
             <Button
-              variant="primary"
+              variant={modalTipe === 'PEMASUKAN' ? 'success-solid' : 'danger'}
+              size="sm"
               type="submit"
               disabled={isSubmittingSaldo}
-              className={
-                modalTipe === 'PEMASUKAN'
-                  ? '!bg-emerald-600 hover:!bg-emerald-700'
-                  : '!bg-rose-600 hover:!bg-rose-700'
-              }
+              className="whitespace-nowrap"
             >
               {isSubmittingSaldo ? 'Menyimpan...' : 'Simpan Penyesuaian'}
             </Button>
@@ -234,11 +237,13 @@ export function LedgerModals({
             </div>
             <Button
               variant="primary"
+              size="sm"
+              type="button"
               onClick={onPrint}
-              className="flex items-center gap-2"
+              leftIcon={<IconPrinter size={16} />}
+              className="shrink-0 whitespace-nowrap"
             >
-              <IconPrinter size={16} />
-              Cetak Dokumen / Simpan PDF
+              Cetak / PDF
             </Button>
           </div>
 
@@ -328,7 +333,13 @@ export function LedgerModals({
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={onClosePrintModal}>
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              onClick={onClosePrintModal}
+              className="whitespace-nowrap"
+            >
               Tutup
             </Button>
           </div>

@@ -643,22 +643,27 @@ export default function PayrollDashboardPage() {
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
+          <div className="flex items-center justify-end gap-2 border-t border-neutral-100 pt-2 dark:border-neutral-800">
             <Button
-              variant="ghost"
+              variant="subtle"
+              size="sm"
+              type="button"
               onClick={() => setIsModalPulangAwalOpen(false)}
               disabled={absenPulangMutation.isPending}
+              className="whitespace-nowrap"
             >
               Batal
             </Button>
             <Button
               variant="primary"
+              size="sm"
+              type="button"
               onClick={handleConfirmPulangAwal}
               disabled={absenPulangMutation.isPending}
               loading={absenPulangMutation.isPending}
-              className="!bg-gradient-to-r !from-amber-500 !to-orange-600 hover:!from-amber-600 hover:!to-orange-700 !shadow-amber-500/30 text-white"
+              className="whitespace-nowrap"
             >
-              Ya, Pulang Sekarang
+              Ya, Pulang
             </Button>
           </div>
         </div>

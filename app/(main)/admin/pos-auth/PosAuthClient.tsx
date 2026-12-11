@@ -270,7 +270,7 @@ export default function PosAuthClient() {
           isOpen={!!rejectConfirmId}
           title="Tolak Permohonan Otorisasi?"
           message="Permohonan ini akan dibatalkan seketika dan kode PIN tidak akan dapat digunakan oleh kasir."
-          confirmLabel="Ya, Tolak Permohonan"
+          confirmLabel="Ya, Tolak"
           cancelLabel="Batal"
           danger={true}
           onConfirm={() => {
@@ -283,7 +283,7 @@ export default function PosAuthClient() {
           isOpen={!!takeoverConfirmId}
           title="Ambil Alih Tugas Otorisasi?"
           message={`Tugas ini saat ini sedang ditangani oleh ${takeoverConfirmId?.ownerName}. Apakah Anda yakin ingin mengambil alih tanggung jawab pemberian PIN ke kasir?`}
-          confirmLabel="Ya, Ambil Alih Tugas"
+          confirmLabel="Ya, Ambil Alih"
           cancelLabel="Batal"
           danger={false}
           onConfirm={() => {

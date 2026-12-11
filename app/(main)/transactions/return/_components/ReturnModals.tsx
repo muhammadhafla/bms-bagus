@@ -170,7 +170,9 @@ export function ReturnModals({
                         <Button
                           variant={isLatest ? 'primary' : 'secondary'}
                           size="sm"
-                          className="text-xs font-bold rounded-xl"
+                          type="button"
+                          leftIcon={<IconPlus size={16} />}
+                          className="rounded-xl whitespace-nowrap"
                           onClick={async () => {
                             const matchedSup: Supplier = suppliers.find(
                               (s) => s.id === sup.supplier_id,
@@ -185,7 +187,6 @@ export function ReturnModals({
                             });
                           }}
                         >
-                          <IconPlus className="h-3.5 w-3.5 mr-1" />
                           Pilih Supplier Ini
                         </Button>
                       </div>
@@ -196,8 +197,11 @@ export function ReturnModals({
 
               <div className="mt-5">
                 <Button
-                  variant="ghost"
-                  className="w-full text-xs font-semibold"
+                  variant="subtle"
+                  size="sm"
+                  type="button"
+                  fullWidth
+                  className="whitespace-nowrap"
                   onClick={onCloseSupplierModal}
                 >
                   Batal
@@ -232,15 +236,19 @@ export function ReturnModals({
               </p>
               <div className="mt-5 flex gap-2">
                 <Button
-                  variant="secondary"
-                  className="flex-1 text-xs font-semibold"
+                  variant="subtle"
+                  size="sm"
+                  type="button"
+                  className="flex-1 whitespace-nowrap"
                   onClick={onCloseResetConfirm}
                 >
                   Batal
                 </Button>
                 <Button
                   variant="danger"
-                  className="flex-1 text-xs font-bold"
+                  size="sm"
+                  type="button"
+                  className="flex-1 whitespace-nowrap"
                   onClick={onConfirmReset}
                 >
                   Ya, Kosongkan
@@ -356,10 +364,12 @@ export function ReturnModals({
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
+              <div className="flex gap-2 border-t border-neutral-100 pt-2 dark:border-neutral-800">
                 <Button
-                  variant="secondary"
-                  className="flex-1 text-xs font-semibold"
+                  variant="subtle"
+                  size="sm"
+                  type="button"
+                  className="flex-1 whitespace-nowrap"
                   onClick={onClosePreview}
                   disabled={submitting}
                 >
@@ -367,11 +377,13 @@ export function ReturnModals({
                 </Button>
                 <Button
                   variant="primary"
-                  className="flex-1 text-xs font-bold"
+                  size="sm"
+                  type="button"
+                  className="flex-1 whitespace-nowrap"
                   onClick={onConfirmSubmit}
                   disabled={submitting}
                 >
-                  {submitting ? 'Menyimpan...' : 'Konfirmasi & Simpan'}
+                  {submitting ? 'Menyimpan...' : 'Konfirmasi Retur'}
                 </Button>
               </div>
             </div>
@@ -434,28 +446,35 @@ export function ReturnModals({
 
                 <Button
                   variant="primary"
-                  className="w-full text-xs font-bold shadow-lg"
+                  size="sm"
+                  type="button"
+                  fullWidth
+                  leftIcon={<IconFileExport size={16} />}
+                  className="whitespace-nowrap shadow-lg"
                   onClick={() => onExportPdf(successModalData.returnId)}
                   disabled={exportingPdf}
                 >
-                  <IconFileExport className="mr-1.5 h-4 w-4" />
-                  {exportingPdf ? 'Menyiapkan PDF...' : 'Cetak / Bagikan Surat Retur (PDF)'}
+                  {exportingPdf ? 'Menyiapkan PDF...' : 'Cetak Retur (PDF)'}
                 </Button>
                 <div className="flex gap-2">
                   <Button
                     variant="secondary"
-                    className="flex-1 text-xs font-semibold"
+                    size="sm"
+                    type="button"
+                    className="flex-1 whitespace-nowrap"
                     onClick={onCloseSuccess}
                   >
                     Buat Retur Baru
                   </Button>
                   <Button
-                    variant="ghost"
-                    className="flex-1 text-xs font-semibold"
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    rightIcon={<IconExternalLink size={16} />}
+                    className="flex-1 whitespace-nowrap"
                     onClick={onNavigateHistory}
                   >
                     Lihat Riwayat
-                    <IconExternalLink className="ml-1 h-3.5 w-3.5" />
                   </Button>
                 </div>
               </div>

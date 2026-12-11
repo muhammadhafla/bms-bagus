@@ -56,16 +56,25 @@ export default function MutasiPreviewModal({
       size="2xl"
       isBottomSheetOnMobile={true}
       footer={
-        <div className="flex justify-end gap-3 w-full">
-          <Button variant="secondary" onClick={onClose} type="button">
+        <div className="flex w-full justify-end gap-2">
+          <Button
+            variant="subtle"
+            size="sm"
+            onClick={onClose}
+            type="button"
+            className="whitespace-nowrap"
+          >
             Tutup
           </Button>
-          <Button 
-            variant="primary" 
+          <Button
+            variant="primary"
+            size="sm"
+            type="button"
             onClick={handleShareOrDownload}
-            leftIcon={<IconShare size={18} />}
+            leftIcon={<IconShare size={16} />}
+            className="whitespace-nowrap"
           >
-            Bagikan / Unduh PDF
+            Unduh PDF
           </Button>
         </div>
       }

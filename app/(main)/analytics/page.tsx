@@ -466,8 +466,10 @@ function AnalyticsContent() {
 
             <div className="mt-6 flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
               <Button
-                variant="secondary"
-                className="w-1/2"
+                variant="subtle"
+                size="sm"
+                type="button"
+                className="flex-1 whitespace-nowrap"
                 onClick={() => {
                   setCategoryId('');
                   setSelectedGudangId('');
@@ -476,7 +478,13 @@ function AnalyticsContent() {
               >
                 Reset Filter
               </Button>
-              <Button variant="primary" className="w-1/2" onClick={() => setIsFilterOpen(false)}>
+              <Button
+                variant="primary"
+                size="sm"
+                type="button"
+                className="flex-1 whitespace-nowrap"
+                onClick={() => setIsFilterOpen(false)}
+              >
                 Terapkan
               </Button>
             </div>

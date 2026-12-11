@@ -331,7 +331,7 @@ export function TransactionModal({
             )}
 
             <div className="pt-2">
-              <Button onClick={onClose} variant="secondary" fullWidth>
+              <Button onClick={onClose} variant="subtle" size="sm" type="button" fullWidth>
                 Tutup
               </Button>
             </div>

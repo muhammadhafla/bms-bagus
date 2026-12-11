@@ -13,7 +13,6 @@ import {
   IconHistory,
   IconX,
   IconArrowDown,
-  IconLoader2,
   IconRefresh,
 } from '@tabler/icons-react';
 import dynamic from 'next/dynamic';
@@ -474,10 +473,12 @@ function PrintHistoryContent() {
             antrean cetak (background).
           </p>
 
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-2 pt-2">
             <Button
-              variant="secondary"
-              className="flex-1"
+              variant="subtle"
+              size="sm"
+              type="button"
+              className="flex-1 whitespace-nowrap"
               onClick={() => setIsConfirmOpen(false)}
               disabled={isRetrying}
             >
@@ -485,11 +486,13 @@ function PrintHistoryContent() {
             </Button>
             <Button
               variant="primary"
-              className="flex-1"
+              size="sm"
+              type="button"
+              className="flex-1 whitespace-nowrap"
               onClick={executeRetry}
-              disabled={isRetrying}
+              loading={isRetrying}
             >
-              {isRetrying ? <IconLoader2 className="mx-auto h-5 w-5 animate-spin" /> : 'Ya, Cetak'}
+              {isRetrying ? 'Mencetak...' : 'Ya, Cetak'}
             </Button>
           </div>
         </div>

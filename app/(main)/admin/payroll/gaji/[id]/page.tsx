@@ -772,22 +772,30 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
               Pilih tindakan untuk pengajuan dana ini. Jika disetujui, saldo karyawan akan otomatis terpotong.
             </p>
 
-            <div className="mt-2 flex gap-3">
-              <Button 
-                variant="secondary" 
-                className="w-1/2 !bg-rose-50 !text-rose-600 hover:!bg-rose-100 !border-rose-200" 
-                leftIcon={<IconX size={18} />}
+            <div className="mt-2 flex gap-2">
+              <Button
+                variant="danger"
+                size="sm"
+                type="button"
+                className="flex-1 whitespace-nowrap"
+                leftIcon={<IconX size={16} />}
                 onClick={() => rejectMutation.mutate(selectedMutasi.id)}
                 disabled={rejectMutation.isPending || approveMutation.isPending}
               >
                 Tolak
               </Button>
-              <Button 
-                variant="primary" 
-                className="w-1/2 !bg-emerald-600 hover:!bg-emerald-700 !border-emerald-600 disabled:opacity-50" 
-                leftIcon={<IconCheck size={18} />}
+              <Button
+                variant="success-solid"
+                size="sm"
+                type="button"
+                className="flex-1 whitespace-nowrap"
+                leftIcon={<IconCheck size={16} />}
                 onClick={() => approveMutation.mutate(selectedMutasi.id)}
-                disabled={rejectMutation.isPending || approveMutation.isPending || (approveMetode === 'CASH_KASIR' && !approveShiftId)}
+                disabled={
+                  rejectMutation.isPending ||
+                  approveMutation.isPending ||
+                  (approveMetode === 'CASH_KASIR' && !approveShiftId)
+                }
               >
                 Setujui
               </Button>
@@ -901,14 +909,24 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
             required
           />
           
-          <div className="mt-4 flex gap-3 justify-end">
-            <Button variant="secondary" onClick={() => setIsCairkanOpen(false)} type="button">
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              onClick={() => setIsCairkanOpen(false)}
+              className="whitespace-nowrap"
+            >
               Batal
             </Button>
-            <Button 
-              variant="primary" 
-              type="submit" 
-              disabled={cairkanMutation.isPending || (cairkanMetode === 'CASH_KASIR' && !cairkanShiftId)}
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              disabled={
+                cairkanMutation.isPending || (cairkanMetode === 'CASH_KASIR' && !cairkanShiftId)
+              }
+              className="whitespace-nowrap"
             >
               {cairkanMutation.isPending ? 'Mencatat...' : 'Catat Pencairan'}
             </Button>
@@ -942,15 +960,24 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
             />
           </div>
           
-          <div className="flex gap-3 justify-end pt-3 border-t border-neutral-100 dark:border-neutral-800">
-            <Button variant="secondary" onClick={() => setIsSlipOpen(false)} type="button">
+          <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              onClick={() => setIsSlipOpen(false)}
+              className="whitespace-nowrap"
+            >
               Batal
             </Button>
-            <Button 
-              variant="primary" 
-              onClick={handleDownloadSlip} 
+            <Button
+              variant="primary"
+              size="sm"
+              type="button"
+              onClick={handleDownloadSlip}
               disabled={isDownloadingSlip}
               leftIcon={<IconPrinter size={16} />}
+              className="whitespace-nowrap"
             >
               {isDownloadingSlip ? 'Memuat...' : 'Lihat Slip Gaji'}
             </Button>
@@ -1129,14 +1156,22 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
             required
           />
           
-          <div className="mt-4 flex gap-3 justify-end">
-            <Button variant="secondary" onClick={() => setIsBonusOpen(false)} type="button">
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              onClick={() => setIsBonusOpen(false)}
+              className="whitespace-nowrap"
+            >
               Batal
             </Button>
-            <Button 
-              variant="primary" 
-              type="submit" 
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
               disabled={bonusMutation.isPending}
+              className="whitespace-nowrap"
             >
               {bonusMutation.isPending ? 'Menyimpan...' : 'Simpan Mutasi'}
             </Button>

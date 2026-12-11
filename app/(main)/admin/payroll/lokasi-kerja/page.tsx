@@ -352,11 +352,23 @@ export default function LokasiKerjaAdminPage() {
               { label: 'Nonaktif', value: 'false' }
             ]}
           />
-          <div className="flex justify-end gap-2 mt-4">
-            <Button variant="ghost" type="button" onClick={() => setIsModalOpen(false)}>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="whitespace-nowrap"
+            >
               Batal
             </Button>
-            <Button variant="primary" type="submit" loading={createMutation.isPending || updateMutation.isPending}>
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              loading={createMutation.isPending || updateMutation.isPending}
+              className="whitespace-nowrap"
+            >
               Simpan
             </Button>
           </div>

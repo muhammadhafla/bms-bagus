@@ -693,16 +693,23 @@ function WarehouseOutboundContent() {
               </div>
 
               {/* Actions */}
-              <div className="flex justify-between items-center pt-3 border-t border-neutral-200 dark:border-neutral-800">
-                <Button variant="secondary" onClick={() => setIsModalOpen(false)}>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  className="whitespace-nowrap"
+                  onClick={() => setIsModalOpen(false)}
+                >
                   Batal
                 </Button>
                 <Button
+                  size="sm"
                   variant="primary"
+                  className="whitespace-nowrap"
                   loading={submitMutation.isPending}
                   onClick={() => submitMutation.mutate()}
                 >
-                  {isSupervisorOrAdmin ? 'Setujui & Potong Stok' : 'Ajukan Pengeluaran (Draft)'}
+                  {isSupervisorOrAdmin ? 'Setujui & Potong' : 'Ajukan Draft'}
                 </Button>
               </div>
             </div>
@@ -816,12 +823,18 @@ function WarehouseOutboundContent() {
                     placeholder="Contoh: Barang masih layak pakai / Qty tidak sesuai"
                   />
                   <div className="flex justify-end gap-2 pt-1">
-                    <Button size="sm" variant="secondary" onClick={() => setShowRejectInput(false)}>
+                    <Button
+                      size="sm"
+                      variant="subtle"
+                      className="whitespace-nowrap"
+                      onClick={() => setShowRejectInput(false)}
+                    >
                       Batal
                     </Button>
                     <Button
                       size="sm"
                       variant="danger"
+                      className="whitespace-nowrap"
                       loading={rejectMutation.isPending}
                       onClick={() =>
                         rejectMutation.mutate({ docId: selectedDoc.id, note: rejectNote })
@@ -834,26 +847,35 @@ function WarehouseOutboundContent() {
               )}
 
               {/* Action Buttons */}
-              <div className="flex justify-between items-center pt-3 border-t border-neutral-200 dark:border-neutral-800">
-                <Button variant="secondary" onClick={() => setSelectedDoc(null)}>
+              <div className="flex flex-col-reverse gap-2 pt-3 border-t border-neutral-200 sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800">
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  className="w-full whitespace-nowrap sm:w-auto"
+                  onClick={() => setSelectedDoc(null)}
+                >
                   Tutup
                 </Button>
 
                 {selectedDoc.status === 'DRAFT' && isSupervisorOrAdmin && !showRejectInput && (
-                  <div className="flex gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                     <Button
+                      size="sm"
                       variant="danger"
+                      className="whitespace-nowrap"
                       onClick={() => setShowRejectInput(true)}
                     >
-                      Tolak Pengajuan
+                      Tolak
                     </Button>
                     <Button
+                      size="sm"
                       variant="primary"
-                      leftIcon={<IconCheck className="h-4 w-4" />}
+                      className="whitespace-nowrap"
+                      leftIcon={<IconCheck size={16} />}
                       loading={approveMutation.isPending}
                       onClick={() => approveMutation.mutate(selectedDoc.id)}
                     >
-                      Setujui & Eksekusi Potong Stok
+                      Setujui &amp; Potong
                     </Button>
                   </div>
                 )}

@@ -721,19 +721,20 @@ function SupplierContent() {
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 onClick={handleModalDeactivateClick}
                 loading={statusMutation.isPending}
                 disabled={isModalBusy}
-                className={`flex-1 rounded-xl ${
+                className={`flex-1 rounded-xl whitespace-nowrap ${
                   selectedSupplier.is_active !== false
                     ? 'text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30'
                     : 'text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30'
                 }`}
                 leftIcon={
                   selectedSupplier.is_active !== false ? (
-                    <IconEyeOff size={18} />
+                    <IconEyeOff size={16} />
                   ) : (
-                    <IconCircleCheck size={18} />
+                    <IconCircleCheck size={16} />
                   )
                 }
               >
@@ -744,10 +745,11 @@ function SupplierContent() {
                 <Button
                   type="button"
                   variant="danger"
+                  size="sm"
                   onClick={handleModalDeleteClick}
                   disabled={isModalBusy}
-                  className="flex-1 rounded-xl"
-                  leftIcon={<IconTrash size={18} />}
+                  className="flex-1 rounded-xl whitespace-nowrap"
+                  leftIcon={<IconTrash size={16} />}
                 >
                   Hapus Supplier
                 </Button>

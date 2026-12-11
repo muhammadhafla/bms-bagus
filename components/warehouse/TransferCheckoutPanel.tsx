@@ -238,21 +238,23 @@ export function TransferCheckoutPanel({
           <div className="flex gap-2 pt-2">
             <Button
               variant="secondary"
+              size="sm"
               onClick={onSaveDraft}
               disabled={totalItems === 0 || submitting}
               loading={submitting}
-              className="flex-1"
-              leftIcon={<IconDeviceFloppy size={18} />}
+              className="flex-1 whitespace-nowrap"
+              leftIcon={<IconDeviceFloppy size={16} />}
             >
               Simpan Draft
             </Button>
             <Button
               variant="primary"
+              size="sm"
               onClick={onSaveAndSend}
               disabled={totalItems === 0 || submitting}
               loading={submitting}
-              className="flex-1 shadow-brand"
-              leftIcon={<IconSend size={18} />}
+              className="flex-1 shadow-brand whitespace-nowrap"
+              leftIcon={<IconSend size={16} />}
             >
               Kirim Sekarang
             </Button>

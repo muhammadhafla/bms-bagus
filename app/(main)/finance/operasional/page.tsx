@@ -482,37 +482,68 @@ export default function PengeluaranOperasionalPage() {
             rows={3}
           />
 
-          {/* Modal Actions: Delete button on left (edit mode), Cancel and Save on right */}
-          <div className="mt-4 flex items-center justify-between border-t border-neutral-200 pt-4 dark:border-neutral-800">
-            {editingId ? (
+          {/* Modal Actions: 3-button responsive on edit mode, 2-button right-aligned on create mode */}
+          {editingId ? (
+            <div className="mt-4 flex flex-col gap-2 border-t border-neutral-200 pt-4 sm:flex-row sm:items-center sm:gap-2 dark:border-neutral-800">
+              <div className="grid grid-cols-2 gap-2 sm:contents">
+                <Button
+                  variant="danger"
+                  size="sm"
+                  type="button"
+                  className="whitespace-nowrap sm:order-1"
+                  onClick={() => setDeleteId(editingId)}
+                  leftIcon={<IconTrash size={16} />}
+                >
+                  Hapus
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  type="submit"
+                  className="whitespace-nowrap sm:order-3"
+                  disabled={saveMutation.isPending}
+                >
+                  {saveMutation.isPending ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </Button>
+              </div>
               <Button
-                variant="danger"
+                variant="subtle"
+                size="sm"
                 type="button"
-                onClick={() => setDeleteId(editingId)}
-                leftIcon={<IconTrash size={16} />}
-              >
-                Hapus
-              </Button>
-            ) : (
-              <div />
-            )}
-
-            <div className="flex items-center gap-2">
-              <Button 
-                variant="secondary" 
+                className="w-full whitespace-nowrap sm:order-2 sm:ml-auto sm:w-auto"
                 onClick={() => {
                   setIsModalOpen(false);
                   resetForm();
-                }} 
-                type="button"
+                }}
               >
                 Batal
               </Button>
-              <Button variant="primary" type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending ? 'Menyimpan...' : (editingId ? 'Simpan Perubahan' : 'Simpan')}
+            </div>
+          ) : (
+            <div className="mt-4 flex items-center justify-end gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              <Button
+                variant="subtle"
+                size="sm"
+                type="button"
+                className="whitespace-nowrap"
+                onClick={() => {
+                  setIsModalOpen(false);
+                  resetForm();
+                }}
+              >
+                Batal
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                type="submit"
+                className="whitespace-nowrap"
+                disabled={saveMutation.isPending}
+              >
+                {saveMutation.isPending ? 'Menyimpan...' : 'Simpan'}
               </Button>
             </div>
-          </div>
+          )}
         </form>
       </Modal>
 

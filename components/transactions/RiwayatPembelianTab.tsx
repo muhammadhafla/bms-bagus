@@ -502,6 +502,7 @@ export function RiwayatPembelianTab({
                   <div className="grid grid-cols-2 gap-2 sm:contents">
                     <Button
                       variant="ghost"
+                      size="sm"
                       className="w-full justify-center whitespace-nowrap sm:w-auto sm:justify-start"
                       onClick={() => {
                         handleCloseSlideOver();
@@ -514,6 +515,7 @@ export function RiwayatPembelianTab({
                     <div className="sm:hidden">
                       <Button
                         variant="secondary"
+                        size="sm"
                         className="w-full justify-center whitespace-nowrap"
                         disabled={preparingTransfer || linkedTransfersLoading}
                         onClick={handleClickTransfer}
@@ -526,6 +528,7 @@ export function RiwayatPembelianTab({
                   <div className="flex items-center gap-2.5">
                     <Button
                       variant="secondary"
+                      size="sm"
                       className="hidden whitespace-nowrap sm:inline-flex"
                       disabled={preparingTransfer || linkedTransfersLoading}
                       onClick={handleClickTransfer}
@@ -536,6 +539,7 @@ export function RiwayatPembelianTab({
                     <Button
                       onClick={handleCetakLabel}
                       variant="primary"
+                      size="sm"
                       leftIcon={<IconPrinter className="h-4 w-4" />}
                       className="w-full whitespace-nowrap sm:w-auto"
                     >
@@ -547,6 +551,7 @@ export function RiwayatPembelianTab({
                 <div className="flex items-center justify-between gap-2.5 sm:w-full">
                   <Button
                     variant="ghost"
+                    size="sm"
                     className="whitespace-nowrap"
                     onClick={() => {
                       handleCloseSlideOver();
@@ -559,6 +564,7 @@ export function RiwayatPembelianTab({
                   <Button
                     onClick={handleCetakLabel}
                     variant="primary"
+                    size="sm"
                     leftIcon={<IconPrinter className="h-4 w-4" />}
                     className="flex-1 whitespace-nowrap sm:flex-none"
                   >
@@ -883,7 +889,7 @@ export function RiwayatPembelianTab({
         isOpen={showFullTransferConfirm}
         title="Nota Sudah Ditransfer 100%"
         message="Seluruh kuantitas barang pada nota pembelian ini sudah ditransfer melalui dokumen transfer aktif sebelumnya. Tetap buat transfer baru berdasarkan stok gudang saat ini?"
-        confirmLabel="Ya, Tetap Buat Transfer"
+        confirmLabel="Ya, Buat Transfer"
         cancelLabel="Batal"
         isLoading={preparingTransfer}
         onConfirm={() => {
@@ -905,7 +911,7 @@ export function RiwayatPembelianTab({
         isOpen={showOverwriteDraftConfirm}
         title="Timpa Draft Transfer?"
         message={`Keranjang transfer stok saat ini masih berisi ${useTransferStore.getState().items.length} barang. Timpa daftar tersebut dengan barang dari nota pembelian ini?`}
-        confirmLabel="Ya, Timpa & Lanjutkan"
+        confirmLabel="Ya, Timpa"
         cancelLabel="Batal"
         isLoading={preparingTransfer}
         onConfirm={() => void executeTransferFromHistory(pendingForceFull)}

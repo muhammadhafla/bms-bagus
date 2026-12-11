@@ -143,8 +143,13 @@ export function ReturnTransactionModal({
               </p>
             </div>
 
-            <div className="flex gap-2 pt-6">
-              <Button onClick={onClose} variant="secondary" className="flex-1">
+            <div className="flex gap-2.5 pt-6">
+              <Button
+                onClick={onClose}
+                variant="subtle"
+                size="sm"
+                className="shrink-0 px-4 whitespace-nowrap"
+              >
                 Tutup
               </Button>
               {transactionType === 'pembelian_return' && data?.id && (
@@ -162,11 +167,12 @@ export function ReturnTransactionModal({
                     }
                   }}
                   variant="primary"
+                  size="sm"
                   disabled={downloading}
-                  className="flex-1 flex items-center justify-center gap-1.5 font-bold"
+                  leftIcon={<IconFileExport size={16} />}
+                  className="flex-1 whitespace-nowrap"
                 >
-                  <IconFileExport className="h-4 w-4" />
-                  {downloading ? 'Menyiapkan...' : 'Cetak Surat Retur (PDF)'}
+                  {downloading ? 'Menyiapkan...' : 'Cetak Retur (PDF)'}
                 </Button>
               )}
             </div>

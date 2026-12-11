@@ -618,7 +618,8 @@ export default function TransferDetailModal({
               <div className="flex justify-between items-center gap-2">
                 <Button
                   variant="secondary"
-                  leftIcon={<IconPrinter className="h-4 w-4 sm:mr-1" />}
+                  size="sm"
+                  leftIcon={<IconPrinter className="h-4 w-4" />}
                   onClick={() =>
                     downloadOrShareFile(
                       `/api/export/warehouse/surat-jalan/${selectedTransfer.id}`,
@@ -628,7 +629,7 @@ export default function TransferDetailModal({
                   }
                   title="Cetak Surat Jalan (PDF)"
                   aria-label="Cetak Surat Jalan PDF"
-                  className="px-3 sm:px-4 shrink-0"
+                  className="px-3 sm:px-4 shrink-0 whitespace-nowrap"
                 >
                   <span className="hidden md:inline">Cetak Surat Jalan (PDF)</span>
                   <span className="hidden sm:inline md:hidden">Cetak PDF</span>
@@ -639,7 +640,9 @@ export default function TransferDetailModal({
                   {selectedTransfer.status === 'DRAFT' && (
                     <Button
                       variant="primary"
-                      leftIcon={<IconSend className="h-4 w-4 mr-1.5" />}
+                      size="sm"
+                      className="whitespace-nowrap"
+                      leftIcon={<IconSend className="h-4 w-4" />}
                       loading={isKirimLoading}
                       onClick={() => onKirim(selectedTransfer.id)}
                       title="Kirim Barang Sekarang"
@@ -665,7 +668,9 @@ export default function TransferDetailModal({
                         )}
                         <Button
                           variant="primary"
-                          leftIcon={<IconCheck className="h-4 w-4 mr-1.5" />}
+                          size="sm"
+                          className="whitespace-nowrap"
+                          leftIcon={<IconCheck className="h-4 w-4" />}
                           loading={isTerimaLoading}
                           disabled={!isUserDestinationStaff || isTerimaLoading}
                           onClick={onConfirmTerima}

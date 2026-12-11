@@ -274,15 +274,15 @@ export function SuratJalanCameraScannerModal({
         </div>
 
         {/* Footer Controls */}
-        <div className="flex items-center justify-between border-t border-neutral-800 px-5 py-3.5 bg-neutral-900/90">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800 bg-neutral-900/90 px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="flex flex-wrap items-center gap-2">
             {cameras.length > 1 && (
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={switchCamera}
                 leftIcon={<IconCameraRotate size={15} />}
-                className="text-xs bg-neutral-800 text-neutral-200 border-neutral-700 hover:bg-neutral-700"
+                className="text-xs whitespace-nowrap bg-neutral-800 text-neutral-200 border-neutral-700 hover:bg-neutral-700"
               >
                 Ganti Kamera
               </Button>
@@ -294,7 +294,7 @@ export function SuratJalanCameraScannerModal({
                 size="sm"
                 onClick={toggleTorch}
                 leftIcon={isTorchOn ? <IconBoltOff size={15} /> : <IconBolt size={15} />}
-                className={`text-xs ${
+                className={`text-xs whitespace-nowrap ${
                   isTorchOn
                     ? 'bg-amber-500 text-neutral-950 hover:bg-amber-400'
                     : 'bg-neutral-800 text-neutral-200 border-neutral-700 hover:bg-neutral-700'
@@ -306,12 +306,12 @@ export function SuratJalanCameraScannerModal({
           </div>
 
           <Button
-            variant="ghost"
+            variant="subtle"
             size="sm"
             onClick={() => {
               stopScanner().then(onClose);
             }}
-            className="text-xs text-neutral-400 hover:text-white"
+            className="ml-auto text-xs whitespace-nowrap bg-neutral-800/80 text-neutral-300 border-neutral-700 hover:bg-neutral-800 hover:text-white"
           >
             Batal
           </Button>

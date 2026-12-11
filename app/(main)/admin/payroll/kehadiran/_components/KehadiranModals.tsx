@@ -659,7 +659,9 @@ export function KehadiranModals({
             {/* Footer Buttons */}
             <div className="flex justify-end gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
               <Button
-                variant="ghost"
+                variant="subtle"
+                size="sm"
+                className="whitespace-nowrap"
                 onClick={() => setReviewPulangAwalModalItem(null)}
                 disabled={reviewPulangAwalMutation.isPending}
               >
@@ -667,6 +669,8 @@ export function KehadiranModals({
               </Button>
               <Button
                 variant="primary"
+                size="sm"
+                className="whitespace-nowrap"
                 loading={reviewPulangAwalMutation.isPending}
                 onClick={() => {
                   reviewPulangAwalMutation.mutate(
@@ -753,19 +757,22 @@ export function KehadiranModals({
             </div>
 
             {/* Footer Buttons */}
-            <div className="flex items-center justify-between pt-2 border-t border-neutral-100 dark:border-neutral-800">
+            <div className="flex flex-col-reverse gap-2 pt-2 border-t border-neutral-100 sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800">
               <Button
-                variant="ghost"
+                variant="subtle"
+                size="sm"
+                className="w-full whitespace-nowrap sm:w-auto"
                 onClick={() => setReviewLemburModalItem && setReviewLemburModalItem(null)}
                 disabled={reviewLemburMutation?.isPending}
               >
                 Batal
               </Button>
 
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                 <Button
-                  variant="secondary"
-                  className="!text-rose-600 dark:!text-rose-400 hover:!bg-rose-50 dark:hover:!bg-rose-950/40"
+                  variant="danger"
+                  size="sm"
+                  className="whitespace-nowrap"
                   loading={reviewLemburMutation?.isPending}
                   onClick={() => {
                     if (reviewLemburMutation) {
@@ -776,11 +783,12 @@ export function KehadiranModals({
                     }
                   }}
                 >
-                  Tolak Lembur
+                  Tolak
                 </Button>
                 <Button
-                  variant="primary"
-                  className="!bg-teal-600 hover:!bg-teal-700 text-white"
+                  variant="success-solid"
+                  size="sm"
+                  className="whitespace-nowrap"
                   loading={reviewLemburMutation?.isPending}
                   onClick={() => {
                     if (reviewLemburMutation) {
@@ -795,7 +803,7 @@ export function KehadiranModals({
                     }
                   }}
                 >
-                  Setujui ({lemburMenitDisetujui} Menit)
+                  Setujui ({lemburMenitDisetujui} mnt)
                 </Button>
               </div>
             </div>

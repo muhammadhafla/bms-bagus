@@ -497,16 +497,17 @@ export function CheckoutPanel({
             )}
           </div>
 
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-2.5 pt-2">
             <div className="relative flex-1">
               <Button
-                variant="secondary"
+                variant="subtle"
+                size="sm"
                 onClick={() => {
                   setIsBottomSheetOpen(false);
                   setShowResetConfirm(true);
                 }}
-                className="w-full"
-                leftIcon={<IconRefresh size={18} />}
+                className="w-full whitespace-nowrap"
+                leftIcon={<IconRefresh size={16} />}
               >
                 Reset
               </Button>
@@ -516,8 +517,9 @@ export function CheckoutPanel({
                 onClick={handleSimpan}
                 disabled={itemsCount === 0 || submitting}
                 variant="primary"
-                className="shadow-brand w-full"
-                leftIcon={<IconDeviceFloppy size={18} />}
+                size="sm"
+                className="shadow-brand w-full whitespace-nowrap"
+                leftIcon={<IconDeviceFloppy size={16} />}
               >
                 {editId ? 'Simpan Revisi' : 'Simpan'}
               </Button>

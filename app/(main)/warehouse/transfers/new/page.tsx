@@ -795,8 +795,9 @@ function NewTransferContent() {
                 <div className="flex gap-2">
                   <Button
                     variant="secondary"
-                    className="flex-1"
-                    leftIcon={<IconPlus className="h-4 w-4" />}
+                    size="sm"
+                    className="flex-1 whitespace-nowrap"
+                    leftIcon={<IconPlus size={16} />}
                     onClick={() => {
                       setShowSuccessModal(false);
                       setCreatedTransfer(null);
@@ -809,15 +810,16 @@ function NewTransferContent() {
 
                   <Button
                     variant="secondary"
-                    className="flex-1"
-                    leftIcon={<IconHistory className="h-4 w-4" />}
+                    size="sm"
+                    className="flex-1 whitespace-nowrap"
+                    leftIcon={<IconHistory size={16} />}
                     onClick={() => {
                       setShowSuccessModal(false);
                       reset();
                       router.push('/warehouse/transfers');
                     }}
                   >
-                    Ke Riwayat Transfer
+                    Lihat Riwayat
                   </Button>
                 </div>
               </div>

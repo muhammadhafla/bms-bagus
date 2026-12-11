@@ -1064,9 +1064,11 @@ function PembelianPageContent() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end gap-2.5 pt-2">
                 <Button
-                  variant="secondary"
+                  variant="subtle"
+                  size="sm"
+                  className="whitespace-nowrap"
                   onClick={() => setShowSaveConfirmDialog(false)}
                   disabled={submitting}
                 >
@@ -1074,11 +1076,13 @@ function PembelianPageContent() {
                 </Button>
                 <Button
                   variant="primary"
+                  size="sm"
+                  className="whitespace-nowrap"
                   onClick={handleConfirmSimpan}
                   disabled={submitting}
-                  leftIcon={submitting ? undefined : <IconCheck size={18} />}
+                  leftIcon={submitting ? undefined : <IconCheck size={16} />}
                 >
-                  {submitting ? 'Menyimpan...' : 'Ya, Simpan Transaksi'}
+                  {submitting ? 'Menyimpan...' : 'Simpan Transaksi'}
                 </Button>
               </div>
             </div>
@@ -1099,14 +1103,21 @@ function PembelianPageContent() {
                 </strong>
                 . Anda dapat langsung mencetak label barcode atau mendistribusikan barang ke gudang lain.
               </p>
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3">
-                <Button variant="secondary" onClick={() => setShowSuccessDialog(false)}>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2.5">
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  className="w-full whitespace-nowrap sm:w-auto"
+                  onClick={() => setShowSuccessDialog(false)}
+                >
                   Nanti Saja
                 </Button>
                 {canTransferLastPurchase && (
                   <Button
                     variant="secondary"
-                    leftIcon={<IconTruckDelivery className="h-5 w-5" />}
+                    size="sm"
+                    className="w-full whitespace-nowrap sm:w-auto"
+                    leftIcon={<IconTruckDelivery size={16} />}
                     disabled={preparingTransfer}
                     onClick={handleClickTransferAfterPurchase}
                   >
@@ -1115,7 +1126,9 @@ function PembelianPageContent() {
                 )}
                 <Button
                   variant="primary"
-                  leftIcon={<IconPrinter className="h-5 w-5" />}
+                  size="sm"
+                  className="w-full whitespace-nowrap sm:w-auto"
+                  leftIcon={<IconPrinter size={16} />}
                   onClick={() => {
                     resetBulkPrint();
                     lastPurchaseItems.forEach((item) => {
@@ -1136,7 +1149,7 @@ function PembelianPageContent() {
             isOpen={showTransferOverwriteConfirm}
             title="Timpa Draft Transfer?"
             message={`Keranjang transfer stok saat ini masih berisi ${useTransferStore.getState().items.length} barang. Timpa daftar tersebut dengan barang dari transaksi pembelian ini?`}
-            confirmLabel="Ya, Timpa & Lanjutkan"
+            confirmLabel="Ya, Timpa"
             cancelLabel="Batal"
             isLoading={preparingTransfer}
             onConfirm={() => void executeTransferFromLastPurchase()}
@@ -1176,7 +1189,7 @@ function PembelianPageContent() {
             isOpen={!!confirmDiscontinuedItem}
             title="Aktifkan Barang"
             message={`Barang "${confirmDiscontinuedItem?.nama_barang}" saat ini berstatus Discontinue. Yakin ingin menambahkannya ke daftar pembelian? (Status barang akan otomatis kembali aktif).`}
-            confirmLabel="Ya, Aktifkan & Tambahkan"
+            confirmLabel="Ya, Aktifkan"
             cancelLabel="Batal"
             onConfirm={handleConfirmDiscontinued}
             onCancel={() => {

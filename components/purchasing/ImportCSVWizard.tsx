@@ -552,14 +552,18 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
           </div>
 
           {/* Footer Actions */}
-          <div className="mt-auto flex items-center justify-between border-t border-neutral-200 bg-neutral-50/50 px-6 py-4 dark:border-neutral-800 dark:bg-neutral-900/50">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50/50 px-4 py-3.5 sm:px-6 sm:py-4 dark:border-neutral-800 dark:bg-neutral-900/50">
             <div>
-              <span className="text-sm font-medium text-neutral-500">Langkah {step} dari 3</span>
+              <span className="text-xs font-medium text-neutral-500 sm:text-sm">
+                Langkah {step} dari 3
+              </span>
             </div>
-            <div className="flex gap-3">
+            <div className="flex items-center gap-2">
               {step > 1 && (
                 <Button
-                  variant="secondary"
+                  variant="subtle"
+                  size="sm"
+                  className="whitespace-nowrap"
                   onClick={() => setStep((s) => (s - 1) as any)}
                   disabled={loading}
                 >
@@ -570,33 +574,37 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
               {step === 1 && (
                 <Button
                   variant="primary"
+                  size="sm"
                   onClick={handleProcessMapping}
                   disabled={!file}
-                  className="flex items-center gap-2"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  Lanjutkan <IconArrowRight size={18} />
+                  Lanjutkan <IconArrowRight size={16} />
                 </Button>
               )}
 
               {step === 2 && (
                 <Button
                   variant="primary"
+                  size="sm"
                   onClick={handleIdentifyItems}
                   disabled={loading}
-                  className="flex items-center gap-2"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  {loading ? 'Mengidentifikasi...' : 'Cek Barang'} <IconArrowRight size={18} />
+                  {loading ? 'Memproses...' : 'Cek Barang'} <IconArrowRight size={16} />
                 </Button>
               )}
 
               {step === 3 && (
                 <Button
                   variant="primary"
+                  size="sm"
                   onClick={handleCreateAndComplete}
                   disabled={loading}
-                  className="flex items-center gap-2"
+                  leftIcon={<IconCheck size={16} />}
+                  className="whitespace-nowrap"
                 >
-                  {loading ? 'Menyimpan...' : 'Proses & Masukkan Keranjang'} <IconCheck size={18} />
+                  {loading ? 'Menyimpan...' : 'Masukkan Keranjang'}
                 </Button>
               )}
             </div>

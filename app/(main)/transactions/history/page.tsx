@@ -199,6 +199,10 @@ function TransactionsHistoryContent() {
           queryClient.invalidateQueries({ queryKey: queryKeys.transactions.pembelianAll }),
           queryClient.invalidateQueries({ queryKey: queryKeys.transactions.returPenjualanAll }),
           queryClient.invalidateQueries({ queryKey: queryKeys.transactions.returPembelianAll }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.transactions.transactionDetailAll }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.transactions.purchaseDetailAll }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.transactions.returnDetailAll }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.warehouseOps.transfersByPembelianAll }),
         ]);
       }}
       pullingContent={

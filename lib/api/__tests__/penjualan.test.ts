@@ -58,34 +58,46 @@ describe('penjualanApi', () => {
     expect(countRes).toEqual({ data: 42, error: null });
   });
 
-  it('fetches sale header + items in getById and returns error when header fails', async () => {
-    fromMock.mockImplementation((table: string) => {
-      if (table === 'penjualan') {
-        return {
-          select: () => ({
-            eq: () => ({
-              abortSignal: () => ({
-                single: vi.fn().mockResolvedValue({ data: { id: 'sale-1', total: 20000 }, error: null }),
-              }),
-            }),
-          }),
-        };
-      }
-      return {
-        select: () => ({
-          eq: () => ({
-            abortSignal: vi.fn().mockResolvedValue({
-              data: [{ id: 'item-1', qty: 2 }],
-              error: null,
-            }),
+  it('fetches sale header + embedded items in 1 query in getById and handles errors', async () => {
+    const selectMock = vi.fn(() => ({
+      eq: () => ({
+        abortSignal: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'sale-1', total: 20000, items: [{ id: 'item-1', qty: 2 }] },
+            error: null,
           }),
         }),
-      };
+      }),
+    }));
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'penjualan') {
+        return { select: selectMock };
+      }
+      throw new Error(`Unexpected second query on ${table}`);
     });
 
     const okRes = await penjualanApi.getById('sale-1');
     expect(okRes.error).toBeNull();
+    expect(fromMock).toHaveBeenCalledTimes(1);
+    expect(selectMock).toHaveBeenCalledWith(expect.stringContaining('items:penjualan_items (*)'));
     expect(okRes.data?.items).toEqual([{ id: 'item-1', qty: 2 }]);
+
+    // Normalizes null/missing items to empty array
+    fromMock.mockImplementationOnce(() => ({
+      select: () => ({
+        eq: () => ({
+          abortSignal: () => ({
+            single: vi.fn().mockResolvedValue({
+              data: { id: 'sale-2', total: 0, items: null },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    }));
+    const emptyItemsRes = await penjualanApi.getById('sale-2');
+    expect(emptyItemsRes.error).toBeNull();
+    expect(emptyItemsRes.data?.items).toEqual([]);
 
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     fromMock.mockImplementationOnce(() => ({

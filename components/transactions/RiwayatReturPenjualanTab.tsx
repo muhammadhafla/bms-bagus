@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { returnApi } from '@/lib/api/return';
-import { formatCurrency, formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
+import { formatCurrency, formatDateTimeWIB } from '@/lib/utils';
 import { IconChevronRight } from '@tabler/icons-react';
 import { ReturnTransactionModal } from '@/components/dashboard/ReturnTransactionModal';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useRowPrefetch } from '@/hooks/useRowPrefetch';
+import { queryKeys } from '@/lib/queryKeys';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
 
 interface ReturRecord {
@@ -13,6 +15,8 @@ interface ReturRecord {
   tanggal: string;
   total: number;
   created_at: string;
+  note?: string | null;
+  items?: Array<{ nama_barang?: string; harga_final: number; qty: number }>;
 }
 
 interface RiwayatReturPenjualanTabProps {
@@ -32,15 +36,35 @@ export function RiwayatReturPenjualanTab({
 }: RiwayatReturPenjualanTabProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedRecord, setSelectedRecord] = useState<ReturRecord | null>(null);
+  const queryClient = useQueryClient();
 
-  const handleViewDetail = (id: string) => {
-    setSelectedId(id);
+  const prefetchReturn = useCallback(
+    (id: string) => {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.transactions.returnDetail('penjualan_return', id),
+        queryFn: async () => {
+          const res = await returnApi.getPenjualanReturnDetail(id);
+          if (res.error) throw new Error(res.error.message);
+          return res.data;
+        },
+        staleTime: 2 * 60 * 1000,
+      });
+    },
+    [queryClient],
+  );
+  const { getRowPrefetchProps } = useRowPrefetch(prefetchReturn);
+
+  const handleViewDetail = (record: ReturRecord) => {
+    setSelectedId(record.id);
+    setSelectedRecord(record);
     setModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setModalOpen(false);
     setSelectedId(null);
+    setSelectedRecord(null);
   };
 
   const formatDateTime = (dateStr: string) => {
@@ -56,7 +80,7 @@ export function RiwayatReturPenjualanTab({
   const renderMobileCard = (record: ReturRecord, index: number) => (
     <div
       key={record.id}
-      onClick={() => handleViewDetail(record.id)}
+      onClick={() => handleViewDetail(record)}
       className="cursor-pointer rounded-2xl border border-neutral-100 bg-white p-3 shadow-sm transition-transform active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
     >
       <div className="mb-3 flex items-start justify-between">
@@ -111,7 +135,8 @@ export function RiwayatReturPenjualanTab({
   const renderTableRow = (record: ReturRecord, index: number, pageOffset: number) => (
     <tr
       key={record.id}
-      onClick={() => handleViewDetail(record.id)}
+      onClick={() => handleViewDetail(record)}
+      {...getRowPrefetchProps(record.id)}
       className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
     >
       <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
@@ -157,6 +182,7 @@ export function RiwayatReturPenjualanTab({
         onClose={handleCloseModal}
         transactionId={selectedId}
         transactionType="penjualan_return"
+        initialData={selectedRecord}
       />
     </>
   );

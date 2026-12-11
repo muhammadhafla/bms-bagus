@@ -1,18 +1,25 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { penjualanApi } from '@/lib/api/penjualan';
 import { formatCurrency, formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
 import { IconSearch, IconEye, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { TransactionModal } from '@/components/dashboard/TransactionModal';
 import { ModernPagination } from '@/components/ui';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useRowPrefetch } from '@/hooks/useRowPrefetch';
+import { queryKeys } from '@/lib/queryKeys';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
 
 interface PenjualanRecord {
   id: string;
   tanggal: string;
   total: number;
+  subtotal_sebelum_diskon?: number | null;
+  diskon_nominal?: number | null;
+  discount_member_amount?: number | null;
+  points_earned?: number | null;
   payment_method?: string | null;
   cash_amount?: number | null;
   qris_amount?: number | null;
@@ -23,6 +30,14 @@ interface PenjualanRecord {
     id?: string;
     nama: string;
     kode_gudang: string;
+  } | null;
+  profiles?: {
+    nama?: string | null;
+    username?: string | null;
+  } | null;
+  members?: {
+    name?: string | null;
+    whatsapp_number?: string | null;
   } | null;
 }
 
@@ -74,18 +89,38 @@ export function RiwayatPenjualanTab({
   gudangId,
 }: RiwayatPenjualanTabProps) {
   const isAdminUser = useIsAdmin();
+  const queryClient = useQueryClient();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedRecord, setSelectedRecord] = useState<PenjualanRecord | null>(null);
 
-  const handleViewDetail = (id: string) => {
-    setSelectedId(id);
+  const prefetchSale = useCallback(
+    (id: string) => {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.transactions.transactionDetail('penjualan', id),
+        queryFn: async ({ signal }) => {
+          const res = await penjualanApi.getById(id, signal);
+          if (res.error) throw new Error(res.error.message);
+          return res.data;
+        },
+        staleTime: 10 * 60 * 1000,
+      });
+    },
+    [queryClient],
+  );
+  const { getRowPrefetchProps } = useRowPrefetch(prefetchSale);
+
+  const handleViewDetail = (record: PenjualanRecord) => {
+    setSelectedId(record.id);
+    setSelectedRecord(record);
     setModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setModalOpen(false);
     setSelectedId(null);
+    setSelectedRecord(null);
   };
 
   const formatDate = (dateStr: string) => {
@@ -105,7 +140,7 @@ export function RiwayatPenjualanTab({
   const renderMobileCard = (record: PenjualanRecord, index: number) => (
     <div
       key={record.id}
-      onClick={() => handleViewDetail(record.id)}
+      onClick={() => handleViewDetail(record)}
       className="cursor-pointer rounded-2xl border border-neutral-100 bg-white p-3.5 shadow-sm transition-transform active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
     >
       <div className="mb-3 flex items-start justify-between">
@@ -197,7 +232,8 @@ export function RiwayatPenjualanTab({
   const renderTableRow = (record: PenjualanRecord, index: number, pageOffset: number) => (
     <tr
       key={record.id}
-      onClick={() => handleViewDetail(record.id)}
+      onClick={() => handleViewDetail(record)}
+      {...getRowPrefetchProps(record.id)}
       className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
     >
       <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
@@ -267,6 +303,7 @@ export function RiwayatPenjualanTab({
         onClose={handleCloseModal}
         transactionId={selectedId}
         transactionType="penjualan"
+        initialData={selectedRecord}
       />
     </>
   );

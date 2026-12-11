@@ -128,6 +128,7 @@ export function MobileLaunchpad({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [selectedTxType, setSelectedTxType] = useState<'penjualan' | 'pembelian' | null>(null);
+  const [selectedTx, setSelectedTx] = useState<RecentTransaction | null>(null);
   const [selectedLowStock, setSelectedLowStock] = useState<LowStockItem | null>(null);
   const [isDiscontinuing, setIsDiscontinuing] = useState(false);
   const [isSnoozing, setIsSnoozing] = useState(false);
@@ -778,6 +779,7 @@ export function MobileLaunchpad({
                 onClick={() => {
                   setSelectedTxId(trx.id);
                   setSelectedTxType(trx.type as 'penjualan' | 'pembelian');
+                  setSelectedTx(trx);
                 }}
                 className="flex w-full items-center justify-between py-2.5 border-b border-neutral-100/80 last:border-0 dark:border-neutral-800/50 active:bg-neutral-50 dark:active:bg-neutral-800/50 transition-colors text-left"
               >
@@ -813,10 +815,12 @@ export function MobileLaunchpad({
         onClose={() => {
           setSelectedTxId(null);
           setSelectedTxType(null);
+          setSelectedTx(null);
         }}
         transactionId={selectedTxId}
         transactionType={selectedTxType}
         isBottomSheet={true}
+        initialData={selectedTx}
       />
 
       <Modal

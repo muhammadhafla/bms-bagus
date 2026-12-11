@@ -143,11 +143,20 @@ export const penjualanApi = {
     }
   },
 
-  async getById(id: string) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
+  async getById(id: string, externalSignal?: AbortSignal) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const onExternalAbort = () => controller.abort();
 
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    try {
       const saleResult = await safeQuery<any>(async () => {
         const result = await supabase
           .from('penjualan')
@@ -160,7 +169,8 @@ export const penjualanApi = {
             members:member_id (
               name,
               whatsapp_number
-            )
+            ),
+            items:penjualan_items (*)
           `)
           .eq('id', id)
           .abortSignal(controller.signal)
@@ -169,31 +179,24 @@ export const penjualanApi = {
       });
 
       if (saleResult.error) {
-        clearTimeout(timeoutId);
         return { data: null, error: { message: saleResult.error.message } };
       }
 
-      const itemsResult = await safeQuery<any[]>(async () => {
-        const result = await supabase
-          .from('penjualan_items')
-          .select('*')
-          .eq('penjualan_id', id)
-          .abortSignal(controller.signal);
-        return { data: result.data, error: result.error as Error | null };
-      });
-
-      clearTimeout(timeoutId);
+      const items = Array.isArray(saleResult.data?.items) ? saleResult.data.items : [];
 
       return {
         data: {
           ...saleResult.data,
-          items: itemsResult.data || [],
+          items,
         },
         error: null,
       };
     } catch (err: any) {
       console.error('Error fetching sale detail:', err);
       return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
+    } finally {
+      clearTimeout(timeoutId);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
     }
   },
 };

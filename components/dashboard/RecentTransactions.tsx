@@ -1,11 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { RecentTransaction } from '@/lib/api/dashboard';
+import { penjualanApi } from '@/lib/api/penjualan';
+import { purchasesApi } from '@/lib/api/pembelian';
 import { IconArrowDown, IconArrowUp, IconChevronRight } from '@tabler/icons-react';
 import { TransactionModal } from './TransactionModal';
 import Link from 'next/link';
 import { formatTimeWIB } from '@/lib/utils';
+import { useRowPrefetch } from '@/hooks/useRowPrefetch';
+import { queryKeys } from '@/lib/queryKeys';
 
 interface RecentTransactionsProps {
   transactions: RecentTransaction[];
@@ -16,10 +21,41 @@ export function RecentTransactions({ transactions, isLoading }: RecentTransactio
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [selectedTxType, setSelectedTxType] = useState<'penjualan' | 'pembelian' | null>(null);
+  const [selectedTx, setSelectedTx] = useState<RecentTransaction | null>(null);
+  const queryClient = useQueryClient();
 
-  const handleOpenModal = (id: string, type: 'penjualan' | 'pembelian') => {
-    setSelectedTxId(id);
-    setSelectedTxType(type);
+  const prefetchTx = useCallback(
+    (tx: RecentTransaction) => {
+      if (tx.type === 'penjualan') {
+        void queryClient.prefetchQuery({
+          queryKey: queryKeys.transactions.transactionDetail('penjualan', tx.id),
+          queryFn: async ({ signal }) => {
+            const res = await penjualanApi.getById(tx.id, signal);
+            if (res.error) throw new Error(res.error.message);
+            return res.data;
+          },
+          staleTime: 10 * 60 * 1000,
+        });
+      } else {
+        void queryClient.prefetchQuery({
+          queryKey: queryKeys.transactions.purchaseDetail(tx.id),
+          queryFn: async ({ signal }) => {
+            const res = await purchasesApi.getById(tx.id, signal);
+            if (res.error) throw new Error(res.error.message);
+            return res.data;
+          },
+          staleTime: 2 * 60 * 1000,
+        });
+      }
+    },
+    [queryClient],
+  );
+  const { getRowPrefetchProps } = useRowPrefetch(prefetchTx);
+
+  const handleOpenModal = (tx: RecentTransaction) => {
+    setSelectedTxId(tx.id);
+    setSelectedTxType(tx.type);
+    setSelectedTx(tx);
     setModalOpen(true);
   };
   if (isLoading) {
@@ -48,7 +84,8 @@ export function RecentTransactions({ transactions, isLoading }: RecentTransactio
           {transactions.slice(0, 5).map((tx) => (
             <button
               key={tx.id}
-              onClick={() => handleOpenModal(tx.id, tx.type)}
+              onClick={() => handleOpenModal(tx)}
+              {...getRowPrefetchProps(tx)}
               className="group flex w-full items-center justify-between rounded-xl border border-transparent p-3 text-left transition-colors duration-200 hover:border-neutral-100 hover:bg-neutral-50 dark:hover:border-neutral-800 dark:hover:bg-neutral-800/50"
             >
               <div className="flex items-center gap-4">
@@ -96,9 +133,13 @@ export function RecentTransactions({ transactions, isLoading }: RecentTransactio
 
       <TransactionModal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          setSelectedTx(null);
+        }}
         transactionId={selectedTxId}
         transactionType={selectedTxType}
+        initialData={selectedTx}
       />
     </div>
   );

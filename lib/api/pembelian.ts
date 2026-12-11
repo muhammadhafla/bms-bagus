@@ -172,15 +172,26 @@ export const purchasesApi = {
     }
   },
 
-  async getById(id: string) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
+  async getById(id: string, externalSignal?: AbortSignal) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const onExternalAbort = () => controller.abort();
 
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    try {
       const purchaseResult = await safeQuery<any>(async () => {
         const result = await supabase
           .from('pembelian')
-          .select('*, gudang:gudang_id(id, nama, kode_gudang)')
+          .select(
+            '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir))',
+          )
           .eq('id', id)
           .abortSignal(controller.signal)
           .single();
@@ -188,26 +199,13 @@ export const purchasesApi = {
       });
 
       if (purchaseResult.error) {
-        clearTimeout(timeoutId);
         return { data: null, error: { message: purchaseResult.error.message } };
       }
 
-      const itemsResult = await safeQuery<any[]>(async () => {
-        const result = await supabase
-          .from('pembelian_items')
-          .select('*, inventory(kode_barcode, harga_jual, harga_beli_terakhir)')
-          .eq('pembelian_id', id)
-          .abortSignal(controller.signal);
-        return { data: result.data, error: result.error as Error | null };
-      });
+      const purchaseRow = purchaseResult.data || {};
+      const rawItems = Array.isArray(purchaseRow.items) ? purchaseRow.items : [];
 
-      clearTimeout(timeoutId);
-
-      if (itemsResult.error) {
-        console.error('Items fetch error:', itemsResult.error);
-      }
-
-      const formattedItems = (itemsResult.data || []).map((item: any) => {
+      const formattedItems = rawItems.map((item: any) => {
         const hargaBeli = Number(item.harga_beli ?? 0);
         const diskon = Number(item.diskon ?? 0);
         const diskonPersen = Number(item.diskon_persen ?? 0);
@@ -227,7 +225,6 @@ export const purchasesApi = {
         };
       });
 
-      const purchaseRow = purchaseResult.data || {};
       const totalSistem = Number(purchaseRow.total_sistem || 0);
       const computedItemsDiskon = formattedItems.reduce(
         (sum: number, it: any) => sum + (it.diskon || 0) * (it.qty || 0),
@@ -267,6 +264,9 @@ export const purchasesApi = {
     } catch (err: any) {
       console.error('Error fetching purchase detail:', err);
       return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
+    } finally {
+      clearTimeout(timeoutId);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
     }
   },
 

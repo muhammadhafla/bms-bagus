@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { purchasesApi, PembelianItem } from '@/lib/api/pembelian';
@@ -12,7 +12,8 @@ import { useAuthStore } from '@/lib/auth';
 import type { Gudang, TransferStok } from '@/types/warehouse';
 import { formatCurrency, formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
 import { queryKeys } from '@/lib/queryKeys';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRowPrefetch } from '@/hooks/useRowPrefetch';
 import {
   IconChevronRight,
   IconPrinter,
@@ -107,14 +108,25 @@ export function RiwayatPembelianTab({
   gudangId,
 }: RiwayatPembelianTabProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedRecord, setSelectedRecord] = useState<PembelianRecord | null>(null);
   const [slideOverOpen, setSlideOverOpen] = useState(false);
   const [itemSearch, setItemSearch] = useState('');
   const [showFullTransferConfirm, setShowFullTransferConfirm] = useState(false);
   const [showOverwriteDraftConfirm, setShowOverwriteDraftConfirm] = useState(false);
   const [pendingForceFull, setPendingForceFull] = useState(false);
   const [preparingTransfer, setPreparingTransfer] = useState(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const router = useRouter();
+  const queryClient = useQueryClient();
   const isAdmin = useAuthStore((s) => s.isAdmin);
   const hasRole = useAuthStore((s) => s.hasRole);
   const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
@@ -134,14 +146,14 @@ export function RiwayatPembelianTab({
 
   const { data: detail, isLoading: detailLoading, error: queryError } = useQuery({
     queryKey: queryKeys.transactions.purchaseDetail(selectedId),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!selectedId) return null;
-      const res = await purchasesApi.getById(selectedId);
+      const res = await purchasesApi.getById(selectedId, signal);
       if (res.error) throw new Error(res.error.message);
       return res.data as PembelianDetail;
     },
     enabled: slideOverOpen && !!selectedId,
-    staleTime: 0,
+    staleTime: 2 * 60 * 1000,
   });
 
   const detailError = queryError ? queryError.message : null;
@@ -155,8 +167,33 @@ export function RiwayatPembelianTab({
       return res.data || [];
     },
     enabled: slideOverOpen && !!selectedId,
-    staleTime: 0,
+    staleTime: 2 * 60 * 1000,
   });
+
+  const prefetchPurchase = useCallback(
+    (id: string) => {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.transactions.purchaseDetail(id),
+        queryFn: async ({ signal }) => {
+          const res = await purchasesApi.getById(id, signal);
+          if (res.error) throw new Error(res.error.message);
+          return res.data as PembelianDetail;
+        },
+        staleTime: 2 * 60 * 1000,
+      });
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.warehouseOps.transfersByPembelian(id),
+        queryFn: async () => {
+          const res = await transferStokApi.getByPembelianId(id);
+          if (res.error) throw res.error;
+          return res.data || [];
+        },
+        staleTime: 2 * 60 * 1000,
+      });
+    },
+    [queryClient],
+  );
+  const { getRowPrefetchProps } = useRowPrefetch(prefetchPurchase);
 
   const transferSummary = useMemo(
     () =>
@@ -188,18 +225,30 @@ export function RiwayatPembelianTab({
     );
   }, [detailItems, itemSearch]);
 
-  const handleViewDetail = (id: string) => {
+  const handleViewDetail = (record: PembelianRecord) => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     setItemSearch('');
-    setSelectedId(id);
+    setSelectedId(record.id);
+    setSelectedRecord(record);
     setSlideOverOpen(true);
   };
 
-  const handleCloseSlideOver = () => {
+  const handleCloseSlideOver = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+    }
     setItemSearch('');
     setSlideOverOpen(false);
-    // Optionally we can wait a bit before clearing ID to let slideover close animation play
-    setTimeout(() => setSelectedId(null), 300);
-  };
+    // Tunggu animasi penutupan SlideOver selesai sebelum mengosongkan state
+    closeTimerRef.current = setTimeout(() => {
+      setSelectedId(null);
+      setSelectedRecord(null);
+      closeTimerRef.current = null;
+    }, 300);
+  }, []);
 
   const executeTransferFromHistory = useCallback(
     async (forceFullFallback: boolean) => {
@@ -318,7 +367,7 @@ export function RiwayatPembelianTab({
     return (
       <div
         key={record.id}
-        onClick={() => handleViewDetail(record.id)}
+        onClick={() => handleViewDetail(record)}
         className="cursor-pointer rounded-2xl border border-neutral-100 bg-white p-3 shadow-sm transition-transform active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
       >
         <div className="mb-3 flex items-start justify-between">
@@ -407,7 +456,8 @@ export function RiwayatPembelianTab({
     return (
       <tr
         key={record.id}
-        onClick={() => handleViewDetail(record.id)}
+        onClick={() => handleViewDetail(record)}
+        {...getRowPrefetchProps(record.id)}
         className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
       >
         <td className="px-3.5 py-3 text-sm text-neutral-600 dark:text-neutral-400">
@@ -577,321 +627,359 @@ export function RiwayatPembelianTab({
         }
       >
         <div>
-          {detailLoading ? (
-            <div className="flex h-40 items-center justify-center">
-              <div className="border-brand-500 h-10 w-10 animate-spin rounded-full border-4 border-t-transparent" />
-            </div>
-          ) : detailError ? (
-            <div className="bg-accent-rose-50 dark:bg-accent-rose-900/30 text-accent-rose-600 dark:text-accent-rose-400 border-accent-rose-200 dark:border-accent-rose-800/50 rounded-xl border p-4">
-              {detailError}
-            </div>
-          ) : !detail ? (
-            <div className="p-10 text-center text-neutral-500">Tidak ada data</div>
-          ) : (
-            <div className="animate-fade-in space-y-6">
-              <div className="grid grid-cols-2 gap-4 rounded-2xl border border-neutral-200 bg-neutral-50 p-5 sm:grid-cols-4 dark:border-neutral-800 dark:bg-neutral-900/50">
-                <div>
-                  <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    No. Nota
-                  </p>
-                  <p className="font-medium text-neutral-900 dark:text-white">
-                    {detail.nomor_nota || '-'}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Tanggal
-                  </p>
-                  <p className="font-medium text-neutral-900 dark:text-white">
-                    {formatDate(detail.tanggal)}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Supplier
-                  </p>
-                  <p className="font-medium text-neutral-900 dark:text-white">
-                    {detail.supplier_nama || '-'}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Kasir
-                  </p>
-                  <p className="font-medium text-neutral-900 dark:text-white">
-                    {detail.created_by_nama || '-'}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Gudang Masuk
-                  </p>
-                  <p className="font-medium text-neutral-900 dark:text-white">
-                    {detail.gudang?.nama || 'Gudang Pusat'}
-                  </p>
-                </div>
-                <div className="col-span-2 mt-2 space-y-2 border-t border-neutral-200 pt-3 sm:col-span-4 dark:border-neutral-800">
-                  {((detail.total_diskon ?? 0) > 0 ||
-                    (detail.total_diskon_item ?? 0) > 0 ||
-                    (detail.diskon_nominal ?? 0) > 0) && (
-                    <div className="space-y-1.5 text-sm">
-                      <div className="flex items-center justify-between text-neutral-600 dark:text-neutral-400">
-                        <span>Total Sebelum Diskon (Bruto)</span>
-                        <span className="font-medium tabular-nums">
-                          {formatCurrency(detail.total_bruto ?? detail.total ?? 0)}
-                        </span>
-                      </div>
-                      {(detail.total_diskon_item ?? 0) > 0 && (
-                        <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
-                          <span>Diskon Item</span>
-                          <span className="font-semibold tabular-nums">
-                            -{formatCurrency(detail.total_diskon_item || 0)}
-                          </span>
-                        </div>
-                      )}
-                      {(detail.diskon_nominal ?? 0) > 0 && (
-                        <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
-                          <span>
-                            Diskon Global
-                            {(detail.diskon_persen ?? 0) > 0 ? ` (${detail.diskon_persen}%)` : ''}
-                          </span>
-                          <span className="font-semibold tabular-nums">
-                            -{formatCurrency(detail.diskon_nominal || 0)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
+          {(() => {
+            const displayDetail = detail ?? selectedRecord;
 
-                  <div className="flex items-baseline justify-between">
-                    <p className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                      {(detail.total_diskon ?? 0) > 0 ? 'Harga Netto' : 'Total Nilai'}
+            if (!displayDetail && detailLoading) {
+              return (
+                <div className="flex h-40 items-center justify-center">
+                  <div className="border-brand-500 h-10 w-10 animate-spin rounded-full border-4 border-t-transparent" />
+                </div>
+              );
+            }
+
+            if (detailError && !displayDetail) {
+              return (
+                <div className="bg-accent-rose-50 dark:bg-accent-rose-900/30 text-accent-rose-600 dark:text-accent-rose-400 border-accent-rose-200 dark:border-accent-rose-800/50 rounded-xl border p-4">
+                  {detailError}
+                </div>
+              );
+            }
+
+            if (!displayDetail) {
+              return <div className="p-10 text-center text-neutral-500">Tidak ada data</div>;
+            }
+
+            return (
+              <div className="animate-fade-in space-y-6">
+                <div className="grid grid-cols-2 gap-4 rounded-2xl border border-neutral-200 bg-neutral-50 p-5 sm:grid-cols-4 dark:border-neutral-800 dark:bg-neutral-900/50">
+                  <div>
+                    <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      No. Nota
                     </p>
-                    <p className="text-brand-600 dark:text-brand-400 text-xl font-bold tabular-nums">
-                      {formatCurrency(detail.total || 0)}
+                    <p className="font-medium text-neutral-900 dark:text-white">
+                      {displayDetail.nomor_nota || '-'}
                     </p>
                   </div>
-
-                  {(detail.total_supplier || 0) > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200/70 pt-2 text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
-                      <span>
-                        Tagihan Supplier:{' '}
-                        <strong className="text-neutral-900 tabular-nums dark:text-neutral-200">
-                          {formatCurrency(detail.total_supplier)}
-                        </strong>
-                      </span>
-                      {detail.selisih !== 0 && (
-                        <span className="font-semibold text-amber-600 tabular-nums dark:text-amber-400">
-                          Selisih: {formatCurrency(detail.selisih)}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {detail.note && (
-                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-900/50">
-                  <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Catatan
-                  </p>
-                  <p className="text-sm text-neutral-800 dark:text-neutral-200">{detail.note}</p>
-                </div>
-              )}
-
-              {/* Seksi Transfer Stok Terkait */}
-              <div className="rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <IconTruckDelivery className="text-brand-600 dark:text-brand-400 h-4 w-4" />
-                    <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
-                      Transfer Stok Terkait
-                    </h3>
+                  <div>
+                    <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      Tanggal
+                    </p>
+                    <p className="font-medium text-neutral-900 dark:text-white">
+                      {formatDate(displayDetail.tanggal)}
+                    </p>
                   </div>
-                  {transferSummary.totalQtyBeli > 0 && (
-                    <span className="inline-flex items-center rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-neutral-700 tabular-nums dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                      {transferSummary.totalQtyTransferred} / {transferSummary.totalQtyBeli} unit ditransfer
-                    </span>
-                  )}
-                </div>
-
-                {linkedTransfersLoading ? (
-                  <div
-                    className="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900"
-                    aria-busy="true"
-                    aria-label="Memuat riwayat transfer"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="skeleton-shimmer h-3.5 w-36 rounded" />
-                      <div className="skeleton-shimmer h-3 w-48 rounded" />
-                    </div>
-                    <div className="skeleton-shimmer h-4 w-4 rounded" />
+                  <div>
+                    <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      Supplier
+                    </p>
+                    <p className="font-medium text-neutral-900 dark:text-white">
+                      {displayDetail.supplier_nama || '-'}
+                    </p>
                   </div>
-                ) : linkedTransfers.length > 0 ? (
-                  <div className="space-y-2">
-                    {linkedTransfers.map((trf) => (
-                      <button
-                        key={trf.id}
-                        type="button"
-                        onClick={() => {
-                          handleCloseSlideOver();
-                          router.push(`/warehouse/transfers?detailId=${trf.id}`);
-                        }}
-                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 text-left transition-colors hover:border-brand-400 hover:bg-brand-50/30 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-brand-700"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-neutral-900 dark:text-white">
-                              {trf.nomor_transfer}
+                  <div>
+                    <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      Kasir
+                    </p>
+                    <p className="font-medium text-neutral-900 dark:text-white">
+                      {displayDetail.created_by_nama || '-'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      Gudang Masuk
+                    </p>
+                    <p className="font-medium text-neutral-900 dark:text-white">
+                      {displayDetail.gudang?.nama || 'Gudang Pusat'}
+                    </p>
+                  </div>
+                  <div className="col-span-2 mt-2 space-y-2 border-t border-neutral-200 pt-3 sm:col-span-4 dark:border-neutral-800">
+                    {((displayDetail.total_diskon ?? 0) > 0 ||
+                      (displayDetail.total_diskon_item ?? 0) > 0 ||
+                      (displayDetail.diskon_nominal ?? 0) > 0) && (
+                      <div className="space-y-1.5 text-sm">
+                        <div className="flex items-center justify-between text-neutral-600 dark:text-neutral-400">
+                          <span>Total Sebelum Diskon (Bruto)</span>
+                          <span className="font-medium tabular-nums">
+                            {formatCurrency(displayDetail.total_bruto ?? displayDetail.total ?? 0)}
+                          </span>
+                        </div>
+                        {(displayDetail.total_diskon_item ?? 0) > 0 && (
+                          <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                            <span>Diskon Item</span>
+                            <span className="font-semibold tabular-nums">
+                              -{formatCurrency(displayDetail.total_diskon_item || 0)}
                             </span>
-                            {renderTransferStatusBadge(trf.status)}
                           </div>
-                          <p className="mt-1 truncate text-xs text-neutral-500 dark:text-neutral-400">
-                            Tujuan: <strong className="text-neutral-700 dark:text-neutral-200">{trf.gudang_tujuan?.nama || '-'}</strong> • {trf.total_items || 0} item ({trf.total_qty_kirim || 0} pcs)
-                          </p>
-                        </div>
-                        <IconArrowRight className="h-4 w-4 shrink-0 text-neutral-400" />
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-neutral-500 italic dark:text-neutral-400">
-                    Belum ada transfer stok yang ditautkan ke nota pembelian ini.
-                  </p>
-                )}
-              </div>
+                        )}
+                        {(displayDetail.diskon_nominal ?? 0) > 0 && (
+                          <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                            <span>
+                              Diskon Global
+                              {(displayDetail.diskon_persen ?? 0) > 0
+                                ? ` (${displayDetail.diskon_persen}%)`
+                                : ''}
+                            </span>
+                            <span className="font-semibold tabular-nums">
+                              -{formatCurrency(displayDetail.diskon_nominal || 0)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-              <div>
-                <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold text-neutral-900 dark:text-white">
-                      Daftar Barang
-                    </h3>
-                    {detail.items && detail.items.length > 0 && (
-                      <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                        {itemSearch.trim()
-                          ? `${filteredItems.length} dari ${detail.items.length}`
-                          : `${detail.items.length}`}
+                    <div className="flex items-baseline justify-between">
+                      <p className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                        {(displayDetail.total_diskon ?? 0) > 0 ? 'Harga Netto' : 'Total Nilai'}
+                      </p>
+                      <p className="text-brand-600 dark:text-brand-400 text-xl font-bold tabular-nums">
+                        {formatCurrency(displayDetail.total || 0)}
+                      </p>
+                    </div>
+
+                    {(displayDetail.total_supplier || 0) > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200/70 pt-2 text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                        <span>
+                          Tagihan Supplier:{' '}
+                          <strong className="text-neutral-900 tabular-nums dark:text-neutral-200">
+                            {formatCurrency(displayDetail.total_supplier)}
+                          </strong>
+                        </span>
+                        {displayDetail.selisih !== 0 && (
+                          <span className="font-semibold text-amber-600 tabular-nums dark:text-amber-400">
+                            Selisih: {formatCurrency(displayDetail.selisih)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {displayDetail.note && (
+                  <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-900/50">
+                    <p className="mb-1 text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      Catatan
+                    </p>
+                    <p className="text-sm text-neutral-800 dark:text-neutral-200">
+                      {displayDetail.note}
+                    </p>
+                  </div>
+                )}
+
+                {/* Seksi Transfer Stok Terkait */}
+                <div className="rounded-2xl border border-neutral-200 bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <IconTruckDelivery className="text-brand-600 dark:text-brand-400 h-4 w-4" />
+                      <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
+                        Transfer Stok Terkait
+                      </h3>
+                    </div>
+                    {transferSummary.totalQtyBeli > 0 && (
+                      <span className="inline-flex items-center rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-neutral-700 tabular-nums dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                        {transferSummary.totalQtyTransferred} / {transferSummary.totalQtyBeli} unit ditransfer
                       </span>
                     )}
                   </div>
 
-                  {detail.items && detail.items.length > 0 && (
-                    <div className="relative w-full sm:w-64">
-                      <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-                      <input
-                        type="text"
-                        value={itemSearch}
-                        onChange={(e) => setItemSearch(e.target.value)}
-                        placeholder="Cari nama barang..."
-                        className="w-full rounded-xl border border-neutral-200 bg-neutral-50 py-1.5 pl-9 pr-8 text-sm text-neutral-900 transition-colors placeholder:text-neutral-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:bg-neutral-950"
-                      />
-                      {itemSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setItemSearch('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
-                          title="Hapus pencarian"
-                        >
-                          <IconX className="h-4 w-4" />
-                        </button>
-                      )}
+                  {linkedTransfersLoading ? (
+                    <div
+                      className="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900"
+                      aria-busy="true"
+                      aria-label="Memuat riwayat transfer"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="skeleton-shimmer h-3.5 w-36 rounded" />
+                        <div className="skeleton-shimmer h-3 w-48 rounded" />
+                      </div>
+                      <div className="skeleton-shimmer h-4 w-4 rounded" />
                     </div>
+                  ) : linkedTransfers.length > 0 ? (
+                    <div className="space-y-2">
+                      {linkedTransfers.map((trf) => (
+                        <button
+                          key={trf.id}
+                          type="button"
+                          onClick={() => {
+                            handleCloseSlideOver();
+                            router.push(`/warehouse/transfers?detailId=${trf.id}`);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 text-left transition-colors hover:border-brand-400 hover:bg-brand-50/30 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-brand-700"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-neutral-900 dark:text-white">
+                                {trf.nomor_transfer}
+                              </span>
+                              {renderTransferStatusBadge(trf.status)}
+                            </div>
+                            <p className="mt-1 truncate text-xs text-neutral-500 dark:text-neutral-400">
+                              Tujuan: <strong className="text-neutral-700 dark:text-neutral-200">{trf.gudang_tujuan?.nama || '-'}</strong> • {trf.total_items || 0} item ({trf.total_qty_kirim || 0} pcs)
+                            </p>
+                          </div>
+                          <IconArrowRight className="h-4 w-4 shrink-0 text-neutral-400" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-neutral-500 italic dark:text-neutral-400">
+                      Belum ada transfer stok yang ditautkan ke nota pembelian ini.
+                    </p>
                   )}
                 </div>
 
-                {detail.items && detail.items.length > 0 ? (
-                  filteredItems.length > 0 ? (
-                    <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-                      <table className="w-full text-sm">
-                        <thead className="bg-neutral-50 dark:bg-neutral-900">
-                          <tr>
-                            <th className="px-3.5 py-3 text-left font-semibold text-neutral-600 dark:text-neutral-400">
-                              Nama Barang
-                            </th>
-                            <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
-                              Qty
-                            </th>
-                            <th className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
-                              Harga Awal
-                            </th>
-                            <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
-                              Diskon
-                            </th>
-                            <th className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
-                              Harga Netto
-                            </th>
-                            <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
-                              Subtotal
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                          {filteredItems.map((item: any, idx: number) => {
-                            const hargaAwal = Number(item.harga_beli || 0);
-                            const diskonItem = Number(item.diskon || 0);
-                            const diskonPersen = Number(item.diskon_persen || 0);
-                            const hargaNetto = Number(item.harga_final ?? hargaAwal - diskonItem);
+                <div>
+                  <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-neutral-900 dark:text-white">
+                        Daftar Barang
+                      </h3>
+                      {detail?.items && detail.items.length > 0 && (
+                        <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                          {itemSearch.trim()
+                            ? `${filteredItems.length} dari ${detail.items.length}`
+                            : `${detail.items.length}`}
+                        </span>
+                      )}
+                    </div>
 
-                            return (
-                              <tr
-                                key={idx}
-                                className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
-                              >
-                                <td className="px-3.5 py-3 font-medium text-neutral-900 dark:text-neutral-100">
-                                  {item.nama_barang}
-                                </td>
-                                <td className="px-3.5 py-3 text-right tabular-nums">{item.qty}</td>
-                                <td className="px-3.5 py-3 text-right whitespace-nowrap tabular-nums">
-                                  {formatCurrency(hargaAwal)}
-                                </td>
-                                <td className="px-3.5 py-3 text-right whitespace-nowrap tabular-nums">
-                                  {diskonItem > 0 ? (
-                                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                                      {diskonPersen > 0
-                                        ? `${diskonPersen}% (-${formatCurrency(diskonItem)})`
-                                        : `-${formatCurrency(diskonItem)}`}
-                                    </span>
-                                  ) : (
-                                    <span className="text-neutral-400">-</span>
-                                  )}
-                                </td>
-                                <td className="px-3.5 py-3 text-right font-medium whitespace-nowrap text-neutral-800 tabular-nums dark:text-neutral-200">
-                                  {formatCurrency(hargaNetto)}
-                                </td>
-                                <td className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-900 tabular-nums dark:text-neutral-100">
-                                  {formatCurrency(hargaNetto * (item.qty || 0))}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                    {detail?.items && detail.items.length > 0 && (
+                      <div className="relative w-full sm:w-64">
+                        <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                        <input
+                          type="text"
+                          value={itemSearch}
+                          onChange={(e) => setItemSearch(e.target.value)}
+                          placeholder="Cari nama barang..."
+                          className="w-full rounded-xl border border-neutral-200 bg-neutral-50 py-1.5 pl-9 pr-8 text-sm text-neutral-900 transition-colors placeholder:text-neutral-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:bg-neutral-950"
+                        />
+                        {itemSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setItemSearch('')}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                            title="Hapus pencarian"
+                          >
+                            <IconX className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {detailLoading && !detail ? (
+                    <div
+                      className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 px-3.5 dark:divide-neutral-800 dark:border-neutral-800"
+                      aria-busy="true"
+                      aria-label="Memuat daftar barang"
+                    >
+                      {[0, 1, 2, 3].map((row) => (
+                        <div key={row} className="flex items-center justify-between py-3.5">
+                          <div className="space-y-1.5">
+                            <div className="skeleton-shimmer h-4 w-48 rounded" />
+                            <div className="skeleton-shimmer h-3 w-28 rounded" />
+                          </div>
+                          <div className="skeleton-shimmer h-4 w-24 rounded" />
+                        </div>
+                      ))}
                     </div>
+                  ) : detailError ? (
+                    <div className="bg-accent-rose-50 dark:bg-accent-rose-900/30 text-accent-rose-600 dark:text-accent-rose-400 border-accent-rose-200 dark:border-accent-rose-800/50 rounded-xl border p-4 text-sm">
+                      {detailError}
+                    </div>
+                  ) : detail?.items && detail.items.length > 0 ? (
+                    filteredItems.length > 0 ? (
+                      <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+                        <table className="w-full text-sm">
+                          <thead className="bg-neutral-50 dark:bg-neutral-900">
+                            <tr>
+                              <th className="px-3.5 py-3 text-left font-semibold text-neutral-600 dark:text-neutral-400">
+                                Nama Barang
+                              </th>
+                              <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
+                                Qty
+                              </th>
+                              <th className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+                                Harga Awal
+                              </th>
+                              <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
+                                Diskon
+                              </th>
+                              <th className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+                                Harga Netto
+                              </th>
+                              <th className="px-3.5 py-3 text-right font-semibold text-neutral-600 dark:text-neutral-400">
+                                Subtotal
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                            {filteredItems.map((item: any, idx: number) => {
+                              const hargaAwal = Number(item.harga_beli || 0);
+                              const diskonItem = Number(item.diskon || 0);
+                              const diskonPersen = Number(item.diskon_persen || 0);
+                              const hargaNetto = Number(item.harga_final ?? hargaAwal - diskonItem);
+
+                              return (
+                                <tr
+                                  key={idx}
+                                  className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
+                                >
+                                  <td className="px-3.5 py-3 font-medium text-neutral-900 dark:text-neutral-100">
+                                    {item.nama_barang}
+                                  </td>
+                                  <td className="px-3.5 py-3 text-right tabular-nums">{item.qty}</td>
+                                  <td className="px-3.5 py-3 text-right whitespace-nowrap tabular-nums">
+                                    {formatCurrency(hargaAwal)}
+                                  </td>
+                                  <td className="px-3.5 py-3 text-right whitespace-nowrap tabular-nums">
+                                    {diskonItem > 0 ? (
+                                      <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                                        {diskonPersen > 0
+                                          ? `${diskonPersen}% (-${formatCurrency(diskonItem)})`
+                                          : `-${formatCurrency(diskonItem)}`}
+                                      </span>
+                                    ) : (
+                                      <span className="text-neutral-400">-</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3.5 py-3 text-right font-medium whitespace-nowrap text-neutral-800 tabular-nums dark:text-neutral-200">
+                                    {formatCurrency(hargaNetto)}
+                                  </td>
+                                  <td className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-900 tabular-nums dark:text-neutral-100">
+                                    {formatCurrency(hargaNetto * (item.qty || 0))}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-neutral-200 p-8 text-center dark:border-neutral-800">
+                        <IconSearch className="mx-auto mb-2 h-8 w-8 text-neutral-400" />
+                        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                          Tidak ada barang yang cocok
+                        </p>
+                        <p className="mt-1 text-xs text-neutral-500">
+                          Tidak ditemukan barang dengan kata kunci &quot;{itemSearch}&quot;
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setItemSearch('')}
+                          className="text-brand-600 hover:underline dark:text-brand-400 mt-3 text-xs font-semibold"
+                        >
+                          Reset Pencarian
+                        </button>
+                      </div>
+                    )
                   ) : (
-                    <div className="rounded-xl border border-dashed border-neutral-200 p-8 text-center dark:border-neutral-800">
-                      <IconSearch className="mx-auto mb-2 h-8 w-8 text-neutral-400" />
-                      <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                        Tidak ada barang yang cocok
-                      </p>
-                      <p className="mt-1 text-xs text-neutral-500">
-                        Tidak ditemukan barang dengan kata kunci &quot;{itemSearch}&quot;
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setItemSearch('')}
-                        className="text-brand-600 hover:underline dark:text-brand-400 mt-3 text-xs font-semibold"
-                      >
-                        Reset Pencarian
-                      </button>
-                    </div>
-                  )
-                ) : (
-                  <p className="text-sm text-neutral-500 italic">Tidak ada rincian barang</p>
-                )}
+                    <p className="text-sm text-neutral-500 italic">Tidak ada rincian barang</p>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </SlideOver>
 

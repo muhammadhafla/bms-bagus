@@ -16,6 +16,16 @@ describe('queryKeys & cross-module invalidation helpers', () => {
     expect(queryKeys.posAuth.active).toEqual(['pos-auth-active']);
     expect(queryKeys.posAuth.history).toEqual(['pos-auth-history']);
     expect(queryKeys.promo.activeMap).toEqual(['activePromos']);
+    expect(queryKeys.transactions.transactionDetail('penjualan', 'tx-1')).toEqual([
+      'transactionDetail',
+      'penjualan',
+      'tx-1',
+    ]);
+    expect(queryKeys.transactions.returnDetail('penjualan_return', 'ret-1')).toEqual([
+      'returnDetail',
+      'penjualan_return',
+      'ret-1',
+    ]);
   });
 
   it('invalidateInventoryMutation invalidates inventory, warehouse stocks, summary, and dashboard', async () => {
@@ -50,6 +60,7 @@ describe('queryKeys & cross-module invalidation helpers', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.pembelianAll });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.purchaseDetailAll });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.transactionDetailAll });
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.returnDetailAll });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions.purchaseHistoryAll });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.ledger.all });
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.cashFlow.kasLog });

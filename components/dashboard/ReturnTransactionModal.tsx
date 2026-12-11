@@ -6,6 +6,9 @@ import { Button } from '@/components/ui/Button';
 import { IconCopy, IconFileExport } from '@tabler/icons-react';
 import { formatCurrency, formatDateTimeWIB } from '@/lib/utils';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
+import { queryKeys } from '@/lib/queryKeys';
+
+const RETURN_DETAIL_STALE_TIME = 2 * 60 * 1000;
 
 interface ReturnTransactionModalProps {
   isOpen: boolean;
@@ -13,6 +16,7 @@ interface ReturnTransactionModalProps {
   transactionId: string | null;
   transactionType: 'penjualan_return' | 'pembelian_return' | null;
   isBottomSheet?: boolean;
+  initialData?: Record<string, any> | null;
 }
 
 export function ReturnTransactionModal({
@@ -21,10 +25,11 @@ export function ReturnTransactionModal({
   transactionId,
   transactionType,
   isBottomSheet = true,
+  initialData = null,
 }: ReturnTransactionModalProps) {
   const [downloading, setDownloading] = useState(false);
   const { data, isLoading, error } = useQuery({
-    queryKey: ['returnDetail', transactionType, transactionId],
+    queryKey: queryKeys.transactions.returnDetail(transactionType, transactionId),
     queryFn: async () => {
       if (!transactionId || !transactionType) return null;
       if (transactionType === 'penjualan_return') {
@@ -38,7 +43,15 @@ export function ReturnTransactionModal({
       }
     },
     enabled: isOpen && !!transactionId && !!transactionType,
+    staleTime: RETURN_DETAIL_STALE_TIME,
   });
+
+  const displayData = data ?? initialData ?? null;
+  const hasUsableItems =
+    Boolean(data) ||
+    (Array.isArray(initialData?.items) &&
+      (initialData.items.length === 0 || typeof initialData.items[0]?.nama_barang === 'string'));
+  const isItemsLoading = isLoading && !hasUsableItems;
 
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '-';
@@ -53,7 +66,8 @@ export function ReturnTransactionModal({
 
   // Calculate total return based on items
   const totalReturn =
-    data?.items?.reduce((sum: number, item: any) => sum + item.harga_final * item.qty, 0) || 0;
+    displayData?.items?.reduce((sum: number, item: any) => sum + item.harga_final * item.qty, 0) ??
+    Number(displayData?.total || 0);
 
   return (
     <Modal
@@ -64,7 +78,7 @@ export function ReturnTransactionModal({
       isBottomSheetOnMobile={isBottomSheet}
     >
       <div className="space-y-6">
-        {isLoading ? (
+        {!displayData && isLoading ? (
           <div
             className="min-h-[300px] space-y-5"
             aria-busy="true"
@@ -99,11 +113,11 @@ export function ReturnTransactionModal({
               <div className="skeleton-shimmer h-6 w-28 rounded" />
             </div>
           </div>
-        ) : error ? (
+        ) : error && !displayData ? (
           <div className="text-accent-rose-500 flex min-h-[300px] items-center justify-center py-10 text-center">
             Gagal memuat data retur.
           </div>
-        ) : data ? (
+        ) : displayData ? (
           <>
             <div className="flex flex-col gap-3 border-b border-neutral-200 pb-4 sm:flex-row sm:items-start sm:justify-between dark:border-neutral-800">
               <div>
@@ -112,10 +126,10 @@ export function ReturnTransactionModal({
                 </p>
                 <div className="flex items-center gap-1.5">
                   <p className="font-mono text-xs font-medium break-all text-neutral-900 sm:text-sm dark:text-neutral-100">
-                    {data.id}
+                    {displayData.id}
                   </p>
                   <button
-                    onClick={() => navigator.clipboard.writeText(data.id)}
+                    onClick={() => navigator.clipboard.writeText(displayData.id)}
                     className="hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-900/30 shrink-0 rounded p-1 text-neutral-400 transition-colors"
                     title="Salin ID"
                   >
@@ -128,17 +142,17 @@ export function ReturnTransactionModal({
                   Tanggal Retur
                 </p>
                 <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                  {formatDate(data.created_at || data.tanggal)}
+                  {formatDate(displayData.created_at || displayData.tanggal)}
                 </p>
               </div>
             </div>
 
-            {data.note && (
+            {displayData.note && (
               <div className="rounded-lg border border-orange-100 bg-orange-50 p-3 dark:border-orange-800/30 dark:bg-orange-900/20">
                 <p className="mb-1 text-xs font-semibold tracking-wider text-orange-800 uppercase dark:text-orange-300">
                   Catatan / Alasan
                 </p>
-                <p className="text-sm text-orange-900 dark:text-orange-200">{data.note}</p>
+                <p className="text-sm text-orange-900 dark:text-orange-200">{displayData.note}</p>
               </div>
             )}
 
@@ -146,25 +160,47 @@ export function ReturnTransactionModal({
               <h4 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                 Daftar Item Retur
               </h4>
-              <div className="max-h-60 overflow-y-auto pr-2">
-                <div className="divide-y divide-neutral-200 border-b border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-                  {data.items?.map((item: any, index: number) => (
-                    <div key={index} className="flex items-start justify-between py-2.5">
-                      <div>
-                        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                          {item.nama_barang}
-                        </p>
-                        <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                          {item.qty} x {formatCurrency(item.harga_final)}
-                        </p>
+              {isItemsLoading ? (
+                <div
+                  className="divide-y divide-neutral-200 border-b border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800"
+                  aria-busy="true"
+                  aria-label="Memuat daftar item retur"
+                >
+                  {[0, 1, 2].map((row) => (
+                    <div key={row} className="flex items-center justify-between py-3">
+                      <div className="space-y-1.5">
+                        <div className="skeleton-shimmer h-4 w-40 rounded" />
+                        <div className="skeleton-shimmer h-3 w-24 rounded" />
                       </div>
-                      <p className="pt-0.5 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                        {formatCurrency(item.harga_final * item.qty)}
-                      </p>
+                      <div className="skeleton-shimmer h-4 w-20 rounded" />
                     </div>
                   ))}
                 </div>
-              </div>
+              ) : error && !data && !hasUsableItems ? (
+                <div className="text-accent-rose-500 border-b border-neutral-200 py-4 text-center text-sm dark:border-neutral-800">
+                  Gagal memuat daftar item retur.
+                </div>
+              ) : (
+                <div className="max-h-60 overflow-y-auto pr-2">
+                  <div className="divide-y divide-neutral-200 border-b border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                    {displayData.items?.map((item: any, index: number) => (
+                      <div key={index} className="flex items-start justify-between py-2.5">
+                        <div>
+                          <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                            {item.nama_barang}
+                          </p>
+                          <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                            {item.qty} x {formatCurrency(item.harga_final)}
+                          </p>
+                        </div>
+                        <p className="pt-0.5 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                          {formatCurrency(item.harga_final * item.qty)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between pt-2">
@@ -185,14 +221,14 @@ export function ReturnTransactionModal({
               >
                 Tutup
               </Button>
-              {transactionType === 'pembelian_return' && data?.id && (
+              {transactionType === 'pembelian_return' && displayData?.id && (
                 <Button
                   onClick={async () => {
                     setDownloading(true);
                     try {
                       await downloadOrShareFile(
-                        `/api/export/inventory/return/${data.id}`,
-                        `Surat_Retur_${data.id.slice(0, 8)}.pdf`,
+                        `/api/export/inventory/return/${displayData.id}`,
+                        `Surat_Retur_${displayData.id.slice(0, 8)}.pdf`,
                         'Surat Retur Barang'
                       );
                     } finally {

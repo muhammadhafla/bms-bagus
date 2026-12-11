@@ -76,7 +76,7 @@ describe('purchasesApi & purchaseApi', () => {
   });
 
   describe('purchasesApi.getById', () => {
-    it('loads header + gudang + items and calculates selisih', async () => {
+    it('loads header + gudang + embedded items in 1 query and calculates selisih & discounts', async () => {
       const selectPembelianMock = vi.fn(() => ({
         eq: () => ({
           abortSignal: () => ({
@@ -87,6 +87,20 @@ describe('purchasesApi & purchaseApi', () => {
                 total_supplier: 45000,
                 gudang_id: 'g-2',
                 gudang: { id: 'g-2', nama: 'Gudang Cabang', kode_gudang: 'CBG' },
+                items: [
+                  {
+                    id: 'pi-1',
+                    nama_barang: 'Kertas',
+                    qty: 2,
+                    harga_beli: 25000,
+                    diskon: 1000,
+                    inventory: {
+                      kode_barcode: 'B-01',
+                      harga_jual: 30000,
+                      harga_beli_terakhir: 24000,
+                    },
+                  },
+                ],
               },
               error: null,
             }),
@@ -100,32 +114,32 @@ describe('purchasesApi & purchaseApi', () => {
             select: selectPembelianMock,
           };
         }
-        return {
-          select: () => ({
-            eq: () => ({
-              abortSignal: vi.fn().mockResolvedValue({
-                data: [
-                  {
-                    id: 'pi-1',
-                    nama_barang: 'Kertas',
-                    qty: 2,
-                    harga_beli: 25000,
-                    inventory: { kode_barcode: 'B-01', harga_jual: 30000, harga_beli_terakhir: 24000 },
-                  },
-                ],
-                error: null,
-              }),
-            }),
-          }),
-        };
+        throw new Error(`Unexpected second query on ${table}`);
       });
 
       const res = await purchasesApi.getById('p-1');
       expect(res.error).toBeNull();
-      expect(selectPembelianMock).toHaveBeenCalledWith('*, gudang:gudang_id(id, nama, kode_gudang)');
+      expect(fromMock).toHaveBeenCalledTimes(1);
+      expect(selectPembelianMock).toHaveBeenCalledWith(
+        '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir))',
+      );
       expect(res.data?.gudang?.nama).toBe('Gudang Cabang');
       expect(res.data?.selisih).toBe(-5000);
+      expect(res.data?.total_diskon_item).toBe(2000);
       expect(res.data?.items[0].barcode).toBe('B-01');
+
+      fromMock.mockImplementationOnce(() => ({
+        select: () => ({
+          eq: () => ({
+            abortSignal: () => ({
+              single: vi.fn().mockResolvedValue({ data: null, error: new Error('Not found') }),
+            }),
+          }),
+        }),
+      }));
+      const errRes = await purchasesApi.getById('missing');
+      expect(errRes.data).toBeNull();
+      expect(errRes.error?.message).toBe('Not found');
     });
   });
 

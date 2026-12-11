@@ -163,4 +163,114 @@ describe('returnApi', () => {
       expect(calculateAutoFifoBatches(batches, 100).map((b) => b.allocated_qty)).toEqual([3, 2]);
     });
   });
+
+  describe('detail & list embedded queries', () => {
+    it('fetches pembelian return detail in a single embedded query and handles errors', async () => {
+      const selectMock = vi.fn(() => ({
+        eq: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: {
+              id: 'ret-p-1',
+              items: [{ id: 'pri-1', nama_barang: 'Pulpen', qty: 2, harga_final: 5000 }],
+            },
+            error: null,
+          }),
+        }),
+      }));
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'pembelian_return') return { select: selectMock };
+        throw new Error(`Unexpected second query on ${table}`);
+      });
+
+      const res = await returnApi.getReturnDetail('ret-p-1');
+      expect(res.error).toBeNull();
+      expect(fromMock).toHaveBeenCalledTimes(1);
+      expect(selectMock).toHaveBeenCalledWith('*, items:pembelian_return_items(*)');
+      expect(res.data?.items).toHaveLength(1);
+
+      fromMock.mockImplementationOnce(() => ({
+        select: () => ({
+          eq: () => ({
+            single: vi.fn().mockResolvedValue({ data: null, error: new Error('Return not found') }),
+          }),
+        }),
+      }));
+      const errRes = await returnApi.getReturnDetail('missing');
+      expect(errRes.data).toBeNull();
+      expect(errRes.error?.message).toBe('Return not found');
+    });
+
+    it('fetches penjualan return detail in a single embedded query', async () => {
+      const selectMock = vi.fn(() => ({
+        eq: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: {
+              id: 'ret-s-1',
+              items: [{ id: 'sri-1', nama_barang: 'Buku', qty: 1, harga_final: 12000 }],
+            },
+            error: null,
+          }),
+        }),
+      }));
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'penjualan_return') return { select: selectMock };
+        throw new Error(`Unexpected second query on ${table}`);
+      });
+
+      const res = await returnApi.getPenjualanReturnDetail('ret-s-1');
+      expect(res.error).toBeNull();
+      expect(fromMock).toHaveBeenCalledTimes(1);
+      expect(selectMock).toHaveBeenCalledWith('*, items:penjualan_return_items(*)');
+      expect(res.data?.items[0].nama_barang).toBe('Buku');
+    });
+
+    it('includes nama_barang in getAllPenjualanReturns and getAllPembelianReturns', async () => {
+      const makeListChain = (rows: any[]) => {
+        const chain: any = {
+          order: vi.fn(() => chain),
+          limit: vi.fn(() => chain),
+          range: vi.fn(() => chain),
+          ilike: vi.fn(() => chain),
+          or: vi.fn(() => chain),
+          gte: vi.fn(() => chain),
+          lte: vi.fn(() => chain),
+          then: (resolve: (v: unknown) => void) =>
+            Promise.resolve({ data: rows, count: rows.length, error: null }).then(resolve),
+        };
+        return chain;
+      };
+
+      const selectSales = vi.fn(() =>
+        makeListChain([
+          {
+            id: 'rs-1',
+            items: [{ nama_barang: 'Penghapus', harga_final: 2000, qty: 3 }],
+          },
+        ]),
+      );
+      fromMock.mockImplementationOnce(() => ({ select: selectSales }));
+      const salesRes = await returnApi.getAllPenjualanReturns({ limit: 20 });
+      expect(selectSales).toHaveBeenCalledWith(
+        '*, items:penjualan_return_items(nama_barang, harga_final, qty)',
+        { count: 'exact' },
+      );
+      expect(salesRes.data?.[0].total).toBe(6000);
+
+      const selectPurchases = vi.fn(() =>
+        makeListChain([
+          {
+            id: 'rp-1',
+            items: [{ nama_barang: 'Spidol', harga_final: 4000, qty: 2 }],
+          },
+        ]),
+      );
+      fromMock.mockImplementationOnce(() => ({ select: selectPurchases }));
+      const purchRes = await returnApi.getAllPembelianReturns({ limit: 20 });
+      expect(selectPurchases).toHaveBeenCalledWith(
+        '*, items:pembelian_return_items(nama_barang, harga_final, qty)',
+        { count: 'exact' },
+      );
+      expect(purchRes.data?.[0].total).toBe(8000);
+    });
+  });
 });

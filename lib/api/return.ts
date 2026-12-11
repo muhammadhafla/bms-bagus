@@ -424,28 +424,25 @@ export const returnApi = {
   },
 
   async getReturnDetail(returnId: string) {
-    const headerResult = await safeQuery<any>(async () => {
+    const res = await safeQuery<any>(async () => {
       const result = await supabase
         .from('pembelian_return')
-        .select('*')
+        .select('*, items:pembelian_return_items(*)')
         .eq('id', returnId)
         .single();
       return { data: result.data, error: result.error as Error | null };
     });
-    const itemsResult = await safeQuery<any[]>(async () => {
-      const result = await supabase
-        .from('pembelian_return_items')
-        .select('*')
-        .eq('pembelian_return_id', returnId);
-      return { data: result.data, error: result.error as Error | null };
-    });
+
+    if (res.error) {
+      return { data: null, error: res.error };
+    }
 
     return {
       data: {
-        ...headerResult.data,
-        items: itemsResult.data,
+        ...res.data,
+        items: Array.isArray(res.data?.items) ? res.data.items : [],
       },
-      error: headerResult.error || itemsResult.error,
+      error: null,
     };
   },
 
@@ -475,7 +472,7 @@ export const returnApi = {
 
       let query = supabase
         .from('penjualan_return')
-        .select('*, items:penjualan_return_items(harga_final, qty)', { count: 'exact' })
+        .select('*, items:penjualan_return_items(nama_barang, harga_final, qty)', { count: 'exact' })
         .order(sortBy, { ascending: isAscending });
 
       if (options?.limit) query = query.limit(options.limit);
@@ -525,7 +522,7 @@ export const returnApi = {
 
       let query = supabase
         .from('pembelian_return')
-        .select('*, items:pembelian_return_items(harga_final, qty)', { count: 'exact' })
+        .select('*, items:pembelian_return_items(nama_barang, harga_final, qty)', { count: 'exact' })
         .order(sortBy, { ascending: isAscending });
 
       if (options?.limit) query = query.limit(options.limit);
@@ -566,28 +563,25 @@ export const returnApi = {
   },
 
   async getPenjualanReturnDetail(returnId: string) {
-    const headerResult = await safeQuery<any>(async () => {
+    const res = await safeQuery<any>(async () => {
       const result = await supabase
         .from('penjualan_return')
-        .select('*')
+        .select('*, items:penjualan_return_items(*)')
         .eq('id', returnId)
         .single();
       return { data: result.data, error: result.error as Error | null };
     });
-    const itemsResult = await safeQuery<any[]>(async () => {
-      const result = await supabase
-        .from('penjualan_return_items')
-        .select('*')
-        .eq('penjualan_return_id', returnId);
-      return { data: result.data, error: result.error as Error | null };
-    });
+
+    if (res.error) {
+      return { data: null, error: res.error };
+    }
 
     return {
       data: {
-        ...headerResult?.data,
-        items: itemsResult?.data,
+        ...res.data,
+        items: Array.isArray(res.data?.items) ? res.data.items : [],
       },
-      error: headerResult.error || itemsResult.error,
+      error: null,
     };
   },
 };

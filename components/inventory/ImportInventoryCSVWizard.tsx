@@ -494,12 +494,14 @@ export default function ImportInventoryCSVWizard({
             <div>
               <span className="text-sm font-medium text-neutral-500">Langkah {step} dari 2</span>
             </div>
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               {step > 1 && (
                 <Button
-                  variant="secondary"
+                  variant="subtle"
+                  size="sm"
                   onClick={() => setStep((s) => (s - 1) as any)}
                   disabled={loading}
+                  className="whitespace-nowrap"
                 >
                   Kembali
                 </Button>
@@ -508,22 +510,24 @@ export default function ImportInventoryCSVWizard({
               {step === 1 && (
                 <Button
                   variant="primary"
+                  size="sm"
                   onClick={handleProcessMapping}
                   disabled={!file || processing}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2 whitespace-nowrap"
                 >
-                  {processing ? 'Memproses...' : 'Lanjutkan'} <IconArrowRight size={18} />
+                  {processing ? 'Memproses...' : 'Lanjutkan'} <IconArrowRight size={16} />
                 </Button>
               )}
 
               {step === 2 && (
                 <Button
                   variant="primary"
+                  size="sm"
                   onClick={handleImport}
                   disabled={loading}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2 whitespace-nowrap"
                 >
-                  {loading ? 'Mengimpor...' : 'Import Data Sekarang'} <IconCheck size={18} />
+                  {loading ? 'Mengimpor...' : 'Mulai Import'} <IconCheck size={16} />
                 </Button>
               )}
             </div>

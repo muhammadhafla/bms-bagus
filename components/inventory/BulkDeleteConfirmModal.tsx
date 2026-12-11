@@ -174,7 +174,7 @@ export function BulkDeleteConfirmModal({
 
                 <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
                   <Button
-                    variant="secondary"
+                    variant="subtle"
                     size="sm"
                     onClick={onClose}
                     disabled={isDeleting}
@@ -190,7 +190,7 @@ export function BulkDeleteConfirmModal({
                     leftIcon={isDeleting ? <Spinner size="sm" /> : <IconTrash size={16} />}
                     className="flex-1 whitespace-nowrap"
                   >
-                    {isDeleting ? 'Menghapus...' : `Ya, Hapus ${cleanItems.length} Barang`}
+                    {isDeleting ? 'Menghapus...' : `Hapus (${cleanItems.length})`}
                   </Button>
                 </div>
               </div>
@@ -273,7 +273,7 @@ export function BulkDeleteConfirmModal({
                 ) : (
                   <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
                     <Button
-                      variant="secondary"
+                      variant="subtle"
                       size="sm"
                       onClick={onClose}
                       className="flex-1 whitespace-nowrap"
@@ -393,7 +393,7 @@ export function BulkDeleteConfirmModal({
                 ) : (
                   <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
                     <Button
-                      variant="secondary"
+                      variant="subtle"
                       size="sm"
                       onClick={onClose}
                       disabled={isDeleting}

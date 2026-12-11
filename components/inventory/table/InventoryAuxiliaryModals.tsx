@@ -159,21 +159,23 @@ export function InventoryAuxiliaryModals({
             terhapus bersih.
           </p>
 
-          <div className="flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+          <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
             <Button
-              variant="secondary"
+              variant="subtle"
+              size="sm"
               onClick={onCloseDeletionBlocked}
-              className="flex-1"
+              className="shrink-0 px-4 whitespace-nowrap"
             >
               Batal
             </Button>
             <Button
               variant="primary"
+              size="sm"
               onClick={onRedirectMergeFromBlocked}
-              leftIcon={<IconGitMerge size={18} />}
-              className="flex-1"
+              leftIcon={<IconGitMerge size={16} />}
+              className="flex-1 whitespace-nowrap"
             >
-              Gabung ke Barang Lain
+              Gabung Barang
             </Button>
           </div>
         </div>

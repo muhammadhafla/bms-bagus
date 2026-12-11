@@ -94,7 +94,7 @@ describe('BulkDiscontinueConfirmModal', () => {
     expect(screen.getByText('Buku Tulis')).toBeTruthy();
     expect(screen.getByText('Penghapus')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Ya, Discontinue \(2\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Discontinue \(2\)/i }));
 
     await waitFor(() => {
       expect(inventoryApi.setDiscontinuedBatch).toHaveBeenCalledWith(
@@ -142,7 +142,7 @@ describe('BulkDiscontinueConfirmModal', () => {
       screen.getByText(/1 barang dilewati karena sudah berstatus Discontinued/i),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Ya, Discontinue \(1\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Discontinue \(1\)/i }));
 
     await waitFor(() => {
       expect(inventoryApi.setDiscontinuedBatch).toHaveBeenCalledWith(['a1'], true);
@@ -187,7 +187,7 @@ describe('BulkDiscontinueConfirmModal', () => {
     expect(screen.queryByText(/Peringatan:/i)).toBeNull();
     expect(screen.queryByText(/Stok: 5/i)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Ya, Aktifkan \(1\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Aktifkan \(1\)/i }));
 
     await waitFor(() => {
       expect(inventoryApi.setDiscontinuedBatch).toHaveBeenCalledWith(['d1'], false);

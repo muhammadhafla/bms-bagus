@@ -188,16 +188,22 @@ export default function InventoryPrintModal({
           required
         />
 
-        <div className="mt-6 flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <Button variant="secondary" onClick={onClose} className="flex-1">
+        <div className="mt-6 flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+          <Button
+            variant="subtle"
+            size="sm"
+            onClick={onClose}
+            className="shrink-0 px-4 whitespace-nowrap"
+          >
             Batal
           </Button>
           <Button
             variant="primary"
+            size="sm"
             onClick={handlePrintSubmit}
             disabled={isPrinting || !printForm.template_id || !printForm.gudang_id}
-            className="flex-1"
-            leftIcon={<IconPrinter size={18} />}
+            className="flex-1 whitespace-nowrap"
+            leftIcon={<IconPrinter size={16} />}
           >
             {isPrinting ? 'Memproses...' : 'Cetak'}
           </Button>

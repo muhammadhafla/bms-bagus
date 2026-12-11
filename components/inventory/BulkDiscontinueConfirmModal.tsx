@@ -230,11 +230,11 @@ export function BulkDiscontinueConfirmModal({
 
         <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
           <Button
-            variant="secondary"
+            variant="subtle"
             size="sm"
             onClick={onClose}
             disabled={isSubmitting}
-            className="flex-1 whitespace-nowrap"
+            className="shrink-0 px-4 whitespace-nowrap"
           >
             Batal
           </Button>
@@ -259,8 +259,8 @@ export function BulkDiscontinueConfirmModal({
                 ? 'Memproses...'
                 : 'Mengaktifkan...'
               : targetDiscontinued
-                ? `Ya, Discontinue (${eligibleItems.length})`
-                : `Ya, Aktifkan (${eligibleItems.length})`}
+                ? `Discontinue (${eligibleItems.length})`
+                : `Aktifkan (${eligibleItems.length})`}
           </Button>
         </div>
       </div>

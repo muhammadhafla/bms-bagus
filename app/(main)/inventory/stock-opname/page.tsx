@@ -515,19 +515,22 @@ export default function StockOpnameListPage() {
               />
             </div>
 
-            <div className="mt-6 flex justify-end gap-3 border-t border-neutral-100 pt-4 dark:border-neutral-800">
+            <div className="mt-6 flex justify-end gap-2.5 border-t border-neutral-100 pt-4 dark:border-neutral-800">
               <Button
-                variant="secondary"
+                variant="subtle"
+                size="sm"
                 onClick={() => setShowCreateModal(false)}
                 disabled={creating}
+                className="whitespace-nowrap"
               >
                 Batal
               </Button>
               <Button
                 variant="primary"
+                size="sm"
                 onClick={handleCreate}
                 disabled={creating || !formGudangId}
-                className="shadow-brand"
+                className="shadow-brand whitespace-nowrap"
               >
                 {creating ? 'Membuat Sesi...' : 'Mulai Hitung Stok'}
               </Button>

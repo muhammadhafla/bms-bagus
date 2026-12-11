@@ -105,15 +105,16 @@ export function ConfirmDialog({
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 border-t border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-950/50">
+          <div className="flex justify-end gap-2.5 border-t border-neutral-200 bg-neutral-50 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-950/50">
             <Button
-              variant="secondary"
+              variant="subtle"
+              size="sm"
               disabled={isLoading}
               onClick={() => {
                 haptic.light();
                 onCancel();
               }}
-              className="px-5 font-medium"
+              className="whitespace-nowrap"
               autoFocus={danger}
               data-autofocus={danger ? 'true' : undefined}
             >
@@ -121,6 +122,7 @@ export function ConfirmDialog({
             </Button>
             <Button
               variant={danger ? 'danger' : 'primary'}
+              size="sm"
               loading={isLoading}
               disabled={isLoading}
               onClick={() => {
@@ -128,7 +130,7 @@ export function ConfirmDialog({
                 else haptic.medium();
                 onConfirm();
               }}
-              className="px-5 font-medium shadow-sm"
+              className="whitespace-nowrap shadow-sm"
               autoFocus={!danger}
               data-autofocus={!danger ? 'true' : undefined}
             >

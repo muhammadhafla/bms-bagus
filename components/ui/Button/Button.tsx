@@ -12,7 +12,8 @@ type ButtonVariant =
   | 'subtle'
   | 'danger'
   | 'warning'
-  | 'success';
+  | 'success'
+  | 'success-solid';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -39,6 +40,8 @@ const variantStyles: Record<ButtonVariant, string> = {
     'bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50',
   success:
     'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50',
+  'success-solid':
+    'border border-transparent bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
@@ -73,7 +76,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       // Berikan efek haptic berdasarkan varian tombol
       if (variant === 'danger') {
         haptic.heavy();
-      } else if (variant === 'primary') {
+      } else if (variant === 'primary' || variant === 'success-solid') {
         haptic.medium();
       } else {
         haptic.light();

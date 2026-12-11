@@ -5,7 +5,7 @@ import { IconLoader2 } from '@tabler/icons-react';
 
 import { useHaptic } from '@/hooks/useHaptic';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning' | 'success';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -25,6 +25,10 @@ const variantStyles: Record<ButtonVariant, string> = {
   ghost:
     'bg-transparent text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800',
   danger: 'bg-accent-rose-500 text-white hover:bg-accent-rose-600 shadow-rose',
+  warning:
+    'bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50',
+  success:
+    'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
@@ -85,9 +89,17 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ].join(' ')}
         {...props}
       >
-        {loading ? <IconLoader2 className="h-4 w-4 animate-spin" /> : leftIcon}
+        {loading ? (
+          <IconLoader2 className="h-4 w-4 shrink-0 animate-spin" />
+        ) : (
+          leftIcon && (
+            <span className="inline-flex shrink-0 items-center">{leftIcon}</span>
+          )
+        )}
         {children}
-        {!loading && rightIcon}
+        {!loading && rightIcon && (
+          <span className="inline-flex shrink-0 items-center">{rightIcon}</span>
+        )}
       </button>
     );
   },

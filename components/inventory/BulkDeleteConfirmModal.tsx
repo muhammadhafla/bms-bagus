@@ -81,6 +81,11 @@ export function BulkDeleteConfirmModal({
     );
   }, [blockedItems, selectedItems]);
 
+  const hasDiscontinueShortcut = Boolean(
+    onRedirectToDiscontinue && activeBlockedInventoryItems.length > 0,
+  );
+  const hasMergeShortcut = Boolean(onRedirectToMerge);
+
   const handleDeleteCleanItems = useCallback(async () => {
     if (cleanItems.length === 0) return;
 
@@ -167,16 +172,23 @@ export function BulkDeleteConfirmModal({
                   ⚠️ Tindakan ini tidak dapat dibatalkan. Seluruh data stok per gudang dan barcode terkait akan dihapus bersih.
                 </p>
 
-                <div className="flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-                  <Button variant="secondary" onClick={onClose} disabled={isDeleting} className="flex-1">
+                <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={onClose}
+                    disabled={isDeleting}
+                    className="flex-1 whitespace-nowrap"
+                  >
                     Batal
                   </Button>
                   <Button
                     variant="danger"
+                    size="sm"
                     onClick={handleDeleteCleanItems}
                     disabled={isDeleting}
-                    leftIcon={isDeleting ? <Spinner size="sm" /> : <IconTrash size={18} />}
-                    className="flex-1"
+                    leftIcon={isDeleting ? <Spinner size="sm" /> : <IconTrash size={16} />}
+                    className="flex-1 whitespace-nowrap"
                   >
                     {isDeleting ? 'Menghapus...' : `Ya, Hapus ${cleanItems.length} Barang`}
                   </Button>
@@ -221,37 +233,83 @@ export function BulkDeleteConfirmModal({
                   💡 <strong>Solusi:</strong> Jika barang-barang ini adalah duplikat yang salah diinput, gunakan fitur <strong>Gabung Massal (Merge)</strong>. Jika barang sudah tidak dijual lagi, gunakan <strong>Discontinue</strong> agar tidak muncul di kasir.
                 </p>
 
-                <div className="flex flex-col gap-2.5 border-t border-neutral-200 pt-4 sm:flex-row sm:flex-wrap dark:border-neutral-800">
-                  <Button variant="secondary" onClick={onClose} className="sm:flex-1">
-                    Tutup
-                  </Button>
-                  {onRedirectToDiscontinue && activeBlockedInventoryItems.length > 0 && (
+                {hasDiscontinueShortcut && hasMergeShortcut ? (
+                  <div className="flex flex-col gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Button
+                        variant="warning"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onRedirectToDiscontinue!(activeBlockedInventoryItems);
+                        }}
+                        leftIcon={<IconBan size={16} />}
+                        className="w-full whitespace-nowrap"
+                      >
+                        Discontinue ({activeBlockedInventoryItems.length})
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onRedirectToMerge!(selectedItems);
+                        }}
+                        leftIcon={<IconGitMerge size={16} />}
+                        className="w-full whitespace-nowrap"
+                      >
+                        Gabung Massal
+                      </Button>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={onClose}
+                      className="w-full text-neutral-600 dark:text-neutral-400"
+                    >
+                      Tutup
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
                     <Button
                       variant="secondary"
-                      onClick={() => {
-                        onClose();
-                        onRedirectToDiscontinue(activeBlockedInventoryItems);
-                      }}
-                      leftIcon={<IconBan size={18} className="text-amber-600" />}
-                      className="border-amber-300 text-amber-800 hover:bg-amber-50 sm:flex-1 dark:border-amber-800/70 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                      size="sm"
+                      onClick={onClose}
+                      className="flex-1 whitespace-nowrap"
                     >
-                      Discontinue Saja ({activeBlockedInventoryItems.length})
+                      Tutup
                     </Button>
-                  )}
-                  {onRedirectToMerge && (
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        onClose();
-                        onRedirectToMerge(selectedItems);
-                      }}
-                      leftIcon={<IconGitMerge size={18} />}
-                      className="sm:flex-1"
-                    >
-                      Alihkan ke Gabung Massal
-                    </Button>
-                  )}
-                </div>
+                    {hasDiscontinueShortcut && (
+                      <Button
+                        variant="warning"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onRedirectToDiscontinue!(activeBlockedInventoryItems);
+                        }}
+                        leftIcon={<IconBan size={16} />}
+                        className="flex-1 whitespace-nowrap"
+                      >
+                        Discontinue ({activeBlockedInventoryItems.length})
+                      </Button>
+                    )}
+                    {hasMergeShortcut && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onRedirectToMerge!(selectedItems);
+                        }}
+                        leftIcon={<IconGitMerge size={16} />}
+                        className="flex-1 whitespace-nowrap"
+                      >
+                        Gabung Massal
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -295,34 +353,66 @@ export function BulkDeleteConfirmModal({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2.5 border-t border-neutral-200 pt-4 sm:flex-row sm:flex-wrap dark:border-neutral-800">
-                  <Button variant="secondary" onClick={onClose} disabled={isDeleting} className="sm:w-auto">
-                    Batal
-                  </Button>
-                  {onRedirectToDiscontinue && activeBlockedInventoryItems.length > 0 && (
+                {hasDiscontinueShortcut ? (
+                  <div className="flex flex-col gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Button
+                        variant="warning"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onRedirectToDiscontinue!(activeBlockedInventoryItems);
+                        }}
+                        disabled={isDeleting}
+                        leftIcon={<IconBan size={16} />}
+                        className="w-full whitespace-nowrap"
+                      >
+                        Discontinue ({activeBlockedInventoryItems.length})
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={handleDeleteCleanItems}
+                        disabled={isDeleting}
+                        leftIcon={isDeleting ? <Spinner size="sm" /> : <IconTrash size={16} />}
+                        className="w-full whitespace-nowrap"
+                      >
+                        {isDeleting ? 'Menghapus...' : `Hapus Bersih (${cleanItems.length})`}
+                      </Button>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={onClose}
+                      disabled={isDeleting}
+                      className="w-full text-neutral-600 dark:text-neutral-400"
+                    >
+                      Batal
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
                     <Button
                       variant="secondary"
-                      onClick={() => {
-                        onClose();
-                        onRedirectToDiscontinue(activeBlockedInventoryItems);
-                      }}
+                      size="sm"
+                      onClick={onClose}
                       disabled={isDeleting}
-                      leftIcon={<IconBan size={16} className="text-amber-600" />}
-                      className="border-amber-300 text-amber-800 hover:bg-amber-50 sm:flex-1 dark:border-amber-800/70 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                      className="flex-1 whitespace-nowrap"
                     >
-                      Discontinue {activeBlockedInventoryItems.length} Terikat
+                      Batal
                     </Button>
-                  )}
-                  <Button
-                    variant="danger"
-                    onClick={handleDeleteCleanItems}
-                    disabled={isDeleting}
-                    leftIcon={isDeleting ? <Spinner size="sm" /> : <IconTrash size={18} />}
-                    className="sm:flex-1"
-                  >
-                    {isDeleting ? 'Menghapus...' : `Hapus ${cleanItems.length} Barang Bersih`}
-                  </Button>
-                </div>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={handleDeleteCleanItems}
+                      disabled={isDeleting}
+                      leftIcon={isDeleting ? <Spinner size="sm" /> : <IconTrash size={16} />}
+                      className="flex-1 whitespace-nowrap"
+                    >
+                      {isDeleting ? 'Menghapus...' : `Hapus Bersih (${cleanItems.length})`}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </>

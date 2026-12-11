@@ -61,11 +61,11 @@ export function InventoryBulkActionBar({
           <>
             {activeSelectedCount > 0 && (
               <Button
-                variant="secondary"
+                variant="warning"
                 size="sm"
                 onClick={onOpenBulkDiscontinue}
                 leftIcon={<IconBan size={16} />}
-                className="border-amber-300 text-amber-700 shadow-2xs hover:bg-amber-50 dark:border-amber-800/70 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                className="shadow-2xs whitespace-nowrap"
               >
                 {discontinuedSelectedCount > 0
                   ? `Discontinue (${activeSelectedCount})`
@@ -74,11 +74,11 @@ export function InventoryBulkActionBar({
             )}
             {discontinuedSelectedCount > 0 && (
               <Button
-                variant="secondary"
+                variant="success"
                 size="sm"
                 onClick={onOpenBulkReactivate}
                 leftIcon={<IconCheck size={16} />}
-                className="border-emerald-300 text-emerald-700 shadow-2xs hover:bg-emerald-50 dark:border-emerald-800/70 dark:text-emerald-300 dark:hover:bg-emerald-900/30"
+                className="shadow-2xs whitespace-nowrap"
               >
                 {activeSelectedCount > 0
                   ? `Aktifkan (${discontinuedSelectedCount})`

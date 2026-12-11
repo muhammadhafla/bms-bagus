@@ -228,29 +228,31 @@ export function BulkDiscontinueConfirmModal({
           </div>
         )}
 
-        <div className="flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+        <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
           <Button
             variant="secondary"
+            size="sm"
             onClick={onClose}
             disabled={isSubmitting}
-            className="flex-1"
+            className="flex-1 whitespace-nowrap"
           >
             Batal
           </Button>
           <Button
             variant={targetDiscontinued ? 'danger' : 'primary'}
+            size="sm"
             onClick={handleConfirm}
             disabled={isSubmitting || eligibleItems.length === 0}
             leftIcon={
               isSubmitting ? (
                 <Spinner size="sm" />
               ) : targetDiscontinued ? (
-                <IconBan size={18} />
+                <IconBan size={16} />
               ) : (
-                <IconCheck size={18} />
+                <IconCheck size={16} />
               )
             }
-            className="flex-1"
+            className="flex-1 whitespace-nowrap"
           >
             {isSubmitting
               ? targetDiscontinued

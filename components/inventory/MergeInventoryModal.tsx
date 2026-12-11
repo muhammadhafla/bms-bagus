@@ -414,23 +414,25 @@ export function MergeInventoryModal({
         )}
 
         {/* Action Buttons */}
-        <div className="flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+        <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
           <Button
-            variant="secondary"
+            variant="subtle"
+            size="sm"
             onClick={onClose}
             disabled={isMerging}
-            className="flex-1"
+            className="flex-1 whitespace-nowrap"
           >
             Batal
           </Button>
           <Button
             variant="primary"
+            size="sm"
             onClick={handleExecuteMerge}
             disabled={!targetItem || !isConfirmed || isMerging}
-            leftIcon={isMerging ? <Spinner size="sm" /> : <IconGitMerge size={18} />}
-            className="flex-1"
+            leftIcon={isMerging ? <Spinner size="sm" /> : <IconGitMerge size={16} />}
+            className="flex-1 whitespace-nowrap"
           >
-            {isMerging ? 'Memproses Penggabungan...' : 'Gabungkan & Hapus Duplikat'}
+            {isMerging ? 'Memproses...' : 'Gabung & Hapus'}
           </Button>
         </div>
       </div>

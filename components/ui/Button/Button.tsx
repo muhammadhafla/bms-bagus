@@ -26,14 +26,15 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    'bg-gradient-to-r from-accent-orange-500 to-accent-orange-600 text-white shadow-orange hover:shadow-orange-lg hover:from-accent-orange-600 hover:to-accent-orange-700',
+    'border border-transparent bg-gradient-to-r from-accent-orange-500 to-accent-orange-600 text-white shadow-orange hover:shadow-orange-lg hover:from-accent-orange-600 hover:to-accent-orange-700',
   secondary:
-    'bg-white dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-neutral-800',
+    'bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-neutral-800',
   ghost:
-    'bg-transparent text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800',
+    'border border-transparent bg-transparent text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800',
   subtle:
     'bg-neutral-100/80 dark:bg-neutral-800/70 border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800',
-  danger: 'bg-accent-rose-500 text-white hover:bg-accent-rose-600 shadow-rose',
+  danger:
+    'border border-transparent bg-accent-rose-500 text-white hover:bg-accent-rose-600 shadow-rose',
   warning:
     'bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50',
   success:
@@ -41,9 +42,9 @@ const variantStyles: Record<ButtonVariant, string> = {
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'px-3 py-2 text-sm min-h-[36px]',
-  md: 'px-4 py-2.5 text-base min-h-[44px]',
-  lg: 'px-6 py-3 text-lg min-h-[48px]',
+  sm: 'px-3 py-1.5 text-sm min-h-[36px]',
+  md: 'px-4 py-2 text-base min-h-[44px]',
+  lg: 'px-6 py-2 text-lg min-h-[48px]',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

@@ -82,14 +82,21 @@ export function InventorySlideOverModal({
             untuk menutup
           </span>
           <div className="flex items-center gap-2.5">
-            <Button variant="secondary" onClick={onClose}>
+            <Button
+              variant="subtle"
+              size="sm"
+              onClick={onClose}
+              className="whitespace-nowrap"
+            >
               Batal
             </Button>
             {canEdit && (
               <Button
                 variant="primary"
+                size="sm"
                 onClick={onSave}
-                leftIcon={<IconDeviceFloppy size={18} />}
+                leftIcon={<IconDeviceFloppy size={16} />}
+                className="whitespace-nowrap"
               >
                 Simpan Perubahan
               </Button>
@@ -507,7 +514,7 @@ export function InventorySlideOverModal({
           </AdminOnly>
 
           <Button
-            variant="secondary"
+            variant="subtle"
             size="sm"
             onClick={onClose}
             className="min-h-[36px] w-full justify-center text-xs font-medium"

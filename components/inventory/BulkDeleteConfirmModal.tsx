@@ -126,7 +126,7 @@ export function BulkDeleteConfirmModal({
     >
       <div className="space-y-5">
         {loadingCheck ? (
-          <div className="py-12 text-center">
+          <div className="flex min-h-[240px] flex-col items-center justify-center py-8 text-center">
             <Spinner size="md" className="mx-auto text-brand-600 mb-3" />
             <p className="text-sm font-medium text-neutral-600 dark:text-neutral-300">
               Memeriksa riwayat transaksi dan nota pembelian...

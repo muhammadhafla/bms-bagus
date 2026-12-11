@@ -94,15 +94,52 @@ export function PurchaseHistoryModal({
     >
       <div className="space-y-4">
         {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="border-brand-500 h-8 w-8 animate-spin rounded-full border-b-2"></div>
+          <div
+            className="min-h-[280px] space-y-3"
+            aria-busy="true"
+            aria-label="Memuat riwayat harga beli"
+          >
+            <div className="hidden overflow-hidden rounded-2xl border border-neutral-200/60 bg-white/50 md:block dark:border-neutral-800/60 dark:bg-neutral-900/50">
+              <div className="grid grid-cols-4 gap-4 bg-neutral-50 px-4 py-3 dark:bg-neutral-950/50">
+                {[0, 1, 2, 3].map((col) => (
+                  <div key={col} className="skeleton-shimmer h-3.5 w-16 rounded" />
+                ))}
+              </div>
+              <div className="divide-y divide-neutral-100 dark:divide-neutral-800/60">
+                {[0, 1, 2, 3, 4].map((row) => (
+                  <div key={row} className="grid grid-cols-4 items-center gap-4 px-4 py-3">
+                    <div className="skeleton-shimmer h-4 w-24 rounded" />
+                    <div className="skeleton-shimmer h-4 w-28 rounded" />
+                    <div className="skeleton-shimmer ml-auto h-4 w-10 rounded" />
+                    <div className="skeleton-shimmer ml-auto h-4 w-20 rounded" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2.5 md:hidden">
+              {[0, 1, 2].map((card) => (
+                <div
+                  key={card}
+                  className="rounded-xl border border-neutral-100 bg-neutral-50/50 p-3 dark:border-neutral-800/60 dark:bg-neutral-900/40"
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className="skeleton-shimmer h-3.5 w-24 rounded" />
+                    <div className="skeleton-shimmer h-4 w-16 rounded-full" />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="skeleton-shimmer h-3.5 w-40 rounded" />
+                    <div className="skeleton-shimmer h-3 w-28 rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : error ? (
-          <div className="text-accent-rose-500 py-8 text-center">
+          <div className="text-accent-rose-500 flex min-h-[280px] items-center justify-center py-8 text-center">
             <p>Gagal memuat data riwayat.</p>
           </div>
         ) : historyData.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center text-neutral-500 dark:text-neutral-400">
+          <div className="flex min-h-[280px] flex-col items-center justify-center py-12 text-center text-neutral-500 dark:text-neutral-400">
             <IconHistory size={48} className="mb-4 opacity-20" />
             <p>Belum ada riwayat pembelian untuk barang ini.</p>
           </div>

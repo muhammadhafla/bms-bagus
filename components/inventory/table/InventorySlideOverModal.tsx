@@ -291,19 +291,36 @@ export function InventorySlideOverModal({
               </div>
 
               {loadingWarehouseStocks ? (
-                <div className="animate-pulse py-2 text-center text-xs text-neutral-400">
-                  Memuat rincian stok gudang...
+                <div
+                  className="min-h-[116px] space-y-1.5"
+                  aria-busy="true"
+                  aria-label="Memuat rincian stok gudang"
+                >
+                  {[0, 1].map((idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between rounded-xl border border-neutral-100 bg-white px-2.5 py-2 shadow-2xs dark:border-neutral-800 dark:bg-neutral-800/80"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="skeleton-shimmer h-3.5 w-28 rounded" />
+                        <div className="skeleton-shimmer h-3 w-20 rounded" />
+                      </div>
+                      <div className="skeleton-shimmer h-4 w-12 rounded" />
+                    </div>
+                  ))}
                 </div>
               ) : warehouseStocks.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-neutral-200 bg-white/60 p-3 text-center text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-950/40 dark:text-neutral-400">
-                  Belum ada alokasi stok di modul gudang. Total stok saat ini:{' '}
-                  <strong className="text-neutral-800 dark:text-neutral-200">
-                    {selectedItem.stok} pcs
-                  </strong>
-                  .
+                <div className="flex min-h-[116px] items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-white/60 p-3 text-center text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-950/40 dark:text-neutral-400">
+                  <span>
+                    Belum ada alokasi stok di modul gudang. Total stok saat ini:{' '}
+                    <strong className="text-neutral-800 dark:text-neutral-200">
+                      {selectedItem.stok} pcs
+                    </strong>
+                    .
+                  </span>
                 </div>
               ) : (
-                <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                <div className="max-h-40 min-h-[116px] space-y-1.5 overflow-y-auto pr-1">
                   {warehouseStocks.map((ws) => (
                     <div
                       key={ws.id}

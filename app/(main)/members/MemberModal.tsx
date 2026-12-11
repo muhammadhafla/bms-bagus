@@ -31,13 +31,36 @@ export default function MemberModal({ isOpen, onClose, onSuccess, initialData }:
   const [tiers, setTiers] = useState<Tier[]>([]);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
-  const [formData, setFormData] = useState<Omit<Member, 'points'> & { points: number | string }>({
-    whatsapp_number: '',
-    name: '',
-    points: 0,
-    tier_id: '',
-    prefer_digital_receipt: false,
-  });
+  const [formData, setFormData] = useState<Omit<Member, 'points'> & { points: number | string }>(
+    () =>
+      initialData
+        ? { ...initialData }
+        : {
+            whatsapp_number: '',
+            name: '',
+            points: 0,
+            tier_id: '',
+            prefer_digital_receipt: false,
+          },
+  );
+  const openSyncKey = isOpen ? (initialData?.id ?? 'create') : null;
+  const [prevOpenSyncKey, setPrevOpenSyncKey] = useState<string | null>(openSyncKey);
+  if (openSyncKey !== prevOpenSyncKey) {
+    setPrevOpenSyncKey(openSyncKey);
+    if (openSyncKey !== null) {
+      setFormData(
+        initialData
+          ? { ...initialData }
+          : {
+              whatsapp_number: '',
+              name: '',
+              points: 0,
+              tier_id: '',
+              prefer_digital_receipt: false,
+            },
+      );
+    }
+  }
 
   const isEditMode = !!initialData?.id;
 
@@ -64,19 +87,8 @@ export default function MemberModal({ isOpen, onClose, onSuccess, initialData }:
   useEffect(() => {
     if (isOpen) {
       fetchTiers();
-      if (initialData) {
-        setFormData({ ...initialData });
-      } else {
-        setFormData({
-          whatsapp_number: '',
-          name: '',
-          points: 0,
-          tier_id: '',
-          prefer_digital_receipt: false,
-        });
-      }
     }
-  }, [isOpen, initialData, fetchTiers]);
+  }, [isOpen, fetchTiers]);
 
   if (!isOpen) return null;
 

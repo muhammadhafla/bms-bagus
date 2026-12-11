@@ -115,13 +115,27 @@ export default function MutasiPreviewModal({
         </div>
 
         {/* List Mutasi */}
-        <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+        <div className="flex min-h-[220px] max-h-[60vh] flex-col gap-2 overflow-y-auto">
           {isLoading ? (
-            <div className="py-8 text-center text-sm text-neutral-500">
-              Memuat data mutasi...
+            <div className="space-y-2" aria-busy="true" aria-label="Memuat data mutasi">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between rounded-lg border border-neutral-100 p-3 dark:border-neutral-800"
+                >
+                  <div className="space-y-1.5">
+                    <div className="skeleton-shimmer h-4 w-40 rounded" />
+                    <div className="skeleton-shimmer h-3 w-28 rounded" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="skeleton-shimmer h-5 w-14 rounded-full" />
+                    <div className="skeleton-shimmer h-4 w-20 rounded" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (!mutasiData || mutasiData.length === 0) ? (
-            <div className="text-center py-8 text-neutral-500">
+            <div className="flex flex-1 items-center justify-center py-8 text-center text-neutral-500">
               Tidak ada data mutasi pada periode ini.
             </div>
           ) : (

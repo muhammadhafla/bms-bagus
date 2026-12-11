@@ -61,11 +61,45 @@ export function TransactionModal({
     >
       <div className="space-y-6">
         {isLoading ? (
-          <div className="flex items-center justify-center py-10">
-            <div className="border-brand-500 h-8 w-8 animate-spin rounded-full border-4 border-t-transparent"></div>
+          <div
+            className="min-h-[340px] space-y-5"
+            aria-busy="true"
+            aria-label="Memuat detail transaksi"
+          >
+            <div className="flex flex-col gap-3 border-b border-neutral-200 pb-4 sm:flex-row sm:items-start sm:justify-between dark:border-neutral-800">
+              <div className="space-y-2">
+                <div className="skeleton-shimmer h-3 w-20 rounded" />
+                <div className="skeleton-shimmer h-4 w-56 rounded" />
+                <div className="skeleton-shimmer h-3 w-32 rounded" />
+              </div>
+              <div className="space-y-1.5 sm:items-end">
+                <div className="skeleton-shimmer h-3 w-16 rounded sm:ml-auto" />
+                <div className="skeleton-shimmer h-4 w-32 rounded" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="skeleton-shimmer h-4 w-24 rounded" />
+              <div className="divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-center justify-between py-3">
+                    <div className="space-y-1.5">
+                      <div className="skeleton-shimmer h-4 w-44 rounded" />
+                      <div className="skeleton-shimmer h-3 w-24 rounded" />
+                    </div>
+                    <div className="skeleton-shimmer h-4 w-20 rounded" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-2">
+              <div className="skeleton-shimmer h-5 w-28 rounded" />
+              <div className="skeleton-shimmer h-6 w-32 rounded" />
+            </div>
           </div>
         ) : error ? (
-          <div className="text-accent-rose-500 py-10 text-center">Gagal memuat data transaksi.</div>
+          <div className="text-accent-rose-500 flex min-h-[340px] items-center justify-center py-10 text-center">
+            Gagal memuat data transaksi.
+          </div>
         ) : data ? (
           <>
             <div className="flex flex-col gap-3 border-b border-neutral-200 pb-4 sm:flex-row sm:items-start sm:justify-between dark:border-neutral-800">

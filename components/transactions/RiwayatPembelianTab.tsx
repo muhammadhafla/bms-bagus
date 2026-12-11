@@ -716,7 +716,17 @@ export function RiwayatPembelianTab({
                 </div>
 
                 {linkedTransfersLoading ? (
-                  <p className="text-xs text-neutral-500">Memuat riwayat transfer...</p>
+                  <div
+                    className="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900"
+                    aria-busy="true"
+                    aria-label="Memuat riwayat transfer"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="skeleton-shimmer h-3.5 w-36 rounded" />
+                      <div className="skeleton-shimmer h-3 w-48 rounded" />
+                    </div>
+                    <div className="skeleton-shimmer h-4 w-4 rounded" />
+                  </div>
                 ) : linkedTransfers.length > 0 ? (
                   <div className="space-y-2">
                     {linkedTransfers.map((trf) => (

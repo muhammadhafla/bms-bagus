@@ -6,6 +6,7 @@ import { Button } from './Button';
 import { Portal } from './Portal';
 import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
 import { useHaptic } from '@/hooks/useHaptic';
+import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const focusTrapRef = useFocusTrap(isOpen);
   const haptic = useHaptic();
+  useBodyScrollLock(isOpen);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

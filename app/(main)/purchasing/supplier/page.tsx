@@ -703,11 +703,19 @@ function SupplierContent() {
         {selectedSupplier && (
           <div className="mt-4 space-y-3 border-t border-neutral-200/80 pt-4 dark:border-neutral-800">
             {isCheckingCanDelete ? (
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Memeriksa riwayat transaksi supplier...
-              </p>
+              <div
+                className="flex min-h-[60px] items-center gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900/60"
+                aria-busy="true"
+                aria-label="Memeriksa riwayat transaksi supplier"
+              >
+                <div className="skeleton-shimmer h-4 w-4 shrink-0 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="skeleton-shimmer h-3 w-3/4 rounded" />
+                  <div className="skeleton-shimmer h-3 w-1/2 rounded" />
+                </div>
+              </div>
             ) : canDeleteInfo && !canDeleteInfo.can_delete ? (
-              <div className="flex items-start gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50 p-3 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-400">
+              <div className="flex min-h-[60px] items-start gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50 p-3 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-400">
                 <IconInfoCircle size={16} className="mt-0.5 shrink-0 text-neutral-400" />
                 <span>
                   Supplier ini sudah memiliki riwayat transaksi ({canDeleteInfo.pembelian_count}{' '}
@@ -715,7 +723,15 @@ function SupplierContent() {
                   permanen. Gunakan <strong>Nonaktifkan</strong> bila tidak lagi dipakai.
                 </span>
               </div>
-            ) : null}
+            ) : (
+              <div className="flex min-h-[60px] items-start gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50 p-3 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-400">
+                <IconInfoCircle size={16} className="mt-0.5 shrink-0 text-neutral-400" />
+                <span>
+                  Supplier ini belum memiliki riwayat transaksi sehingga dapat dihapus permanen
+                  bila sudah tidak digunakan.
+                </span>
+              </div>
+            )}
 
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button

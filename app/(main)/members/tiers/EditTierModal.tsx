@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { TextInput, Modal } from '@/components/ui';
+import { TextInput, Modal, Button } from '@/components/ui';
 
 interface EditTierModalProps {
   isOpen: boolean;
@@ -186,24 +186,24 @@ export default function EditTierModal({
         />
 
         <div className="flex gap-3 pt-4">
-          <button
+          <Button
             type="button"
+            variant="subtle"
+            size="sm"
             onClick={onClose}
-            className="flex-1 rounded-xl px-4 py-2.5 font-medium text-neutral-600 transition-colors hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+            className="shrink-0 px-4 whitespace-nowrap"
           >
             Batal
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            disabled={loading}
-            className="bg-brand-500 hover:bg-brand-600 flex flex-1 items-center justify-center rounded-xl px-4 py-2.5 font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            variant="primary"
+            size="sm"
+            loading={loading}
+            className="flex-1 whitespace-nowrap"
           >
-            {loading ? (
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-            ) : (
-              'Simpan Perubahan'
-            )}
-          </button>
+            Simpan Perubahan
+          </Button>
         </div>
       </form>
     </Modal>

@@ -302,7 +302,7 @@ export default function LoyaltyBroadcastTab() {
             ? '(Semua Member)'
             : `(Khusus Tier ${tiers.find((t) => t.id === selectedTier)?.name || ''})`
         }. Lanjutkan?`}
-        confirmLabel="Ya, Kirim Sekarang"
+        confirmLabel="Ya, Kirim"
         onConfirm={executeBroadcast}
         onCancel={() => setConfirmOpen(false)}
       />

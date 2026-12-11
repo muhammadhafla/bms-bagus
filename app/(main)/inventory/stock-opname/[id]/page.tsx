@@ -961,19 +961,27 @@ export default function StockOpnameDetailPage() {
                 placeholder="Masukkan alasan penolakan..."
               />
               <div className="flex justify-end gap-2">
-                <button
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="sm"
                   onClick={() => setShowRejectModal(false)}
-                  className="rounded-lg px-4 py-2 text-neutral-600 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  disabled={saving}
+                  className="whitespace-nowrap"
                 >
                   Batal
-                </button>
-                <button
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
                   onClick={handleReject}
+                  loading={saving}
                   disabled={!rejectNote.trim() || saving}
-                  className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700 disabled:opacity-50"
+                  className="whitespace-nowrap"
                 >
                   Tolak
-                </button>
+                </Button>
               </div>
             </div>
           </div>

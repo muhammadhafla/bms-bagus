@@ -763,13 +763,23 @@ export default function AdminKasbonClient() {
               </div>
 
               <div className="mt-6 flex justify-end gap-3">
-                <Button variant="secondary" onClick={() => setConfirmApprove(null)}>Batal</Button>
-                <Button 
-                  variant="primary" 
-                  className="bg-emerald-600 hover:bg-emerald-700 border-none disabled:opacity-50" 
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="sm"
+                  onClick={() => setConfirmApprove(null)}
+                  className="whitespace-nowrap"
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  variant="success-solid"
+                  size="sm"
                   onClick={handleApprove}
                   loading={updateStatusMutation.isPending}
                   disabled={updateStatusMutation.isPending || (approveMetode === 'CASH_KASIR' && !approveShiftId)}
+                  className="whitespace-nowrap"
                 >
                   Ya, Setujui
                 </Button>
@@ -803,14 +813,25 @@ export default function AdminKasbonClient() {
               />
 
               <div className="mt-4 flex justify-end gap-3">
-                <Button variant="secondary" onClick={() => {
-                  setConfirmReject(null);
-                  setRejectReason('');
-                }}>Batal</Button>
-                <Button 
-                  variant="danger" 
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="sm"
+                  onClick={() => {
+                    setConfirmReject(null);
+                    setRejectReason('');
+                  }}
+                  className="whitespace-nowrap"
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
                   onClick={handleReject}
                   loading={updateStatusMutation.isPending}
+                  className="whitespace-nowrap"
                 >
                   Ya, Tolak
                 </Button>
@@ -935,12 +956,22 @@ export default function AdminKasbonClient() {
               </div>
             )}
             <div className="mt-4 flex justify-end gap-3">
-              <Button variant="secondary" onClick={() => setIsCreateModalOpen(false)}>Batal</Button>
-              <Button 
-                type="submit" 
-                variant="primary" 
+              <Button
+                type="button"
+                variant="subtle"
+                size="sm"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="whitespace-nowrap"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
                 loading={createMutation.isPending}
                 disabled={createMutation.isPending || (createStatus === 'disetujui' && createMetode === 'CASH_KASIR' && !createShiftId)}
+                className="whitespace-nowrap"
               >
                 Simpan Kasbon
               </Button>

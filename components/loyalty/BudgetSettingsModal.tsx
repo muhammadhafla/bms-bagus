@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui';
 import { LoyaltySettings } from '@/lib/types/loyalty';
 import { IconCoins, IconLock, IconShieldCheck, IconAlertTriangle, IconFlame } from '@tabler/icons-react';
 
@@ -227,20 +228,24 @@ export default function BudgetSettingsModal({
         </div>
 
         <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-700">
-          <button
+          <Button
             type="button"
+            variant="subtle"
+            size="sm"
             onClick={onClose}
-            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            className="whitespace-nowrap"
           >
             Batal
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            disabled={loading}
-            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            variant="primary"
+            size="sm"
+            loading={loading}
+            className="whitespace-nowrap"
           >
             {loading ? 'Menyimpan...' : 'Simpan Perubahan'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

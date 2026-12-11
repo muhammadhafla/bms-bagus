@@ -528,15 +528,19 @@ export function MultiBranchOutboxTable({
 
           <div className="flex items-center gap-2 pt-4 border-t border-neutral-200 dark:border-neutral-800">
             <Button
-              variant="secondary"
-              className="flex-1 justify-center"
+              type="button"
+              variant="subtle"
+              size="sm"
+              className="flex-1 whitespace-nowrap"
               onClick={handleResetFilters}
             >
               Reset
             </Button>
             <Button
+              type="button"
               variant="primary"
-              className="flex-1 justify-center"
+              size="sm"
+              className="flex-1 whitespace-nowrap"
               onClick={handleApplyFilters}
             >
               Terapkan Filter
@@ -615,33 +619,47 @@ export function MultiBranchOutboxTable({
               {selectedItem.status === 'failed' ? (
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   {onCancel && (
-                    <button
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<IconX size={16} />}
                       onClick={() => setCancelConfirmTarget(selectedItem)}
                       disabled={cancellingId === selectedItem.id}
-                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white px-3 py-2 text-xs font-bold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-neutral-700 disabled:opacity-50 transition"
+                      className="flex-1 sm:flex-none whitespace-nowrap"
                     >
-                      <IconX className="h-4 w-4" />
                       Batalkan Pesan
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    leftIcon={
+                      <IconRefresh
+                        size={16}
+                        className={retryingId === selectedItem.id ? 'animate-spin' : ''}
+                      />
+                    }
                     onClick={() => handleRetry(selectedItem.id)}
                     disabled={retryingId === selectedItem.id}
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50 transition"
+                    className="flex-1 sm:flex-none whitespace-nowrap"
                   >
-                    <IconRefresh className={`h-4 w-4 ${retryingId === selectedItem.id ? 'animate-spin' : ''}`} />
                     Kirim Ulang
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div />
               )}
-              <button
+              <Button
+                type="button"
+                variant="subtle"
+                size="sm"
                 onClick={() => setSelectedItem(null)}
-                className="w-full sm:w-auto rounded-xl bg-neutral-100 px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 text-center"
+                className="w-full sm:w-auto whitespace-nowrap"
               >
                 Tutup
-              </button>
+              </Button>
             </div>
           </div>
         </div>

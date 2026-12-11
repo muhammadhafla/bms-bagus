@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/fetchApi';
-import { Modal } from '@/components/ui';
+import { Modal, Button } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import {
@@ -10,7 +10,6 @@ import {
   IconKey,
   IconShieldLock,
   IconBuildingWarehouse,
-  IconLoader2,
   IconTrash,
 } from '@tabler/icons-react';
 
@@ -305,28 +304,41 @@ export default function EditUserModal({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 border-t border-neutral-100 pt-4 dark:border-neutral-800">
-          <button
+        <div className="flex flex-col gap-2 border-t border-neutral-100 pt-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid grid-cols-2 gap-2 sm:contents">
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              leftIcon={<IconTrash size={16} />}
+              onClick={handleDelete}
+              loading={isDeleting}
+              disabled={loading || isDeleting}
+              className="whitespace-nowrap sm:order-1"
+            >
+              Hapus
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={loading}
+              disabled={loading || isDeleting}
+              className="whitespace-nowrap sm:order-3"
+            >
+              Simpan Perubahan
+            </Button>
+          </div>
+          <Button
             type="button"
-            onClick={handleDelete}
+            variant="subtle"
+            size="sm"
+            onClick={onClose}
             disabled={loading || isDeleting}
-            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-900/20"
-            title="Hapus Pengguna"
+            className="w-full whitespace-nowrap sm:w-auto sm:order-2 sm:ml-auto"
           >
-            {isDeleting ? (
-              <IconLoader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <IconTrash className="h-5 w-5" />
-            )}
-          </button>
-
-          <button
-            type="submit"
-            disabled={loading || isDeleting}
-            className="bg-brand-500 hover:bg-brand-600 flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 font-semibold text-white transition-colors disabled:opacity-50"
-          >
-            {loading ? <IconLoader2 className="h-5 w-5 animate-spin" /> : 'Simpan Perubahan'}
-          </button>
+            Batal
+          </Button>
         </div>
       </form>
     </Modal>

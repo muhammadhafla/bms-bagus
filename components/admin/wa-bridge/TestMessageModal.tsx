@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { IconSend, IconX, IconBrandWhatsapp } from '@tabler/icons-react';
+import { Button } from '@/components/ui';
 
 interface TestMessageModalProps {
   isOpen: boolean;
@@ -78,21 +79,25 @@ export function TestMessageModal({
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
-            <button
+            <Button
               type="button"
+              variant="subtle"
+              size="sm"
               onClick={onClose}
-              className="flex-1 sm:flex-none justify-center rounded-xl px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800 active:scale-95 transition"
+              className="flex-1 sm:flex-none whitespace-nowrap"
             >
               Batal
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              disabled={isActionLoading}
-              className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow hover:bg-emerald-700 disabled:opacity-50 active:scale-95 transition"
+              variant="success-solid"
+              size="sm"
+              loading={isActionLoading}
+              leftIcon={<IconSend size={16} />}
+              className="flex-1 sm:flex-none whitespace-nowrap"
             >
-              <IconSend className="h-4 w-4" />
               {isActionLoading ? 'Mengirim...' : 'Kirim Sekarang'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

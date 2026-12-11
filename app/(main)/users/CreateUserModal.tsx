@@ -5,7 +5,7 @@ import { fetchApi } from '@/lib/fetchApi';
 import { Modal, TextInput, Button } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { IconUserPlus, IconLoader2, IconBuildingWarehouse, IconShieldLock } from '@tabler/icons-react';
+import { IconUserPlus, IconBuildingWarehouse, IconShieldLock } from '@tabler/icons-react';
 
 interface CreateUserModalProps {
   isOpen: boolean;
@@ -241,20 +241,24 @@ export default function CreateUserModal({ isOpen, onClose, onSuccess }: CreateUs
         </div>
 
         <div className="flex justify-end gap-3 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-          <Button variant="secondary" onClick={onClose}>
+          <Button
+            type="button"
+            variant="subtle"
+            size="sm"
+            onClick={onClose}
+            disabled={loading}
+            className="whitespace-nowrap"
+          >
             Batal
           </Button>
           <Button
             type="submit"
             variant="primary"
-            disabled={loading}
-            className="flex items-center gap-2"
+            size="sm"
+            loading={loading}
+            leftIcon={<IconUserPlus size={16} />}
+            className="whitespace-nowrap"
           >
-            {loading ? (
-              <IconLoader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <IconUserPlus className="h-4 w-4" />
-            )}
             Tambah Akun
           </Button>
         </div>

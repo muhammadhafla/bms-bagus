@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui';
 import { PointReward } from '@/lib/types/loyalty';
 import {
   IconGift,
@@ -392,20 +393,25 @@ export default function RewardModal({
 
         {/* Buttons */}
         <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-700">
-          <button
+          <Button
             type="button"
+            variant="subtle"
+            size="sm"
             onClick={onClose}
-            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            className="whitespace-nowrap"
           >
             Batal
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
+            variant="primary"
+            size="sm"
+            loading={loading}
             disabled={loading || uploadingImage}
-            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="whitespace-nowrap"
           >
             {loading ? 'Menyimpan...' : reward ? 'Simpan Perubahan' : 'Buat Reward'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

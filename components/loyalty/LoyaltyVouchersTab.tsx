@@ -17,7 +17,7 @@ import {
 } from '@tabler/icons-react';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { ModernPagination } from '@/components/ui';
+import { ModernPagination, Button } from '@/components/ui';
 import { formatDateWIB } from '@/lib/utils';
 
 interface LoyaltyVouchersTabProps {
@@ -385,13 +385,16 @@ export default function LoyaltyVouchersTab({
             </div>
 
             <div className="flex justify-end pt-2">
-              <button
+              <Button
                 type="button"
+                variant="subtle"
+                size="sm"
+                fullWidth
                 onClick={() => setSelectedBarcodeVoucher(null)}
-                className="w-full rounded-lg bg-brand-600 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+                className="whitespace-nowrap"
               >
                 Tutup
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>
@@ -405,7 +408,7 @@ export default function LoyaltyVouchersTab({
           message={`Apakah Anda yakin ingin memvalidasi voucher "${markUsedConfirmVoucher.voucher_code}" (${formatRupiah(
             markUsedConfirmVoucher.discount_nominal,
           )}) sebagai telah terpakai oleh ${markUsedConfirmVoucher.members?.name}?`}
-          confirmLabel="Ya, Tandai Terpakai"
+          confirmLabel="Tandai Terpakai"
           onConfirm={handleMarkAsUsed}
           onCancel={() => setMarkUsedConfirmVoucher(null)}
         />
@@ -441,21 +444,25 @@ export default function LoyaltyVouchersTab({
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-700">
-              <button
+              <Button
                 type="button"
+                variant="subtle"
+                size="sm"
                 onClick={() => setExtendExpiryVoucher(null)}
-                className="rounded-lg border border-neutral-300 px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                className="whitespace-nowrap"
               >
                 Batal
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                disabled={actionLoading}
+                variant="primary"
+                size="sm"
+                loading={actionLoading}
                 onClick={handleExtendExpiry}
-                className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="whitespace-nowrap"
               >
-                {actionLoading ? 'Menyimpan...' : 'Perpanjang Sekarang'}
-              </button>
+                {actionLoading ? 'Menyimpan...' : 'Perpanjang'}
+              </Button>
             </div>
           </div>
         </Modal>

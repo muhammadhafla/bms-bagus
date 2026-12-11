@@ -262,10 +262,10 @@ export function BulkDeleteConfirmModal({
                       </Button>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="subtle"
                       size="sm"
                       onClick={onClose}
-                      className="w-full text-neutral-600 dark:text-neutral-400"
+                      className="w-full"
                     >
                       Tutup
                     </Button>
@@ -381,11 +381,11 @@ export function BulkDeleteConfirmModal({
                       </Button>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="subtle"
                       size="sm"
                       onClick={onClose}
                       disabled={isDeleting}
-                      className="w-full text-neutral-600 dark:text-neutral-400"
+                      className="w-full"
                     >
                       Batal
                     </Button>

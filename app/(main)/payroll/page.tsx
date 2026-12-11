@@ -5,10 +5,36 @@ import { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, differenceInMinutes, set, isAfter, isBefore, differenceInSeconds } from 'date-fns';
 import { id } from 'date-fns/locale';
-import { kehadiranApi, karyawanApi, lokasiKerjaApi } from '@/lib/api/payroll';
-import { IconClock, IconFingerprint, IconLogout, IconCalendarEvent, IconHistory, IconCheck, IconMapPin, IconMapPinOff, IconAlertTriangle } from '@tabler/icons-react';
+import {
+  kehadiranApi,
+  karyawanApi,
+  lokasiKerjaApi,
+  bandingAbsenApi,
+  type BandingAbsen,
+  type JenisBanding,
+  JENIS_BANDING_LABEL,
+  getTodayWibString,
+  getDaysDiffWib,
+  formatTimeWibHHmm,
+} from '@/lib/api/payroll';
+import {
+  IconClock,
+  IconFingerprint,
+  IconLogout,
+  IconCalendarEvent,
+  IconHistory,
+  IconCheck,
+  IconMapPin,
+  IconMapPinOff,
+  IconAlertTriangle,
+  IconAlertCircle,
+  IconFileText,
+  IconPhoto,
+  IconX,
+} from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { Modal, Button, TextareaInput } from '@/components/ui';
+import { Modal, Button, TextareaInput, Badge, ConfirmDialog } from '@/components/ui';
+import { BandingAbsenModal } from '@/components/payroll/BandingAbsenModal';
 import { useAuthStore } from '@/lib/auth';
 import { useRealtimeQuery } from '@/lib/hooks/useRealtimeQuery';
 import { queryKeys } from '@/lib/queryKeys';
@@ -172,6 +198,14 @@ export default function PayrollDashboardPage() {
     refetchOnWindowFocus: true,
   });
 
+  // Fetch riwayat pengajuan banding saya
+  const { data: myBandings, isLoading: isLoadingBandings } = useQuery({
+    queryKey: queryKeys.payroll.myBandingAbsen,
+    queryFn: () => bandingAbsenApi.getMine(15).then((res) => res.data || []),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
+  });
+
   // Fetch profil karyawan (buat jam shift & info)
   const { data: profile } = useQuery({
     queryKey: ['payroll', 'profile'],
@@ -181,9 +215,16 @@ export default function PayrollDashboardPage() {
 
   const currentUserId = user?.id || profile?.user_id;
 
-  // Realtime subscription untuk presensi karyawan ini
+  // Realtime subscription untuk presensi & banding absen karyawan ini
   useRealtimeQuery({
     table: 'kehadiran',
+    filter: currentUserId ? `user_id=eq.${currentUserId}` : undefined,
+    queryKeys: [['payroll']],
+    enabled: !!currentUserId,
+  });
+
+  useRealtimeQuery({
+    table: 'banding_absen',
     filter: currentUserId ? `user_id=eq.${currentUserId}` : undefined,
     queryKeys: [['payroll']],
     enabled: !!currentUserId,
@@ -219,6 +260,54 @@ export default function PayrollDashboardPage() {
   // State Modal Pulang Awal
   const [isModalPulangAwalOpen, setIsModalPulangAwalOpen] = useState(false);
   const [alasanPulangAwal, setAlasanPulangAwal] = useState('');
+
+  // State Banding Absen
+  const [isBandingModalOpen, setIsBandingModalOpen] = useState(false);
+  const [bandingPrefill, setBandingPrefill] = useState<{ tanggal?: string | null; jenis?: JenisBanding | null }>({});
+  const [cancelBandingTarget, setCancelBandingTarget] = useState<BandingAbsen | null>(null);
+  const [previewBuktiUrl, setPreviewBuktiUrl] = useState<string | null>(null);
+  const [loadingBuktiId, setLoadingBuktiId] = useState<string | null>(null);
+
+  const todayWib = getTodayWibString();
+
+  const pendingBandingByTanggal = useMemo(() => {
+    const map = new Map<string, BandingAbsen>();
+    (myBandings || []).forEach((b) => {
+      if (b.status === 'pending') {
+        map.set(b.tanggal, b);
+      }
+    });
+    return map;
+  }, [myBandings]);
+
+  const cancelBandingMutation = useMutation({
+    mutationFn: (item: BandingAbsen) => bandingAbsenApi.batalkan(item.id, item.bukti_path),
+    onSuccess: (res) => {
+      if (res.error) {
+        toast.error(res.error.message || 'Gagal membatalkan pengajuan.');
+        return;
+      }
+      toast.success('Pengajuan banding absen berhasil dibatalkan.');
+      setCancelBandingTarget(null);
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.all });
+    },
+    onError: (err: any) => toast.error(err?.message || 'Terjadi kesalahan sistem'),
+  });
+
+  const handleOpenBukti = async (item: BandingAbsen) => {
+    if (!item.bukti_path) return;
+    setLoadingBuktiId(item.id);
+    try {
+      const res = await bandingAbsenApi.getBuktiSignedUrl(item.bukti_path);
+      if (res.error || !res.url) {
+        toast.error(res.error?.message || 'Gagal memuat foto bukti.');
+        return;
+      }
+      setPreviewBuktiUrl(res.url);
+    } finally {
+      setLoadingBuktiId(null);
+    }
+  };
 
   // Mutasi Absen Masuk (Server-side calculation & timezone)
   const absenMasukMutation = useMutation({
@@ -520,11 +609,26 @@ export default function PayrollDashboardPage() {
 
         {/* Timeline History List */}
         <div className="mt-2 bg-white dark:bg-neutral-900 rounded-[2rem] p-4 sm:p-5 shadow-md">
-          <div className="flex items-center gap-2.5 mb-5 px-1">
-            <div className="p-1.5 bg-slate-100 dark:bg-neutral-800 rounded-xl text-slate-600 dark:text-neutral-400">
-              <IconHistory size={18} />
+          <div className="flex items-center justify-between gap-2 mb-5 px-1">
+            <div className="flex items-center gap-2.5">
+              <div className="p-1.5 bg-slate-100 dark:bg-neutral-800 rounded-xl text-slate-600 dark:text-neutral-400">
+                <IconHistory size={18} />
+              </div>
+              <h2 className="text-sm font-bold tracking-wide text-neutral-800 dark:text-neutral-200 uppercase">Riwayat 7 Hari</h2>
             </div>
-            <h2 className="text-sm font-bold tracking-wide text-neutral-800 dark:text-neutral-200 uppercase">Riwayat 7 Hari</h2>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setBandingPrefill({});
+                setIsBandingModalOpen(true);
+              }}
+              leftIcon={<IconFileText size={14} />}
+              className="!text-xs !px-3 !py-1.5 whitespace-nowrap"
+            >
+              Ajukan Banding
+            </Button>
           </div>
           
           {isLoadingHistory ? (
@@ -534,81 +638,261 @@ export default function PayrollDashboardPage() {
             </div>
           ) : history && history.length > 0 ? (
             <div className="relative pl-3 space-y-6 before:absolute before:inset-y-2 before:left-[15px] before:w-px before:bg-neutral-200 dark:before:bg-neutral-800">
-              {history.map((item, idx) => (
-                <div key={item.id} className="relative pl-6 flex items-start justify-between group">
-                  {/* Timeline Dot */}
-                  <div className={`absolute left-[11px] top-1.5 h-2 w-2 rounded-full ring-[3px] ring-white dark:ring-neutral-900 ${
-                    item.menit_telat > 30 ? 'bg-rose-500' : item.menit_telat > 0 ? 'bg-amber-500' : 'bg-emerald-500'
-                  }`} />
-                  
-                  <div className="flex flex-col gap-1.5">
-                    <p className="text-sm font-bold text-neutral-800 dark:text-neutral-200">
-                      {format(new Date(item.tanggal), 'EEEE, d MMM', { locale: id })}
-                    </p>
-                    <div className="flex items-center gap-2 text-xs font-mono text-neutral-500 dark:text-neutral-400">
-                      {item.status_hadir !== 'hadir' ? (
-                        <span className="flex items-center gap-1.5 bg-neutral-100/80 dark:bg-neutral-800/80 px-2 py-0.5 rounded-md capitalize font-sans">
-                          Status: {item.status_hadir}
+              {history.map((item) => {
+                const diffDays = getDaysDiffWib(item.tanggal, todayWib);
+                const isWithin7Days = diffDays >= 0 && diffDays <= 7;
+                const pendingBanding = pendingBandingByTanggal.get(item.tanggal);
+                const isBelumPulangKemarin =
+                  item.status_hadir === 'hadir' && !item.waktu_pulang && item.tanggal < todayWib;
+                const quickJenis: JenisBanding | null = isBelumPulangKemarin
+                  ? 'lupa_pulang'
+                  : item.status_hadir === 'alpha'
+                    ? 'lupa_absen'
+                    : item.status_hadir === 'hadir' && item.menit_telat > 0
+                      ? 'koreksi_masuk'
+                      : null;
+
+                return (
+                  <div key={item.id} className="relative pl-6 flex items-start justify-between gap-2 group">
+                    {/* Timeline Dot */}
+                    <div className={`absolute left-[11px] top-1.5 h-2 w-2 rounded-full ring-[3px] ring-white dark:ring-neutral-900 ${
+                      isBelumPulangKemarin || item.status_hadir === 'alpha' || item.menit_telat > 30
+                        ? 'bg-rose-500'
+                        : item.menit_telat > 0
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500'
+                    }`} />
+                    
+                    <div className="flex flex-col gap-1.5 min-w-0">
+                      <p className="text-sm font-bold text-neutral-800 dark:text-neutral-200">
+                        {format(new Date(item.tanggal), 'EEEE, d MMM', { locale: id })}
+                      </p>
+                      <div className="flex items-center gap-2 text-xs font-mono text-neutral-500 dark:text-neutral-400">
+                        {item.status_hadir !== 'hadir' ? (
+                          <span className="flex items-center gap-1.5 bg-neutral-100/80 dark:bg-neutral-800/80 px-2 py-0.5 rounded-md capitalize font-sans">
+                            Status: {item.status_hadir}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="flex items-center gap-1.5 bg-neutral-100/80 dark:bg-neutral-800/80 px-2 py-0.5 rounded-md">
+                              <IconClock size={12} className="text-slate-500 dark:text-neutral-400" />
+                              {item.waktu_masuk ? formatTimeWibHHmm(item.waktu_masuk) : '--:--'}
+                            </span>
+                            <span>-</span>
+                            <span className="flex items-center gap-1.5 bg-neutral-100/80 dark:bg-neutral-800/80 px-2 py-0.5 rounded-md">
+                              <IconLogout size={12} className={item.waktu_pulang ? 'text-slate-500 dark:text-neutral-400' : 'text-neutral-400'} />
+                              {item.waktu_pulang ? formatTimeWibHHmm(item.waktu_pulang) : '--:--'}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="flex flex-col items-end gap-1.5 pt-0.5 shrink-0">
+                      {isBelumPulangKemarin && (
+                        <span className="rounded-full bg-amber-100/90 dark:bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/20">
+                          Belum Pulang
                         </span>
-                      ) : (
-                        <>
-                          <span className="flex items-center gap-1.5 bg-neutral-100/80 dark:bg-neutral-800/80 px-2 py-0.5 rounded-md">
-                            <IconClock size={12} className="text-slate-500 dark:text-neutral-400" />
-                            {item.waktu_masuk ? format(new Date(item.waktu_masuk), 'HH:mm') : '--:--'}
-                          </span>
-                          <span>-</span>
-                          <span className="flex items-center gap-1.5 bg-neutral-100/80 dark:bg-neutral-800/80 px-2 py-0.5 rounded-md">
-                            <IconLogout size={12} className={item.waktu_pulang ? 'text-slate-500 dark:text-neutral-400' : 'text-neutral-400'} />
-                            {item.waktu_pulang ? format(new Date(item.waktu_pulang), 'HH:mm') : '--:--'}
-                          </span>
-                        </>
                       )}
+
+                      {item.menit_telat > 30 ? (
+                        <span className="rounded-full bg-rose-100/80 dark:bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 border border-rose-200/50 dark:border-rose-500/20">
+                          Telat {formatDuration(item.menit_telat)}
+                        </span>
+                      ) : item.menit_telat > 0 ? (
+                        <span className="rounded-full bg-amber-100/80 dark:bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-500/20">
+                          Telat {item.menit_telat}m (Toleransi)
+                        </span>
+                      ) : null}
+
+                      {item.status_pulang_awal === 'pending' ? (
+                        <span className="rounded-full bg-amber-100/80 dark:bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-500/20">
+                          Pulang Awal (Pending)
+                        </span>
+                      ) : item.status_pulang_awal === 'disetujui_penuh' ? (
+                        <span className="rounded-full bg-emerald-100/80 dark:bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-500/20">
+                          Pulang Awal (Penuh)
+                        </span>
+                      ) : item.status_pulang_awal === 'disetujui_durasi' ? (
+                        <span className="rounded-full bg-blue-100/80 dark:bg-blue-500/10 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 border border-blue-200/50 dark:border-blue-500/20">
+                          Pulang Awal (Durasi)
+                        </span>
+                      ) : null}
+
+                      {item.status_lembur === 'disetujui' && (
+                        <span className="rounded-full bg-indigo-100/80 dark:bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-500/20">
+                          + Lembur
+                        </span>
+                      )}
+                      {item.menit_telat === 0 && item.waktu_pulang && item.status_pulang_awal === 'tidak_ada' && (
+                        <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-500 flex items-center gap-1 mt-1">
+                          <IconCheck size={12} /> Tepat
+                        </span>
+                      )}
+
+                      {isWithin7Days && pendingBanding ? (
+                        <span className="rounded-full bg-blue-100/80 dark:bg-blue-500/15 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-500/20">
+                          Banding Pending
+                        </span>
+                      ) : isWithin7Days && quickJenis ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBandingPrefill({ tanggal: item.tanggal, jenis: quickJenis });
+                            setIsBandingModalOpen(true);
+                          }}
+                          className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50 cursor-pointer"
+                        >
+                          Banding
+                        </button>
+                      ) : null}
                     </div>
                   </div>
-                  
-                  <div className="flex flex-col items-end gap-1.5 pt-0.5">
-                    {item.menit_telat > 30 ? (
-                      <span className="rounded-full bg-rose-100/80 dark:bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 border border-rose-200/50 dark:border-rose-500/20">
-                        Telat {formatDuration(item.menit_telat)}
-                      </span>
-                    ) : item.menit_telat > 0 ? (
-                      <span className="rounded-full bg-amber-100/80 dark:bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-500/20">
-                        Telat {item.menit_telat}m (Toleransi)
-                      </span>
-                    ) : null}
-
-                    {item.status_pulang_awal === 'pending' ? (
-                      <span className="rounded-full bg-amber-100/80 dark:bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-500/20">
-                        Pulang Awal (Pending)
-                      </span>
-                    ) : item.status_pulang_awal === 'disetujui_penuh' ? (
-                      <span className="rounded-full bg-emerald-100/80 dark:bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-500/20">
-                        Pulang Awal (Penuh)
-                      </span>
-                    ) : item.status_pulang_awal === 'disetujui_durasi' ? (
-                      <span className="rounded-full bg-blue-100/80 dark:bg-blue-500/10 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 border border-blue-200/50 dark:border-blue-500/20">
-                        Pulang Awal (Durasi)
-                      </span>
-                    ) : null}
-
-                    {item.status_lembur === 'disetujui' && (
-                      <span className="rounded-full bg-indigo-100/80 dark:bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-500/20">
-                        + Lembur
-                      </span>
-                    )}
-                    {item.menit_telat === 0 && item.waktu_pulang && item.status_pulang_awal === 'tidak_ada' && (
-                      <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-500 flex items-center gap-1 mt-1">
-                        <IconCheck size={12} /> Tepat
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="py-8 text-center flex flex-col items-center text-neutral-400">
               <IconCalendarEvent className="h-10 w-10 mb-2 opacity-20" />
               <span className="text-xs font-medium">Belum ada riwayat.</span>
+            </div>
+          )}
+        </div>
+
+        {/* Daftar Pengajuan Banding Saya */}
+        <div className="bg-white dark:bg-neutral-900 rounded-[2rem] p-4 sm:p-5 shadow-md">
+          <div className="flex items-center justify-between gap-2 mb-4 px-1">
+            <div className="flex items-center gap-2.5">
+              <div className="p-1.5 bg-blue-50 dark:bg-blue-950/50 rounded-xl text-blue-600 dark:text-blue-400">
+                <IconFileText size={18} />
+              </div>
+              <h2 className="text-sm font-bold tracking-wide text-neutral-800 dark:text-neutral-200 uppercase">
+                Pengajuan Banding Saya
+              </h2>
+            </div>
+            {(myBandings || []).filter((b) => b.status === 'pending').length > 0 && (
+              <Badge variant="warning">
+                {(myBandings || []).filter((b) => b.status === 'pending').length} Pending
+              </Badge>
+            )}
+          </div>
+
+          {isLoadingBandings ? (
+            <div className="py-6 flex flex-col items-center justify-center text-neutral-400">
+              <div className="h-5 w-5 rounded-full border-2 border-neutral-200 border-t-blue-500 animate-spin mb-2"></div>
+              <span className="text-xs">Memuat pengajuan banding...</span>
+            </div>
+          ) : myBandings && myBandings.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              {myBandings.map((b) => {
+                const statusBadge =
+                  b.status === 'disetujui' ? (
+                    <Badge variant="success">
+                      <IconCheck size={12} className="mr-1" /> Disetujui
+                    </Badge>
+                  ) : b.status === 'ditolak' ? (
+                    <Badge variant="danger">
+                      <IconX size={12} className="mr-1" /> Ditolak
+                    </Badge>
+                  ) : b.status === 'dibatalkan' ? (
+                    <Badge variant="default">Dibatalkan</Badge>
+                  ) : (
+                    <Badge variant="warning">
+                      <IconAlertCircle size={12} className="mr-1" /> Pending
+                    </Badge>
+                  );
+
+                const jamUsulanMasuk = formatTimeWibHHmm(b.waktu_masuk_diajukan);
+                const jamUsulanPulang = formatTimeWibHHmm(b.waktu_pulang_diajukan);
+                const jamSetujuMasuk = formatTimeWibHHmm(b.waktu_masuk_disetujui);
+                const jamSetujuPulang = formatTimeWibHHmm(b.waktu_pulang_disetujui);
+
+                return (
+                  <div
+                    key={b.id}
+                    className="rounded-2xl border border-neutral-200/80 bg-neutral-50/60 p-3.5 dark:border-neutral-800 dark:bg-neutral-950/40"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                          {JENIS_BANDING_LABEL[b.jenis_banding]}
+                        </p>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          {format(new Date(b.tanggal), 'EEEE, d MMM yyyy', { locale: id })}
+                          {b.lokasi_disetujui?.nama || b.lokasi_diajukan?.nama
+                            ? ` · ${b.lokasi_disetujui?.nama || b.lokasi_diajukan?.nama}`
+                            : ''}
+                        </p>
+                      </div>
+                      {statusBadge}
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-neutral-600 dark:text-neutral-300">
+                      <span>
+                        Usulan:{' '}
+                        {b.jenis_banding === 'lupa_pulang'
+                          ? `Pulang ${jamUsulanPulang || '--:--'}`
+                          : b.jenis_banding === 'koreksi_masuk'
+                            ? `Masuk ${jamUsulanMasuk || '--:--'}`
+                            : `${jamUsulanMasuk || '--:--'} - ${jamUsulanPulang || 'Belum Pulang'}`}
+                      </span>
+                      {b.status === 'disetujui' && (jamSetujuMasuk || jamSetujuPulang) && (
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          Disetujui:{' '}
+                          {b.jenis_banding === 'lupa_pulang'
+                            ? `Pulang ${jamSetujuPulang}`
+                            : b.jenis_banding === 'koreksi_masuk'
+                              ? `Masuk ${jamSetujuMasuk}`
+                              : `${jamSetujuMasuk || '--:--'} - ${jamSetujuPulang || '--:--'}`}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-2 text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                      {b.alasan}
+                    </p>
+
+                    {b.catatan_admin && (
+                      <div className="mt-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] text-neutral-600 border border-neutral-200/70 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-300">
+                        <span className="font-semibold">Catatan Admin:</span> {b.catatan_admin}
+                      </div>
+                    )}
+
+                    {(b.bukti_path || b.status === 'pending') && (
+                      <div className="mt-2.5 flex items-center justify-end gap-2">
+                        {b.bukti_path && (
+                          <Button
+                            type="button"
+                            variant="subtle"
+                            size="sm"
+                            loading={loadingBuktiId === b.id}
+                            onClick={() => handleOpenBukti(b)}
+                            leftIcon={<IconPhoto size={13} />}
+                            className="!text-[11px] !px-2.5 !py-1"
+                          >
+                            Lihat Bukti
+                          </Button>
+                        )}
+                        {b.status === 'pending' && (
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setCancelBandingTarget(b)}
+                            className="!text-[11px] !px-2.5 !py-1"
+                          >
+                            Batalkan
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-5 text-center text-xs text-neutral-400">
+              Belum ada pengajuan banding absen.
             </div>
           )}
         </div>
@@ -668,6 +952,69 @@ export default function PayrollDashboardPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Modal Ajukan Banding Absen */}
+      <BandingAbsenModal
+        isOpen={isBandingModalOpen}
+        onClose={() => setIsBandingModalOpen(false)}
+        userId={currentUserId}
+        prefillTanggal={bandingPrefill.tanggal}
+        prefillJenis={bandingPrefill.jenis}
+        history={history || []}
+        existingBandings={myBandings || []}
+        stores={(stores || []).map((s) => ({ id: s.id, nama: s.nama }))}
+        profile={profile}
+      />
+
+      {/* Preview Bukti Foto Modal */}
+      <Modal
+        isOpen={!!previewBuktiUrl}
+        onClose={() => setPreviewBuktiUrl(null)}
+        title="Bukti Pendukung Banding"
+        size="md"
+      >
+        {previewBuktiUrl && (
+          <div className="flex flex-col gap-3 pt-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewBuktiUrl}
+              alt="Foto bukti banding absen"
+              className="max-h-[65dvh] w-full rounded-xl object-contain bg-neutral-100 dark:bg-neutral-900"
+            />
+            <div className="flex justify-end gap-2">
+              <a
+                href={previewBuktiUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+              >
+                Buka Ukuran Penuh
+              </a>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ConfirmDialog Batalkan Banding */}
+      <ConfirmDialog
+        isOpen={!!cancelBandingTarget}
+        title="Batalkan Pengajuan Banding?"
+        message={
+          cancelBandingTarget
+            ? `Pengajuan ${JENIS_BANDING_LABEL[cancelBandingTarget.jenis_banding]} untuk tanggal ${cancelBandingTarget.tanggal} akan dibatalkan.`
+            : ''
+        }
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Kembali"
+        danger
+        isLoading={cancelBandingMutation.isPending}
+        onCancel={() => setCancelBandingTarget(null)}
+        onConfirm={() => {
+          if (cancelBandingTarget) {
+            cancelBandingMutation.mutate(cancelBandingTarget);
+          }
+        }}
+      />
       
       {/* Scan Animation Styles */}
       <style dangerouslySetInnerHTML={{__html: `

@@ -14,6 +14,132 @@ export type Database = {
   }
   public: {
     Tables: {
+      banding_absen: {
+        Row: {
+          alasan: string
+          bukti_path: string | null
+          catatan_admin: string | null
+          created_at: string
+          id: string
+          jenis_banding: string
+          kehadiran_id: string | null
+          lokasi_id_diajukan: string | null
+          lokasi_id_disetujui: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          status_hadir_sebelum: string | null
+          tanggal: string
+          updated_at: string
+          user_id: string
+          waktu_masuk_diajukan: string | null
+          waktu_masuk_disetujui: string | null
+          waktu_masuk_sebelum: string | null
+          waktu_pulang_diajukan: string | null
+          waktu_pulang_disetujui: string | null
+          waktu_pulang_sebelum: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alasan: string
+          bukti_path?: string | null
+          catatan_admin?: string | null
+          created_at?: string
+          id?: string
+          jenis_banding: string
+          kehadiran_id?: string | null
+          lokasi_id_diajukan?: string | null
+          lokasi_id_disetujui?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          status_hadir_sebelum?: string | null
+          tanggal: string
+          updated_at?: string
+          user_id: string
+          waktu_masuk_diajukan?: string | null
+          waktu_masuk_disetujui?: string | null
+          waktu_masuk_sebelum?: string | null
+          waktu_pulang_diajukan?: string | null
+          waktu_pulang_disetujui?: string | null
+          waktu_pulang_sebelum?: string | null
+        }
+        Update: {
+          alasan?: string
+          bukti_path?: string | null
+          catatan_admin?: string | null
+          created_at?: string
+          id?: string
+          jenis_banding?: string
+          kehadiran_id?: string | null
+          lokasi_id_diajukan?: string | null
+          lokasi_id_disetujui?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          status_hadir_sebelum?: string | null
+          tanggal?: string
+          updated_at?: string
+          user_id?: string
+          waktu_masuk_diajukan?: string | null
+          waktu_masuk_disetujui?: string | null
+          waktu_masuk_sebelum?: string | null
+          waktu_pulang_diajukan?: string | null
+          waktu_pulang_disetujui?: string | null
+          waktu_pulang_sebelum?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "banding_absen_kehadiran_id_fkey"
+            columns: ["kehadiran_id"]
+            isOneToOne: false
+            referencedRelation: "kehadiran"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "banding_absen_lokasi_diajukan_fkey"
+            columns: ["lokasi_id_diajukan"]
+            isOneToOne: false
+            referencedRelation: "lokasi_kerja"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "banding_absen_lokasi_disetujui_fkey"
+            columns: ["lokasi_id_disetujui"]
+            isOneToOne: false
+            referencedRelation: "lokasi_kerja"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "banding_absen_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "banding_absen_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "vw_payroll_saldo"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "banding_absen_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "banding_absen_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "vw_payroll_saldo"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       buku_besar: {
         Row: {
           created_at: string | null
@@ -3252,6 +3378,47 @@ export type Database = {
         Args: { p_items: Json; p_penjualan_id: string }
         Returns: undefined
       }
+      ajukan_banding_absen: {
+        Args: {
+          p_alasan?: string
+          p_bukti_path?: string
+          p_jam_masuk?: string
+          p_jam_pulang?: string
+          p_jenis_banding: string
+          p_lokasi_id?: string
+          p_tanggal: string
+        }
+        Returns: {
+          alasan: string
+          bukti_path: string | null
+          catatan_admin: string | null
+          created_at: string
+          id: string
+          jenis_banding: string
+          kehadiran_id: string | null
+          lokasi_id_diajukan: string | null
+          lokasi_id_disetujui: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          status_hadir_sebelum: string | null
+          tanggal: string
+          updated_at: string
+          user_id: string
+          waktu_masuk_diajukan: string | null
+          waktu_masuk_disetujui: string | null
+          waktu_masuk_sebelum: string | null
+          waktu_pulang_diajukan: string | null
+          waktu_pulang_disetujui: string | null
+          waktu_pulang_sebelum: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "banding_absen"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       approve_and_process_opname: {
         Args: { p_opname_id: string }
         Returns: Json
@@ -3259,6 +3426,39 @@ export type Database = {
       approve_pengeluaran_gudang: {
         Args: { p_pengeluaran_id: string; p_user: string }
         Returns: Json
+      }
+      batalkan_banding_absen: {
+        Args: { p_banding_id: string }
+        Returns: {
+          alasan: string
+          bukti_path: string | null
+          catatan_admin: string | null
+          created_at: string
+          id: string
+          jenis_banding: string
+          kehadiran_id: string | null
+          lokasi_id_diajukan: string | null
+          lokasi_id_disetujui: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          status_hadir_sebelum: string | null
+          tanggal: string
+          updated_at: string
+          user_id: string
+          waktu_masuk_diajukan: string | null
+          waktu_masuk_disetujui: string | null
+          waktu_masuk_sebelum: string | null
+          waktu_pulang_diajukan: string | null
+          waktu_pulang_disetujui: string | null
+          waktu_pulang_sebelum: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "banding_absen"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       bulk_approve_lembur: { Args: { p_ids: string[] }; Returns: number }
       bulk_review_pulang_awal: {
@@ -4014,6 +4214,46 @@ export type Database = {
         Returns: undefined
       }
       resolve_username: { Args: { p_username: string }; Returns: string }
+      review_banding_absen: {
+        Args: {
+          p_banding_id: string
+          p_catatan_admin?: string
+          p_jam_masuk?: string
+          p_jam_pulang?: string
+          p_keputusan: string
+          p_lokasi_id?: string
+        }
+        Returns: {
+          alasan: string
+          bukti_path: string | null
+          catatan_admin: string | null
+          created_at: string
+          id: string
+          jenis_banding: string
+          kehadiran_id: string | null
+          lokasi_id_diajukan: string | null
+          lokasi_id_disetujui: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          status_hadir_sebelum: string | null
+          tanggal: string
+          updated_at: string
+          user_id: string
+          waktu_masuk_diajukan: string | null
+          waktu_masuk_disetujui: string | null
+          waktu_masuk_sebelum: string | null
+          waktu_pulang_diajukan: string | null
+          waktu_pulang_disetujui: string | null
+          waktu_pulang_sebelum: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "banding_absen"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       review_pulang_awal: {
         Args: {
           p_catatan_admin?: string

@@ -18,6 +18,7 @@ const {
   userPasswordPatchMock,
   waOutboxGetMock,
   pushSubscribeMock,
+  pushNotifyBandingAbsenMock,
   loyaltyBroadcastMock,
   posOtaMock,
 } = vi.hoisted(() => ({
@@ -37,6 +38,7 @@ const {
   userPasswordPatchMock: vi.fn(),
   waOutboxGetMock: vi.fn(),
   pushSubscribeMock: vi.fn(),
+  pushNotifyBandingAbsenMock: vi.fn(),
   loyaltyBroadcastMock: vi.fn(),
   posOtaMock: vi.fn(),
 }));
@@ -54,6 +56,7 @@ vi.mock('@/app/api/_handlers/print/create', () => ({ POST: printCreateMock }));
 vi.mock('@/app/api/_handlers/print/history', () => ({ GET: vi.fn() }));
 vi.mock('@/app/api/_handlers/print/jobs-pending', () => ({ GET: printJobsPendingMock }));
 vi.mock('@/app/api/_handlers/print/job-by-id', () => ({ PATCH: printJobPatchMock }));
+vi.mock('@/app/api/_handlers/push/notify-banding-absen', () => ({ POST: pushNotifyBandingAbsenMock }));
 vi.mock('@/app/api/_handlers/push/notify-kasbon', () => ({ POST: vi.fn() }));
 vi.mock('@/app/api/_handlers/push/notify-pos-auth', () => ({ POST: vi.fn() }));
 vi.mock('@/app/api/_handlers/push/notify-pulang-awal', () => ({ POST: vi.fn() }));
@@ -99,6 +102,7 @@ describe('API catch-all dispatchers', () => {
     userPasswordPatchMock.mockImplementation(ok);
     waOutboxGetMock.mockImplementation(ok);
     pushSubscribeMock.mockImplementation(ok);
+    pushNotifyBandingAbsenMock.mockImplementation(ok);
     loyaltyBroadcastMock.mockImplementation(ok);
     posOtaMock.mockImplementation(ok);
   });
@@ -143,6 +147,11 @@ describe('API catch-all dispatchers', () => {
         params: Promise.resolve({ slug: ['push', 'subscribe'] }),
       });
       expect(pushSubscribeMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchPost(new Request('http://localhost/api/push/notify-banding-absen', { method: 'POST' }), {
+        params: Promise.resolve({ slug: ['push', 'notify-banding-absen'] }),
+      });
+      expect(pushNotifyBandingAbsenMock).toHaveBeenCalledTimes(1);
 
       await apiDispatchPost(new Request('http://localhost/api/loyalty/broadcast', { method: 'POST' }), {
         params: Promise.resolve({ slug: ['loyalty', 'broadcast'] }),

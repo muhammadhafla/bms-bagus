@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { kehadiranApi, Kehadiran } from '@/lib/api/payroll';
+import { kehadiranApi, bandingAbsenApi, Kehadiran, type ReviewBandingParams } from '@/lib/api/payroll';
 import { queryKeys } from '@/lib/queryKeys';
 import { toast } from 'sonner';
 
@@ -10,6 +10,7 @@ interface MutationOptions {
   onSuccessBulkReviewPulangAwal?: (count: number) => void;
   onSuccessReviewLembur?: () => void;
   onSuccessBulkApprove?: (count: number) => void;
+  onSuccessReviewBanding?: () => void;
 }
 
 export function useKehadiranMutations(options?: MutationOptions) {
@@ -23,6 +24,8 @@ export function useKehadiranMutations(options?: MutationOptions) {
     queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminPendingPulangAwalCount });
     queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminPendingLemburList });
     queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminPendingPulangAwalList });
+    queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBandingAbsen });
+    queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminPendingBandingCount });
   };
 
   const createMutation = useMutation({
@@ -137,6 +140,28 @@ export function useKehadiranMutations(options?: MutationOptions) {
     onError: () => toast.error('Gagal melakukan approval lembur'),
   });
 
+  const reviewBandingMutation = useMutation({
+    mutationFn: (params: ReviewBandingParams) => bandingAbsenApi.review(params),
+    onSuccess: (res, vars) => {
+      if (res.error) {
+        toast.error(res.error.message);
+        return;
+      }
+      toast.success(
+        vars.keputusan === 'disetujui'
+          ? 'Banding absen disetujui dan data kehadiran berhasil diperbarui.'
+          : 'Pengajuan banding absen telah ditolak.',
+      );
+      invalidateQueries();
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminBalances });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminSaldo });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.adminMutasi });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payroll.all });
+      options?.onSuccessReviewBanding?.();
+    },
+    onError: () => toast.error('Gagal memproses tinjauan banding absen'),
+  });
+
   return {
     createMutation,
     updateMutation,
@@ -144,5 +169,6 @@ export function useKehadiranMutations(options?: MutationOptions) {
     bulkReviewPulangAwalMutation,
     reviewLemburMutation,
     bulkApproveMutation,
+    reviewBandingMutation,
   };
 }

@@ -5,8 +5,16 @@ import dynamic from 'next/dynamic';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useRealtimeQuery } from '@/lib/hooks/useRealtimeQuery';
-import { kehadiranApi, Kehadiran, lokasiKerjaApi } from '@/lib/api/payroll';
+import {
+  kehadiranApi,
+  bandingAbsenApi,
+  Kehadiran,
+  type BandingAbsen,
+  type StatusBanding,
+  lokasiKerjaApi,
+} from '@/lib/api/payroll';
 import { karyawanApi } from '@/lib/api/payroll/karyawan';
+import { queryKeys } from '@/lib/queryKeys';
 import { Button } from '@/components/ui';
 import { 
   IconClock, 
@@ -30,6 +38,16 @@ const KehadiranModals = dynamic(
   { ssr: false },
 );
 
+const BandingAbsenTable = dynamic(
+  () => import('./_components/BandingAbsenTable').then((mod) => mod.BandingAbsenTable),
+  { ssr: false },
+);
+
+const ReviewBandingModal = dynamic(
+  () => import('./_components/ReviewBandingModal').then((mod) => mod.ReviewBandingModal),
+  { ssr: false },
+);
+
 export default function AdminKehadiranPage() {
   return (
     <Suspense fallback={<div className="p-8 text-center text-neutral-500">Memuat halaman...</div>}>
@@ -43,15 +61,24 @@ function AdminKehadiranContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const tabParam = searchParams.get('tab') as 'all' | 'pulang_awal' | 'lembur' | null;
+  const tabParam = searchParams.get('tab') as 'all' | 'pulang_awal' | 'lembur' | 'banding_absen' | null;
 
   // Tab State disinkronkan langsung dengan URL searchParams
-  const activeTab = tabParam && ['all', 'pulang_awal', 'lembur'].includes(tabParam) ? tabParam : 'all';
+  const activeTab =
+    tabParam && ['all', 'pulang_awal', 'lembur', 'banding_absen'].includes(tabParam)
+      ? tabParam
+      : 'all';
+
+  const bandingStatusParam = (searchParams.get('bandingStatus') || 'pending') as StatusBanding | 'all';
+  const bandingStatus: StatusBanding | 'all' = ['pending', 'disetujui', 'ditolak', 'dibatalkan', 'all'].includes(bandingStatusParam)
+    ? bandingStatusParam
+    : 'pending';
 
   const [selectedLemburIds, setSelectedLemburIds] = useState<string[]>([]);
   const [selectedPulangAwalIds, setSelectedPulangAwalIds] = useState<string[]>([]);
   const [reviewPulangAwalModalItem, setReviewPulangAwalModalItem] = useState<Kehadiran | null>(null);
   const [reviewLemburModalItem, setReviewLemburModalItem] = useState<Kehadiran | null>(null);
+  const [reviewBandingModalItem, setReviewBandingModalItem] = useState<BandingAbsen | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [selectedKehadiran, setSelectedKehadiran] = useState<Kehadiran | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -65,13 +92,20 @@ function AdminKehadiranContent() {
   const statusHadir = searchParams.get('statusHadir') || 'all';
   const lokasiId = searchParams.get('lokasiId') || 'all';
 
-  const updateFilters = useCallback((newFilters: FilterState & { tab?: 'all' | 'pulang_awal' | 'lembur' }) => {
+  const updateFilters = useCallback((newFilters: FilterState & { tab?: 'all' | 'pulang_awal' | 'lembur' | 'banding_absen'; bandingStatus?: StatusBanding | 'all' }) => {
     const params = new URLSearchParams(searchParams.toString());
     const targetTab = newFilters.tab !== undefined ? newFilters.tab : activeTab;
     if (targetTab && targetTab !== 'all') {
       params.set('tab', targetTab);
     } else {
       params.delete('tab');
+    }
+    if (newFilters.bandingStatus !== undefined) {
+      if (newFilters.bandingStatus && newFilters.bandingStatus !== 'pending') {
+        params.set('bandingStatus', newFilters.bandingStatus);
+      } else {
+        params.delete('bandingStatus');
+      }
     }
     if (newFilters.search !== undefined) newFilters.search ? params.set('search', newFilters.search) : params.delete('search');
     if (newFilters.startDate !== undefined) newFilters.startDate ? params.set('startDate', newFilters.startDate) : params.delete('startDate');
@@ -102,7 +136,7 @@ function AdminKehadiranContent() {
     updateFilters({ page: newPage });
   };
 
-  const handleTabChange = (newTab: 'all' | 'pulang_awal' | 'lembur') => {
+  const handleTabChange = (newTab: 'all' | 'pulang_awal' | 'lembur' | 'banding_absen') => {
     setSelectedLemburIds([]);
     setSelectedPulangAwalIds([]);
     updateFilters({ tab: newTab, page: 1 });
@@ -131,6 +165,13 @@ function AdminKehadiranContent() {
     refetchOnWindowFocus: true,
   });
 
+  const { data: pendingBandingCount } = useQuery({
+    queryKey: queryKeys.payroll.adminPendingBandingCount,
+    queryFn: () => bandingAbsenApi.getPendingCount().then(res => res.count),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
+  });
+
   // 2. Query Data Kehadiran (Server-Side Paginated)
   const { 
     data: paginatedResult, 
@@ -150,6 +191,32 @@ function AdminKehadiranContent() {
       statusLembur: activeTab === 'lembur' ? 'pending' : undefined,
       statusPulangAwal: activeTab === 'pulang_awal' ? 'pending' : undefined
     }).then(res => res.data),
+    enabled: activeTab !== 'banding_absen',
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
+  });
+
+  // 2b. Query Data Banding Absen (Server-Side Paginated)
+  const {
+    data: bandingPaginatedResult,
+    isLoading: isLoadingBandingList,
+    isError: isErrorBandingList,
+    refetch: refetchBandingList,
+  } = useQuery({
+    queryKey: [...queryKeys.payroll.adminBandingAbsen, page, limit, search, startDate, endDate, lokasiId, bandingStatus],
+    queryFn: () =>
+      bandingAbsenApi
+        .getPaginated({
+          page,
+          limit,
+          status: bandingStatus,
+          search,
+          startDate,
+          endDate,
+          lokasiId,
+        })
+        .then((res) => res.data),
+    enabled: activeTab === 'banding_absen',
     staleTime: 30 * 1000,
     refetchOnWindowFocus: true,
   });
@@ -164,8 +231,16 @@ function AdminKehadiranContent() {
     ],
   });
 
+  useRealtimeQuery({
+    table: 'banding_absen',
+    queryKeys: [
+      queryKeys.payroll.adminBandingAbsen,
+      queryKeys.payroll.adminPendingBandingCount,
+    ],
+  });
+
   const list = paginatedResult?.list || [];
-  const totalItems = paginatedResult?.total || 0;
+  const totalItems = activeTab === 'banding_absen' ? (bandingPaginatedResult?.total || 0) : (paginatedResult?.total || 0);
   const totalPages = Math.ceil(totalItems / limit);
 
   // 3. Query Master Karyawan & Toko (Cache StaleTime 5 Menit)
@@ -188,9 +263,11 @@ function AdminKehadiranContent() {
     bulkReviewPulangAwalMutation,
     reviewLemburMutation,
     bulkApproveMutation,
+    reviewBandingMutation,
   } = useKehadiranMutations({
     onSuccessBulkReviewPulangAwal: () => setSelectedPulangAwalIds([]),
     onSuccessBulkApprove: () => setSelectedLemburIds([]),
+    onSuccessReviewBanding: () => setReviewBandingModalItem(null),
   });
 
   const handleToggleSelectPulangAwal = (id: string) => {
@@ -397,7 +474,7 @@ function AdminKehadiranContent() {
 
       {/* Tabs & Bulk Action Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-1">
-        <div role="tablist" aria-label="Tab Kategori Presensi" className="flex items-center gap-1.5 p-1 bg-neutral-100 dark:bg-neutral-800 rounded-xl w-fit">
+        <div role="tablist" aria-label="Tab Kategori Presensi" className="flex flex-wrap items-center gap-1.5 p-1 bg-neutral-100 dark:bg-neutral-800 rounded-xl w-fit">
           <button
             role="tab"
             aria-selected={activeTab === 'all'}
@@ -446,7 +523,51 @@ function AdminKehadiranContent() {
               </span>
             )}
           </button>
+
+          <button
+            role="tab"
+            aria-selected={activeTab === 'banding_absen'}
+            onClick={() => handleTabChange('banding_absen')}
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'banding_absen'
+                ? 'bg-white dark:bg-neutral-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
+            }`}
+          >
+            <span>Banding Absen</span>
+            {(pendingBandingCount || 0) > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">
+                {pendingBandingCount}
+              </span>
+            )}
+          </button>
         </div>
+
+        {activeTab === 'banding_absen' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { value: 'pending', label: 'Pending' },
+                { value: 'disetujui', label: 'Disetujui' },
+                { value: 'ditolak', label: 'Ditolak' },
+                { value: 'all', label: 'Semua' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => updateFilters({ bandingStatus: opt.value, page: 1 })}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                  bandingStatus === opt.value
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                    : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {activeTab === 'pulang_awal' && selectedPulangAwalIds.length > 0 && (
           <div className="flex items-center gap-2">
@@ -497,26 +618,48 @@ function AdminKehadiranContent() {
         }}
       />
 
-      <KehadiranTable 
-        list={list}
-        isLoadingList={isLoadingList}
-        isErrorList={isErrorList}
-        onRetry={refetchList}
-        page={page}
-        totalPages={totalPages}
-        totalItems={totalItems}
-        limit={limit}
-        setPage={setPage}
-        activeTab={activeTab}
-        selectedLemburIds={selectedLemburIds}
-        selectedPulangAwalIds={selectedPulangAwalIds}
-        handleToggleSelectLembur={handleToggleSelectLembur}
-        handleToggleSelectPulangAwal={handleToggleSelectPulangAwal}
-        handleSelectAllLembur={handleSelectAllLembur}
-        handleSelectAllPulangAwal={handleSelectAllPulangAwal}
-        setReviewPulangAwalModalItem={setReviewPulangAwalModalItem}
-        setReviewLemburModalItem={setReviewLemburModalItem}
-        handleOpenEdit={setSelectedKehadiran}
+      {activeTab === 'banding_absen' ? (
+        <BandingAbsenTable
+          list={bandingPaginatedResult?.list || []}
+          isLoadingList={isLoadingBandingList}
+          isErrorList={isErrorBandingList}
+          onRetry={refetchBandingList}
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          limit={limit}
+          setPage={setPage}
+          onSelectItem={setReviewBandingModalItem}
+        />
+      ) : (
+        <KehadiranTable 
+          list={list}
+          isLoadingList={isLoadingList}
+          isErrorList={isErrorList}
+          onRetry={refetchList}
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          limit={limit}
+          setPage={setPage}
+          activeTab={activeTab}
+          selectedLemburIds={selectedLemburIds}
+          selectedPulangAwalIds={selectedPulangAwalIds}
+          handleToggleSelectLembur={handleToggleSelectLembur}
+          handleToggleSelectPulangAwal={handleToggleSelectPulangAwal}
+          handleSelectAllLembur={handleSelectAllLembur}
+          handleSelectAllPulangAwal={handleSelectAllPulangAwal}
+          setReviewPulangAwalModalItem={setReviewPulangAwalModalItem}
+          setReviewLemburModalItem={setReviewLemburModalItem}
+          handleOpenEdit={setSelectedKehadiran}
+        />
+      )}
+
+      <ReviewBandingModal
+        item={reviewBandingModalItem}
+        onClose={() => setReviewBandingModalItem(null)}
+        storeFormOptions={storeFormOptions}
+        reviewMutation={reviewBandingMutation}
       />
 
       <KehadiranModals

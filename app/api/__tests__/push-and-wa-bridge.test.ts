@@ -28,6 +28,7 @@ vi.mock('@/lib/push', () => ({
 
 import { POST as subscribePost } from '../_handlers/push/subscribe';
 import { POST as unsubscribePost } from '../_handlers/push/unsubscribe';
+import { POST as notifyBandingAbsenPost } from '../_handlers/push/notify-banding-absen';
 import { POST as notifyKasbonPost } from '../_handlers/push/notify-kasbon';
 import { POST as notifyPosAuthPost } from '../_handlers/push/notify-pos-auth';
 import { POST as notifyPulangAwalPost } from '../_handlers/push/notify-pulang-awal';
@@ -457,6 +458,82 @@ describe('API /api/push/* & /api/wa-bridge/*', () => {
         expect.objectContaining({
           title: expect.stringContaining('Korup'),
           url: '/admin/wa-bridge',
+        }),
+      );
+    });
+
+    it('POST /api/push/notify-banding-absen notifies admins/finance on submit and employee on review', async () => {
+      const badRes = await notifyBandingAbsenPost(
+        new Request('http://localhost/api/push/notify-banding-absen', {
+          method: 'POST',
+          body: JSON.stringify({ event: 'submitted', banding_id: 'bad' }),
+        }),
+      );
+      expect(badRes.status).toBe(400);
+
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({ data: { nama: 'Budi' }, error: null }),
+            }),
+            overlaps: vi.fn().mockResolvedValue({
+              data: [{ id: 'admin-1' }, { id: 'fin-1' }],
+              error: null,
+            }),
+          }),
+        }),
+      });
+
+      const submitRes = await notifyBandingAbsenPost(
+        new Request('http://localhost/api/push/notify-banding-absen', {
+          method: 'POST',
+          body: JSON.stringify({
+            event: 'submitted',
+            banding_id: VALID_UUID,
+            user_id: VALID_UUID,
+            tanggal: '2026-12-10',
+            jenis_banding: 'lupa_pulang',
+            status: 'pending',
+          }),
+        }),
+      );
+      expect(submitRes.status).toBe(200);
+      expect(await submitRes.json()).toEqual({ success: true, recipients_count: 2 });
+      expect(sendPushNotificationMock).toHaveBeenCalledWith(
+        'admin-1',
+        expect.objectContaining({
+          title: 'Pengajuan Banding Absen',
+          body: expect.stringContaining('Budi'),
+          url: '/admin/payroll/kehadiran?tab=banding_absen',
+        }),
+      );
+
+      vi.clearAllMocks();
+      sendPushNotificationMock.mockResolvedValue(undefined);
+
+      const reviewRes = await notifyBandingAbsenPost(
+        new Request('http://localhost/api/push/notify-banding-absen', {
+          method: 'POST',
+          body: JSON.stringify({
+            event: 'reviewed',
+            banding_id: VALID_UUID,
+            user_id: VALID_UUID,
+            tanggal: '2026-12-10',
+            jenis_banding: 'lupa_pulang',
+            status: 'disetujui',
+            catatan_admin: 'Sesuai CCTV',
+          }),
+        }),
+      );
+      expect(reviewRes.status).toBe(200);
+      expect(await reviewRes.json()).toEqual({ success: true, recipients_count: 1 });
+      expect(sendPushNotificationMock).toHaveBeenCalledWith(
+        VALID_UUID,
+        expect.objectContaining({
+          title: 'Banding Absen Disetujui',
+          body: expect.stringContaining('Sesuai CCTV'),
+          url: '/payroll',
         }),
       );
     });

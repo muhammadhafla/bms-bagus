@@ -2,9 +2,9 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui';
-import { IconClock, IconWallet, IconChevronRight, IconAlertTriangle } from '@tabler/icons-react';
+import { IconClock, IconWallet, IconChevronRight, IconAlertTriangle, IconFileText } from '@tabler/icons-react';
 import Link from 'next/link';
-import { kasbonApi, kehadiranApi } from '@/lib/api/payroll';
+import { kasbonApi, kehadiranApi, bandingAbsenApi } from '@/lib/api/payroll';
 import { queryKeys } from '@/lib/queryKeys';
 
 export function HRAlerts({ variant = 'default' }: { variant?: 'default' | 'mobile' }) {
@@ -47,11 +47,24 @@ export function HRAlerts({ variant = 'default' }: { variant?: 'default' | 'mobil
     },
   });
 
-  const isLoading = kasbonLoading || lemburLoading || pulangAwalLoading;
-  const hasError = kasbonError || lemburError || pulangAwalError;
+  const {
+    data: bandingCount = 0,
+    isLoading: bandingLoading,
+    isError: bandingError,
+  } = useQuery({
+    queryKey: queryKeys.payroll.adminPendingBandingCount,
+    queryFn: async () => {
+      const res = await bandingAbsenApi.getPendingCount();
+      if (res.error) throw res.error;
+      return res.count;
+    },
+  });
+
+  const isLoading = kasbonLoading || lemburLoading || pulangAwalLoading || bandingLoading;
+  const hasError = kasbonError || lemburError || pulangAwalError || bandingError;
 
   if (variant === 'mobile') {
-    if (kasbonCount === 0 && lemburCount === 0 && pulangAwalCount === 0 && !isLoading) return null;
+    if (kasbonCount === 0 && lemburCount === 0 && pulangAwalCount === 0 && bandingCount === 0 && !isLoading) return null;
     
     return (
       <div className="flex flex-col">
@@ -124,6 +137,27 @@ export function HRAlerts({ variant = 'default' }: { variant?: 'default' | 'mobil
                   <div className="ml-3 flex-shrink-0 text-right flex items-center gap-2">
                     <span className="text-sm font-black text-blue-600 dark:text-blue-400">
                       {lemburCount}
+                    </span>
+                  </div>
+                </Link>
+              )}
+
+              {bandingCount > 0 && (
+                <Link
+                  href="/admin/payroll/kehadiran?tab=banding_absen"
+                  className="flex items-center justify-between py-2.5 border-b border-neutral-100/80 last:border-0 dark:border-neutral-800/50 active:bg-neutral-50 dark:active:bg-neutral-800/50 transition-colors"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400 flex-shrink-0">
+                      <IconFileText className="h-4 w-4" />
+                    </div>
+                    <p className="truncate text-sm font-bold text-neutral-900 dark:text-white">
+                      Tinjauan Banding Absen
+                    </p>
+                  </div>
+                  <div className="ml-3 flex-shrink-0 text-right flex items-center gap-2">
+                    <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">
+                      {bandingCount}
                     </span>
                   </div>
                 </Link>
@@ -214,6 +248,27 @@ export function HRAlerts({ variant = 'default' }: { variant?: 'default' | 'mobil
                   {lemburCount}
                 </span>
                 <IconChevronRight className="h-4 w-4 text-neutral-400 group-hover:text-blue-500 transition-colors" />
+              </div>
+            </Link>
+
+            <Link 
+              href="/admin/payroll/kehadiran?tab=banding_absen" 
+              className="group flex items-center justify-between rounded-xl bg-white/70 dark:bg-neutral-900/60 p-3 hover:bg-white dark:hover:bg-neutral-800 transition-colors border border-transparent hover:border-indigo-200 dark:hover:border-indigo-900/50"
+            >
+              <div className="flex items-center gap-3">
+                <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${bandingCount > 0 ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400' : 'bg-neutral-100 text-neutral-400 dark:bg-neutral-800'}`}>
+                  <IconFileText className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-neutral-900 dark:text-white">Tinjauan Banding Absen</p>
+                  <p className="text-xs text-neutral-500">Koreksi jam &amp; lupa absen</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={`text-lg font-black ${bandingCount > 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-neutral-400'}`}>
+                  {bandingCount}
+                </span>
+                <IconChevronRight className="h-4 w-4 text-neutral-400 group-hover:text-indigo-500 transition-colors" />
               </div>
             </Link>
           </>

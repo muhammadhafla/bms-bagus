@@ -5,6 +5,7 @@ import { POST as printCreatePost } from '@/app/api/_handlers/print/create';
 import { GET as printHistoryGet } from '@/app/api/_handlers/print/history';
 import { GET as printJobsPendingGet } from '@/app/api/_handlers/print/jobs-pending';
 import { PATCH as printJobPatch } from '@/app/api/_handlers/print/job-by-id';
+import { POST as pushNotifyBandingAbsenPost } from '@/app/api/_handlers/push/notify-banding-absen';
 import { POST as pushNotifyKasbonPost } from '@/app/api/_handlers/push/notify-kasbon';
 import { POST as pushNotifyPosAuthPost } from '@/app/api/_handlers/push/notify-pos-auth';
 import { POST as pushNotifyPulangAwalPost } from '@/app/api/_handlers/push/notify-pulang-awal';
@@ -40,6 +41,7 @@ const STATIC_ROUTES: Record<string, StaticMethodMap> = {
   print: { POST: printCreatePost },
   'print/history': { GET: printHistoryGet },
   'print/jobs/pending': { GET: printJobsPendingGet },
+  'push/notify-banding-absen': { POST: pushNotifyBandingAbsenPost },
   'push/notify-kasbon': { POST: pushNotifyKasbonPost },
   'push/notify-pos-auth': { POST: pushNotifyPosAuthPost },
   'push/notify-pulang-awal': { POST: pushNotifyPulangAwalPost },

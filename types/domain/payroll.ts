@@ -5,6 +5,7 @@ export type KehadiranRow = Database['public']['Tables']['kehadiran']['Row'];
 export type SlipGajiRow = Database['public']['Tables']['slip_gaji']['Row'];
 export type PayrollMutasiRow = Database['public']['Tables']['payroll_mutasi']['Row'];
 export type LokasiKerjaRow = Database['public']['Tables']['lokasi_kerja']['Row'];
+export type BandingAbsenRow = Database['public']['Tables']['banding_absen']['Row'];
 
 export type KasbonStatus = 'pending' | 'approved' | 'rejected' | 'disbursed' | 'paid_off';
 export type KehadiranStatus = 'hadir' | 'terlambat' | 'izin' | 'sakit' | 'alpa';

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { InventoryItem, InventoryDeletionCheck } from '@/types/inventory';
@@ -61,6 +61,9 @@ export function useInventoryTableState({
   const [mergeModalOpen, setMergeModalOpen] = useState(false);
   const [mergeSourceItems, setMergeSourceItems] = useState<InventoryItem[]>([]);
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
+  const [bulkDiscontinueModalOpen, setBulkDiscontinueModalOpen] = useState(false);
+  const [bulkDiscontinueTarget, setBulkDiscontinueTarget] = useState(true);
+  const [bulkDiscontinueItems, setBulkDiscontinueItems] = useState<InventoryItem[]>([]);
   const [isCheckingDelete, setIsCheckingDelete] = useState(false);
   const [deletionBlockedInfo, setDeletionBlockedInfo] =
     useState<InventoryDeletionCheck | null>(null);
@@ -74,6 +77,35 @@ export function useInventoryTableState({
   const hasRole = useAuthStore((state) => state.hasRole);
   const canViewHPP = isAdminUser || hasRole('finance');
   const canEdit = isAdminUser || hasRole('kepala_cabang');
+
+  useEffect(() => {
+    const validIds = new Set(items.map((item) => item.id));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : prev;
+    });
+  }, [items]);
+
+  const selectedItems = useMemo(
+    () => items.filter((item) => selectedIds.has(item.id)),
+    [items, selectedIds],
+  );
+
+  const activeSelectedCount = useMemo(
+    () => selectedItems.filter((item) => !item.is_discontinued).length,
+    [selectedItems],
+  );
+
+  const discontinuedSelectedCount = useMemo(
+    () => selectedItems.filter((item) => Boolean(item.is_discontinued)).length,
+    [selectedItems],
+  );
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -249,6 +281,28 @@ export function useInventoryTableState({
     if (onRefresh) onRefresh();
   }, [onRefresh]);
 
+  const handleClearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+  }, []);
+
+  const handleOpenBulkDiscontinue = useCallback(
+    (targetDiscontinued: boolean, overrideItems?: InventoryItem[]) => {
+      const source =
+        overrideItems ?? items.filter((item) => selectedIds.has(item.id));
+      if (source.length === 0) return;
+      setBulkDiscontinueItems(source);
+      setBulkDiscontinueTarget(targetDiscontinued);
+      setBulkDiscontinueModalOpen(true);
+    },
+    [items, selectedIds],
+  );
+
+  const handleBulkDiscontinueSuccess = useCallback(() => {
+    setSelectedIds(new Set());
+    setBulkDiscontinueItems([]);
+    if (onRefresh) onRefresh();
+  }, [onRefresh]);
+
   const handleToggleDiscontinue = useCallback(async () => {
     if (!selectedItem) return;
 
@@ -276,6 +330,9 @@ export function useInventoryTableState({
 
   return {
     selectedIds,
+    selectedItems,
+    activeSelectedCount,
+    discontinuedSelectedCount,
     isBulkSnoozing,
     showBulkSnoozeOpts,
     setShowBulkSnoozeOpts,
@@ -292,6 +349,10 @@ export function useInventoryTableState({
     setMergeSourceItems,
     bulkDeleteModalOpen,
     setBulkDeleteModalOpen,
+    bulkDiscontinueModalOpen,
+    setBulkDiscontinueModalOpen,
+    bulkDiscontinueTarget,
+    bulkDiscontinueItems,
     isCheckingDelete,
     deletionBlockedInfo,
     setDeletionBlockedInfo,
@@ -309,6 +370,7 @@ export function useInventoryTableState({
     handleBulkSnooze,
     toggleSelectAll,
     toggleSelect,
+    handleClearSelection,
     openSlideOver,
     closeSlideOver,
     handleSave,
@@ -316,8 +378,10 @@ export function useInventoryTableState({
     handlePromptDelete,
     handleOpenBulkMerge,
     handleOpenBulkDelete,
+    handleOpenBulkDiscontinue,
     handleMergeSuccess,
     handleBulkDeleteSuccess,
+    handleBulkDiscontinueSuccess,
     handleToggleDiscontinue,
   };
 }

@@ -64,3 +64,10 @@ export interface MergeInventoryResult {
   source_names: string;
   transferred_stock: number;
 }
+
+export interface BulkDiscontinueResult {
+  success: boolean;
+  updated_count: number;
+  skipped_count: number;
+  is_discontinued: boolean;
+}

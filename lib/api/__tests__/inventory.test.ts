@@ -108,4 +108,65 @@ describe('inventoryApi', () => {
       p_target_id: 'target-1',
     });
   });
+
+  it('guards empty ids and calls set_inventory_discontinued_batch RPC', async () => {
+    expect(await inventoryApi.setDiscontinuedBatch([], true)).toEqual({
+      data: {
+        success: true,
+        updated_count: 0,
+        skipped_count: 0,
+        is_discontinued: true,
+      },
+      error: null,
+    });
+    expect(rpcMock).not.toHaveBeenCalled();
+
+    rpcMock.mockResolvedValueOnce({
+      data: {
+        success: true,
+        updated_count: 2,
+        skipped_count: 0,
+        is_discontinued: true,
+      },
+      error: null,
+    });
+
+    const resDiscontinue = await inventoryApi.setDiscontinuedBatch(
+      ['inv-1', 'inv-2'],
+      true,
+    );
+    expect(resDiscontinue).toEqual({
+      data: {
+        success: true,
+        updated_count: 2,
+        skipped_count: 0,
+        is_discontinued: true,
+      },
+      error: null,
+    });
+    expect(rpcMock).toHaveBeenCalledWith('set_inventory_discontinued_batch', {
+      p_ids: ['inv-1', 'inv-2'],
+      p_is_discontinued: true,
+    });
+
+    rpcMock.mockResolvedValueOnce({
+      data: {
+        success: true,
+        updated_count: 1,
+        skipped_count: 1,
+        is_discontinued: false,
+      },
+      error: null,
+    });
+
+    const resReactivate = await inventoryApi.setDiscontinuedBatch(
+      ['inv-1', 'inv-2'],
+      false,
+    );
+    expect(resReactivate.data?.is_discontinued).toBe(false);
+    expect(rpcMock).toHaveBeenCalledWith('set_inventory_discontinued_batch', {
+      p_ids: ['inv-1', 'inv-2'],
+      p_is_discontinued: false,
+    });
+  });
 });

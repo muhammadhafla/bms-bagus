@@ -4,7 +4,12 @@ import { supabase } from './client';
 import { safeQuery } from './utils';
 import { sanitizeSearchQuery } from '@/lib/utils';
 import { validateInventoryItem, validateInventoryUpdate } from '@/lib/validation';
-import { InventoryItem, InventoryDeletionCheck, MergeInventoryResult } from '@/types/inventory';
+import {
+  InventoryItem,
+  InventoryDeletionCheck,
+  MergeInventoryResult,
+  BulkDiscontinueResult,
+} from '@/types/inventory';
 
 export const inventoryApi = {
   async getAll() {
@@ -369,6 +374,34 @@ export const inventoryApi = {
           .rpc('toggle_discontinued', { p_id: id, p_user: user.id })
           .single();
         return { data: result.data as unknown as InventoryItem | null, error: result.error as Error | null };
+      },
+      { isMutation: true },
+    );
+  },
+
+  async setDiscontinuedBatch(ids: string[], isDiscontinued: boolean) {
+    if (!ids || ids.length === 0) {
+      return {
+        data: {
+          success: true,
+          updated_count: 0,
+          skipped_count: 0,
+          is_discontinued: isDiscontinued,
+        } satisfies BulkDiscontinueResult,
+        error: null,
+      };
+    }
+
+    return safeQuery<BulkDiscontinueResult>(
+      async () => {
+        const result = await supabase.rpc('set_inventory_discontinued_batch', {
+          p_ids: ids,
+          p_is_discontinued: isDiscontinued,
+        });
+        return {
+          data: result.data as unknown as BulkDiscontinueResult | null,
+          error: result.error as Error | null,
+        };
       },
       { isMutation: true },
     );

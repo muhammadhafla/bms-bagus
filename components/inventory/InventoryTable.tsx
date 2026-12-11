@@ -50,7 +50,9 @@ export const InventoryTable = React.memo(function InventoryTable({
   return (
     <>
       <InventoryBulkActionBar
-        selectedCount={state.selectedIds.size}
+        selectedCount={state.selectedItems.length}
+        activeSelectedCount={state.activeSelectedCount}
+        discontinuedSelectedCount={state.discontinuedSelectedCount}
         isAdminUser={state.isAdminUser}
         isBulkSnoozing={state.isBulkSnoozing}
         showBulkSnoozeOpts={state.showBulkSnoozeOpts}
@@ -60,6 +62,9 @@ export const InventoryTable = React.memo(function InventoryTable({
         bulkSnoozeRef={state.bulkSnoozeRef}
         onOpenBulkMerge={state.handleOpenBulkMerge}
         onOpenBulkDelete={state.handleOpenBulkDelete}
+        onOpenBulkDiscontinue={() => state.handleOpenBulkDiscontinue(true)}
+        onOpenBulkReactivate={() => state.handleOpenBulkDiscontinue(false)}
+        onClearSelection={state.handleClearSelection}
         onBulkSnooze={state.handleBulkSnooze}
       />
 
@@ -126,14 +131,20 @@ export const InventoryTable = React.memo(function InventoryTable({
         onMergeSuccess={state.handleMergeSuccess}
         bulkDeleteModalOpen={state.bulkDeleteModalOpen}
         onCloseBulkDelete={() => state.setBulkDeleteModalOpen(false)}
-        selectedItemsForBulkDelete={items.filter((i) =>
-          state.selectedIds.has(i.id),
-        )}
+        selectedItemsForBulkDelete={state.selectedItems}
         onBulkDeleteSuccess={state.handleBulkDeleteSuccess}
         onRedirectToMerge={(itemsToMerge) => {
           state.setMergeSourceItems(itemsToMerge);
           state.setMergeModalOpen(true);
         }}
+        onRedirectToDiscontinue={(itemsToDiscontinue) =>
+          state.handleOpenBulkDiscontinue(true, itemsToDiscontinue)
+        }
+        bulkDiscontinueModalOpen={state.bulkDiscontinueModalOpen}
+        onCloseBulkDiscontinue={() => state.setBulkDiscontinueModalOpen(false)}
+        bulkDiscontinueItems={state.bulkDiscontinueItems}
+        bulkDiscontinueTarget={state.bulkDiscontinueTarget}
+        onBulkDiscontinueSuccess={state.handleBulkDiscontinueSuccess}
         deleteConfirm={state.deleteConfirm}
         onCloseDeleteConfirm={() => state.setDeleteConfirm(false)}
         onConfirmDelete={state.handleDelete}

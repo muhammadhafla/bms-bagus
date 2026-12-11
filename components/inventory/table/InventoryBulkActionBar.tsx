@@ -1,11 +1,13 @@
 'use client';
 
 import React from 'react';
-import { IconGitMerge, IconTrash } from '@tabler/icons-react';
+import { IconBan, IconCheck, IconGitMerge, IconTrash, IconX } from '@tabler/icons-react';
 import Button from '@/components/ui/Button';
 
 interface InventoryBulkActionBarProps {
   selectedCount: number;
+  activeSelectedCount: number;
+  discontinuedSelectedCount: number;
   isAdminUser: boolean;
   isBulkSnoozing: boolean;
   showBulkSnoozeOpts: boolean;
@@ -13,11 +15,16 @@ interface InventoryBulkActionBarProps {
   bulkSnoozeRef: React.RefObject<HTMLDivElement | null>;
   onOpenBulkMerge: () => void;
   onOpenBulkDelete: () => void;
+  onOpenBulkDiscontinue: () => void;
+  onOpenBulkReactivate: () => void;
+  onClearSelection: () => void;
   onBulkSnooze: (days: number) => void;
 }
 
 export function InventoryBulkActionBar({
   selectedCount,
+  activeSelectedCount,
+  discontinuedSelectedCount,
   isAdminUser,
   isBulkSnoozing,
   showBulkSnoozeOpts,
@@ -25,22 +32,59 @@ export function InventoryBulkActionBar({
   bulkSnoozeRef,
   onOpenBulkMerge,
   onOpenBulkDelete,
+  onOpenBulkDiscontinue,
+  onOpenBulkReactivate,
+  onClearSelection,
   onBulkSnooze,
 }: InventoryBulkActionBarProps) {
   if (selectedCount === 0) return null;
 
   return (
-    <div className="mb-4 hidden items-center justify-between rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 shadow-sm lg:flex dark:border-brand-900/50 dark:bg-brand-900/20">
-      <div className="flex items-center gap-2 text-sm font-semibold text-brand-700 dark:text-brand-300">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-xs dark:bg-brand-800">
+    <div className="mb-4 hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 shadow-sm lg:flex dark:border-brand-900/50 dark:bg-brand-900/20">
+      <div className="flex items-center gap-2.5 text-sm font-semibold text-brand-700 dark:text-brand-300">
+        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-100 px-1.5 text-xs dark:bg-brand-800">
           {selectedCount}
         </span>
-        Barang Dipilih
+        <span>Barang Dipilih</span>
+        <button
+          type="button"
+          onClick={onClearSelection}
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-neutral-600 transition-colors hover:bg-white/70 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-white"
+        >
+          <IconX size={14} />
+          <span>Batal Pilih</span>
+        </button>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
         {isAdminUser && (
           <>
+            {activeSelectedCount > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onOpenBulkDiscontinue}
+                leftIcon={<IconBan size={16} />}
+                className="border-amber-300 text-amber-700 shadow-2xs hover:bg-amber-50 dark:border-amber-800/70 dark:text-amber-300 dark:hover:bg-amber-900/30"
+              >
+                {discontinuedSelectedCount > 0
+                  ? `Discontinue (${activeSelectedCount})`
+                  : 'Discontinue Massal'}
+              </Button>
+            )}
+            {discontinuedSelectedCount > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onOpenBulkReactivate}
+                leftIcon={<IconCheck size={16} />}
+                className="border-emerald-300 text-emerald-700 shadow-2xs hover:bg-emerald-50 dark:border-emerald-800/70 dark:text-emerald-300 dark:hover:bg-emerald-900/30"
+              >
+                {activeSelectedCount > 0
+                  ? `Aktifkan (${discontinuedSelectedCount})`
+                  : 'Aktifkan Massal'}
+              </Button>
+            )}
             <Button
               variant="primary"
               size="sm"

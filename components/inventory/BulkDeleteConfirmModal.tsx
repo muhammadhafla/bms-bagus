@@ -12,6 +12,7 @@ import {
   IconCheck,
   IconGitMerge,
   IconInfoCircle,
+  IconBan,
 } from '@tabler/icons-react';
 import { InventoryItem, InventoryDeletionCheck } from '@/types/inventory';
 import { inventoryApi } from '@/lib/api';
@@ -23,6 +24,7 @@ interface BulkDeleteConfirmModalProps {
   selectedItems: InventoryItem[];
   onSuccess?: () => void;
   onRedirectToMerge?: (itemsToMerge: InventoryItem[]) => void;
+  onRedirectToDiscontinue?: (itemsToDiscontinue: InventoryItem[]) => void;
 }
 
 export function BulkDeleteConfirmModal({
@@ -31,6 +33,7 @@ export function BulkDeleteConfirmModal({
   selectedItems,
   onSuccess,
   onRedirectToMerge,
+  onRedirectToDiscontinue,
 }: BulkDeleteConfirmModalProps) {
   const [loadingCheck, setLoadingCheck] = useState(false);
   const [checkResults, setCheckResults] = useState<InventoryDeletionCheck[]>([]);
@@ -69,6 +72,14 @@ export function BulkDeleteConfirmModal({
   const blockedItems = useMemo(() => {
     return checkResults.filter((r) => !r.can_delete);
   }, [checkResults]);
+
+  const activeBlockedInventoryItems = useMemo(() => {
+    if (blockedItems.length === 0) return [];
+    const blockedIds = new Set(blockedItems.map((item) => item.id));
+    return selectedItems.filter(
+      (item) => blockedIds.has(item.id) && !item.is_discontinued,
+    );
+  }, [blockedItems, selectedItems]);
 
   const handleDeleteCleanItems = useCallback(async () => {
     if (cleanItems.length === 0) return;
@@ -207,13 +218,26 @@ export function BulkDeleteConfirmModal({
                 </div>
 
                 <p className="text-xs text-neutral-600 dark:text-neutral-400">
-                  💡 <strong>Solusi:</strong> Jika barang-barang ini adalah duplikat yang salah diinput, silakan gunakan fitur <strong>Gabung Massal (Merge)</strong> agar stok dan transaksi dialihkan ke barang asli.
+                  💡 <strong>Solusi:</strong> Jika barang-barang ini adalah duplikat yang salah diinput, gunakan fitur <strong>Gabung Massal (Merge)</strong>. Jika barang sudah tidak dijual lagi, gunakan <strong>Discontinue</strong> agar tidak muncul di kasir.
                 </p>
 
-                <div className="flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-                  <Button variant="secondary" onClick={onClose} className="flex-1">
+                <div className="flex flex-col gap-2.5 border-t border-neutral-200 pt-4 sm:flex-row sm:flex-wrap dark:border-neutral-800">
+                  <Button variant="secondary" onClick={onClose} className="sm:flex-1">
                     Tutup
                   </Button>
+                  {onRedirectToDiscontinue && activeBlockedInventoryItems.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        onClose();
+                        onRedirectToDiscontinue(activeBlockedInventoryItems);
+                      }}
+                      leftIcon={<IconBan size={18} className="text-amber-600" />}
+                      className="border-amber-300 text-amber-800 hover:bg-amber-50 sm:flex-1 dark:border-amber-800/70 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                    >
+                      Discontinue Saja ({activeBlockedInventoryItems.length})
+                    </Button>
+                  )}
                   {onRedirectToMerge && (
                     <Button
                       variant="primary"
@@ -222,7 +246,7 @@ export function BulkDeleteConfirmModal({
                         onRedirectToMerge(selectedItems);
                       }}
                       leftIcon={<IconGitMerge size={18} />}
-                      className="flex-1"
+                      className="sm:flex-1"
                     >
                       Alihkan ke Gabung Massal
                     </Button>
@@ -271,16 +295,30 @@ export function BulkDeleteConfirmModal({
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-                  <Button variant="secondary" onClick={onClose} disabled={isDeleting} className="sm:w-1/3">
+                <div className="flex flex-col gap-2.5 border-t border-neutral-200 pt-4 sm:flex-row sm:flex-wrap dark:border-neutral-800">
+                  <Button variant="secondary" onClick={onClose} disabled={isDeleting} className="sm:w-auto">
                     Batal
                   </Button>
+                  {onRedirectToDiscontinue && activeBlockedInventoryItems.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        onClose();
+                        onRedirectToDiscontinue(activeBlockedInventoryItems);
+                      }}
+                      disabled={isDeleting}
+                      leftIcon={<IconBan size={16} className="text-amber-600" />}
+                      className="border-amber-300 text-amber-800 hover:bg-amber-50 sm:flex-1 dark:border-amber-800/70 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                    >
+                      Discontinue {activeBlockedInventoryItems.length} Terikat
+                    </Button>
+                  )}
                   <Button
                     variant="danger"
                     onClick={handleDeleteCleanItems}
                     disabled={isDeleting}
                     leftIcon={isDeleting ? <Spinner size="sm" /> : <IconTrash size={18} />}
-                    className="flex-1"
+                    className="sm:flex-1"
                   >
                     {isDeleting ? 'Menghapus...' : `Hapus ${cleanItems.length} Barang Bersih`}
                   </Button>

@@ -4110,6 +4110,10 @@ export type Database = {
           total: number
         }[]
       }
+      set_inventory_discontinued_batch: {
+        Args: { p_ids: string[]; p_is_discontinued: boolean }
+        Returns: Json
+      }
       snooze_low_stock_item: {
         Args: { p_days: number; p_id: string; p_user: string }
         Returns: {

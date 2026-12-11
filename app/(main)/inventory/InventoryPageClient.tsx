@@ -202,6 +202,10 @@ export default function InventoryPageClient() {
     [queryClient],
   );
 
+  const handleRefresh = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
+  }, [queryClient]);
+
   const handleDelete = useCallback(
     async (id: string) => {
       const result = await inventoryApi.delete(id);
@@ -608,7 +612,7 @@ export default function InventoryPageClient() {
                 items={items}
                 onUpdate={handleUpdate}
                 onDelete={handleDelete}
-                onRefresh={refetch}
+                onRefresh={handleRefresh}
                 kategoriList={kategoriList}
                 pagination={{
                   page,

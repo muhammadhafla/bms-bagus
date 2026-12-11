@@ -20,6 +20,13 @@ const BulkDeleteConfirmModal = dynamic(
   () => import('../BulkDeleteConfirmModal').then((mod) => mod.BulkDeleteConfirmModal),
   { ssr: false },
 );
+const BulkDiscontinueConfirmModal = dynamic(
+  () =>
+    import('../BulkDiscontinueConfirmModal').then(
+      (mod) => mod.BulkDiscontinueConfirmModal,
+    ),
+  { ssr: false },
+);
 const InventoryPrintModal = dynamic(() => import('../InventoryPrintModal'), {
   ssr: false,
 });
@@ -40,6 +47,12 @@ interface InventoryAuxiliaryModalsProps {
   selectedItemsForBulkDelete: InventoryItem[];
   onBulkDeleteSuccess: () => void;
   onRedirectToMerge: (itemsToMerge: InventoryItem[]) => void;
+  onRedirectToDiscontinue: (itemsToDiscontinue: InventoryItem[]) => void;
+  bulkDiscontinueModalOpen: boolean;
+  onCloseBulkDiscontinue: () => void;
+  bulkDiscontinueItems: InventoryItem[];
+  bulkDiscontinueTarget: boolean;
+  onBulkDiscontinueSuccess: () => void;
   deleteConfirm: boolean;
   onCloseDeleteConfirm: () => void;
   onConfirmDelete: () => void;
@@ -68,6 +81,12 @@ export function InventoryAuxiliaryModals({
   selectedItemsForBulkDelete,
   onBulkDeleteSuccess,
   onRedirectToMerge,
+  onRedirectToDiscontinue,
+  bulkDiscontinueModalOpen,
+  onCloseBulkDiscontinue,
+  bulkDiscontinueItems,
+  bulkDiscontinueTarget,
+  onBulkDiscontinueSuccess,
   deleteConfirm,
   onCloseDeleteConfirm,
   onConfirmDelete,
@@ -174,6 +193,16 @@ export function InventoryAuxiliaryModals({
         selectedItems={selectedItemsForBulkDelete}
         onSuccess={onBulkDeleteSuccess}
         onRedirectToMerge={onRedirectToMerge}
+        onRedirectToDiscontinue={onRedirectToDiscontinue}
+      />
+
+      <BulkDiscontinueConfirmModal
+        isOpen={bulkDiscontinueModalOpen}
+        onClose={onCloseBulkDiscontinue}
+        selectedItems={bulkDiscontinueItems}
+        targetDiscontinued={bulkDiscontinueTarget}
+        onSuccess={onBulkDiscontinueSuccess}
+        nested={isSlideOverOpen || bulkDeleteModalOpen}
       />
 
       <ConfirmDialog

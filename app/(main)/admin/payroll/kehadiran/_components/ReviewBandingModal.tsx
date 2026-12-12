@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Modal,
@@ -44,6 +44,7 @@ export function ReviewBandingModal({
   storeFormOptions,
   reviewMutation,
 }: ReviewBandingModalProps) {
+  const [prevItem, setPrevItem] = useState(item);
   const [jamMasuk, setJamMasuk] = useState('');
   const [jamPulang, setJamPulang] = useState('');
   const [lokasiId, setLokasiId] = useState('');
@@ -51,13 +52,15 @@ export function ReviewBandingModal({
 
   const todayWib = getTodayWibString();
 
-  useEffect(() => {
-    if (!item) return;
-    setJamMasuk(formatTimeWibHHmm(item.waktu_masuk_diajukan) || formatTimeWibHHmm(item.waktu_masuk_sebelum));
-    setJamPulang(formatTimeWibHHmm(item.waktu_pulang_diajukan) || formatTimeWibHHmm(item.waktu_pulang_sebelum));
-    setLokasiId(item.lokasi_id_diajukan || '');
-    setCatatanAdmin(item.catatan_admin || '');
-  }, [item]);
+  if (item !== prevItem) {
+    setPrevItem(item);
+    if (item) {
+      setJamMasuk(formatTimeWibHHmm(item.waktu_masuk_diajukan) || formatTimeWibHHmm(item.waktu_masuk_sebelum));
+      setJamPulang(formatTimeWibHHmm(item.waktu_pulang_diajukan) || formatTimeWibHHmm(item.waktu_pulang_sebelum));
+      setLokasiId(item.lokasi_id_diajukan || '');
+      setCatatanAdmin(item.catatan_admin || '');
+    }
+  }
 
   const { data: buktiUrl, isLoading: isLoadingBukti } = useQuery({
     queryKey: ['banding_bukti_signed_url', item?.id, item?.bukti_path],

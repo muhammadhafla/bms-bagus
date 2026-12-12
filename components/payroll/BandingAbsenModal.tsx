@@ -62,41 +62,39 @@ export function BandingAbsenModal({
 
   const todayWib = getTodayWibString();
   const minDateWib = addDaysToDateStr(todayWib, -7);
+  const defaultMasuk = profile?.jam_masuk ? profile.jam_masuk.slice(0, 5) : '08:00';
+  const defaultPulang = profile?.jam_pulang ? profile.jam_pulang.slice(0, 5) : '17:00';
+
+  const openSyncKey = isOpen ? `${prefillTanggal || ''}|${prefillJenis || ''}` : null;
+  const [prevOpenSyncKey, setPrevOpenSyncKey] = useState<string | null>(null);
 
   const [tanggal, setTanggal] = useState<string>(prefillTanggal || todayWib);
   const [jenisBanding, setJenisBanding] = useState<JenisBanding>(prefillJenis || 'lupa_pulang');
-  const [jamMasuk, setJamMasuk] = useState<string>('');
+  const [jamMasuk, setJamMasuk] = useState<string>(defaultMasuk);
   const [jamPulang, setJamPulang] = useState<string>('');
-  const [lokasiId, setLokasiId] = useState<string>('');
+  const [jamPulangEdited, setJamPulangEdited] = useState<boolean>(false);
+  const [lokasiId, setLokasiId] = useState<string | null>(null);
   const [alasan, setAlasan] = useState<string>('');
   const [buktiFile, setBuktiFile] = useState<File | null>(null);
   const [buktiPreviewUrl, setBuktiPreviewUrl] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sinkronisasi state saat modal dibuka dengan prefill baru
-  useEffect(() => {
-    if (!isOpen) return;
-    const initDate = prefillTanggal || todayWib;
-    setTanggal(initDate);
-    setAlasan('');
-    setBuktiFile(null);
-    setBuktiPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
-    if (stores.length === 1) {
-      setLokasiId(stores[0].id);
-    } else {
-      setLokasiId('');
+  // Sinkronisasi state saat modal dibuka dengan prefill baru (render-time sync)
+  if (openSyncKey !== prevOpenSyncKey) {
+    setPrevOpenSyncKey(openSyncKey);
+    if (openSyncKey !== null) {
+      const initDate = prefillTanggal || todayWib;
+      setTanggal(initDate);
+      setAlasan('');
+      setBuktiFile(null);
+      setBuktiPreviewUrl(null);
+      setLokasiId(stores.length === 1 ? stores[0].id : null);
+      setJamMasuk(defaultMasuk);
+      setJamPulang(initDate === todayWib && (!prefillJenis || prefillJenis === 'lupa_absen') ? '' : defaultPulang);
+      setJamPulangEdited(false);
+      setJenisBanding(prefillJenis || 'lupa_pulang');
     }
-    const defaultMasuk = profile?.jam_masuk ? profile.jam_masuk.slice(0, 5) : '08:00';
-    const defaultPulang = profile?.jam_pulang ? profile.jam_pulang.slice(0, 5) : '17:00';
-    setJamMasuk(defaultMasuk);
-    setJamPulang(initDate === todayWib && (!prefillJenis || prefillJenis === 'lupa_absen') ? '' : defaultPulang);
-    if (prefillJenis) {
-      setJenisBanding(prefillJenis);
-    }
-  }, [isOpen, prefillTanggal, prefillJenis, todayWib, stores, profile]);
+  }
 
   useEffect(() => {
     return () => {
@@ -151,31 +149,20 @@ export function BandingAbsenModal({
     return [];
   }, [recordPadaTanggal, tanggal, todayWib]);
 
-  // Pastikan jenisBanding selalu valid ketika tanggal/record berubah
-  useEffect(() => {
-    if (!isOpen || availableJenis.length === 0) return;
-    if (prefillJenis && prefillTanggal === tanggal && availableJenis.includes(prefillJenis)) {
-      setJenisBanding(prefillJenis);
-      return;
-    }
-    if (!availableJenis.includes(jenisBanding)) {
-      setJenisBanding(availableJenis[0]);
-    }
-  }, [isOpen, availableJenis, jenisBanding, prefillJenis, prefillTanggal, tanggal]);
+  const activeJenis: JenisBanding =
+    availableJenis.length > 0 && !availableJenis.includes(jenisBanding)
+      ? availableJenis[0]
+      : jenisBanding;
 
-  // Pre-fill lokasi & jam sesuai record eksisting bila masuk mode koreksi/lupa_pulang
-  useEffect(() => {
-    if (!isOpen) return;
-    if (recordPadaTanggal?.lokasi_masuk_id && !lokasiId) {
-      setLokasiId(recordPadaTanggal.lokasi_masuk_id);
-    }
-    if (jenisBanding === 'lupa_pulang' && !jamPulang) {
-      setJamPulang(profile?.jam_pulang ? profile.jam_pulang.slice(0, 5) : '17:00');
-    }
-    if (jenisBanding === 'koreksi_masuk' && !jamMasuk) {
-      setJamMasuk(profile?.jam_masuk ? profile.jam_masuk.slice(0, 5) : '08:00');
-    }
-  }, [isOpen, recordPadaTanggal, jenisBanding, lokasiId, jamPulang, jamMasuk, profile]);
+  const effectiveLokasiId =
+    lokasiId !== null
+      ? lokasiId
+      : recordPadaTanggal?.lokasi_masuk_id || (stores.length === 1 ? stores[0].id : '');
+
+  const effectiveJamPulang =
+    !jamPulangEdited && activeJenis === 'lupa_pulang' && !jamPulang
+      ? defaultPulang
+      : jamPulang;
 
   const pendingOnDate = useMemo(
     () => existingBandings.find((b) => b.tanggal === tanggal && b.status === 'pending') || null,
@@ -234,16 +221,16 @@ export function BandingAbsenModal({
       toast.error('Alasan pengajuan banding wajib diisi.');
       return;
     }
-    if (jenisBanding === 'lupa_pulang' && !jamPulang) {
+    if (activeJenis === 'lupa_pulang' && !effectiveJamPulang) {
       toast.error('Jam pulang usulan wajib diisi.');
       return;
     }
-    if (jenisBanding === 'koreksi_masuk' && !jamMasuk) {
+    if (activeJenis === 'koreksi_masuk' && !jamMasuk) {
       toast.error('Jam masuk usulan wajib diisi.');
       return;
     }
-    if (jenisBanding === 'lupa_absen') {
-      if (!lokasiId) {
+    if (activeJenis === 'lupa_absen') {
+      if (!effectiveLokasiId) {
         toast.error('Lokasi kerja wajib dipilih.');
         return;
       }
@@ -251,7 +238,7 @@ export function BandingAbsenModal({
         toast.error('Jam masuk usulan wajib diisi.');
         return;
       }
-      if (tanggal < todayWib && !jamPulang) {
+      if (tanggal < todayWib && !effectiveJamPulang) {
         toast.error('Jam pulang usulan wajib diisi untuk tanggal sebelum hari ini.');
         return;
       }
@@ -271,10 +258,10 @@ export function BandingAbsenModal({
 
       const res = await bandingAbsenApi.ajukan({
         tanggal,
-        jenis_banding: jenisBanding,
-        jam_masuk: jenisBanding === 'lupa_pulang' ? null : jamMasuk || null,
-        jam_pulang: jenisBanding === 'koreksi_masuk' ? null : jamPulang || null,
-        lokasi_id: lokasiId || null,
+        jenis_banding: activeJenis,
+        jam_masuk: activeJenis === 'lupa_pulang' ? null : jamMasuk || null,
+        jam_pulang: activeJenis === 'koreksi_masuk' ? null : effectiveJamPulang || null,
+        lokasi_id: effectiveLokasiId || null,
         alasan: alasan.trim(),
         bukti_path: uploadedPath,
       });
@@ -314,7 +301,14 @@ export function BandingAbsenModal({
           min={minDateWib}
           max={todayWib}
           value={tanggal}
-          onChange={(e) => setTanggal(e.target.value)}
+          onChange={(e) => {
+            const nextDate = e.target.value;
+            setTanggal(nextDate);
+            setLokasiId(null);
+            if (nextDate === todayWib && !jamPulangEdited) {
+              setJamPulang('');
+            }
+          }}
           required
         />
 
@@ -385,7 +379,7 @@ export function BandingAbsenModal({
           <SelectInput
             id="banding-jenis"
             label="Jenis Banding"
-            value={jenisBanding}
+            value={activeJenis}
             onChange={(val) => setJenisBanding(val as JenisBanding)}
             options={availableJenis.map((j) => ({
               value: j,
@@ -396,7 +390,7 @@ export function BandingAbsenModal({
         )}
 
         {/* Info Dampak EWA untuk Lupa Pulang */}
-        {availableJenis.length > 0 && jenisBanding === 'lupa_pulang' && (
+        {availableJenis.length > 0 && activeJenis === 'lupa_pulang' && (
           <div className="flex items-start gap-2 rounded-xl border border-blue-200/80 bg-blue-50/80 p-3 text-xs text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300">
             <IconInfoCircle size={16} className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-400" />
             <p>
@@ -408,7 +402,7 @@ export function BandingAbsenModal({
         {/* Input Jam Dinamis */}
         {availableJenis.length > 0 && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {(jenisBanding === 'koreksi_masuk' || jenisBanding === 'lupa_absen') && (
+            {(activeJenis === 'koreksi_masuk' || activeJenis === 'lupa_absen') && (
               <TextInput
                 id="banding-jam-masuk"
                 label="Jam Masuk Usulan (WIB)"
@@ -419,23 +413,26 @@ export function BandingAbsenModal({
               />
             )}
 
-            {(jenisBanding === 'lupa_pulang' || jenisBanding === 'lupa_absen') && (
+            {(activeJenis === 'lupa_pulang' || activeJenis === 'lupa_absen') && (
               <TextInput
                 id="banding-jam-pulang"
                 label={
-                  jenisBanding === 'lupa_absen' && tanggal === todayWib
+                  activeJenis === 'lupa_absen' && tanggal === todayWib
                     ? 'Jam Pulang (Opsional)'
                     : 'Jam Pulang Usulan (WIB)'
                 }
                 type="time"
-                value={jamPulang}
-                onChange={(e) => setJamPulang(e.target.value)}
+                value={effectiveJamPulang}
+                onChange={(e) => {
+                  setJamPulang(e.target.value);
+                  setJamPulangEdited(true);
+                }}
                 helperText={
-                  jenisBanding === 'lupa_absen' && tanggal === todayWib
+                  activeJenis === 'lupa_absen' && tanggal === todayWib
                     ? 'Kosongkan jika Anda masih bekerja & akan absen pulang via GPS.'
                     : undefined
                 }
-                required={jenisBanding === 'lupa_pulang' || tanggal < todayWib}
+                required={activeJenis === 'lupa_pulang' || tanggal < todayWib}
               />
             )}
           </div>
@@ -445,13 +442,13 @@ export function BandingAbsenModal({
         {availableJenis.length > 0 && (
           <SelectInput
             id="banding-lokasi"
-            label={jenisBanding === 'lupa_absen' ? 'Lokasi Toko / Cabang' : 'Lokasi Toko (Opsional)'}
-            value={lokasiId}
-            onChange={setLokasiId}
+            label={activeJenis === 'lupa_absen' ? 'Lokasi Toko / Cabang' : 'Lokasi Toko (Opsional)'}
+            value={effectiveLokasiId}
+            onChange={(val) => setLokasiId(val)}
             options={storeOptions}
             placeholder="Pilih lokasi kerja..."
-            clearable={jenisBanding !== 'lupa_absen'}
-            required={jenisBanding === 'lupa_absen'}
+            clearable={activeJenis !== 'lupa_absen'}
+            required={activeJenis === 'lupa_absen'}
           />
         )}
 

@@ -22,12 +22,11 @@ Project ini adalah aplikasi web (kemungkinan besar menggunakan **Next.js App Rou
 - `hooks/` - Custom React hooks level atas.
 - `types/` - Definisi tipe TypeScript interface/type.
 - `public/` - Aset statis seperti `images/`, icon, font.
-- `supabase/` - Konfigurasi dan migrasi database Supabase.
-  - `migrations/` - File SQL migrasi database.
+- `supabase/` - Referensi README Supabase (migrasi lama dipusatkan ke `C:\project\bms-database`).
   - `docs/` - Dokumentasi spesifik Supabase.
 - `worker/` - Service worker file (kemungkinan untuk PWA/background sync).
 - `doc/` & `docs/` - Dokumentasi project umum dan modul spesifik seperti gudang dan payroll.
 
 ## Konvensi yang Diharapkan
 1. **Pemisahan Komponen:** UI dasar ada di `components/ui`, sedangkan UI spesifik fitur ada di foldernya masing-masing (misal `components/inventory`).
-2. **Database:** Semua interaksi skema database diatur melalui `supabase/migrations`.
+2. **Database (Single Source of Truth):** Seluruh skema database Supabase (`letxagpmrumwcjuzruyg`), migrasi SQL, RLS policies, RPC functions, Edge Functions, dan `types/supabase.ts` dikelola secara terpusat di **`C:\project\bms-database`**. **DILARANG** membuat atau menjalankan migrasi SQL dari repositori `inventory` ini; cek `C:\project\bms-database\CONSUMERS.md` dan uji di `dev_inventory` (`gfuthnloqufkvifcbqkk`) via `supabase_mcp` sebelum mengubah skema/kontrak apa pun.

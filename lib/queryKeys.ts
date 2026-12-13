@@ -71,6 +71,18 @@ export const queryKeys = {
     purchaseHistoryAll: ['purchaseHistory'] as const,
     returPenjualanAll: ['retur_penjualan'] as const,
     returPembelianAll: ['retur_pembelian'] as const,
+    availableReturnCreditsAll: ['available_return_credits'] as const,
+    availableReturnCredits: (
+      supplierId: string | null,
+      gudangId?: string | null,
+      excludePembelianId?: string | null,
+    ) =>
+      [
+        'available_return_credits',
+        supplierId,
+        gudangId || 'all',
+        excludePembelianId || 'none',
+      ] as const,
   },
 
   // Payroll & Absensi
@@ -256,6 +268,8 @@ export async function invalidatePurchasingMutation(client: QueryInvalidator) {
     client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseDetailAll }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.transactionDetailAll }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.returnDetailAll }),
+    client.invalidateQueries({ queryKey: queryKeys.transactions.returPembelianAll }),
+    client.invalidateQueries({ queryKey: queryKeys.transactions.availableReturnCreditsAll }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseHistoryAll }),
     client.invalidateQueries({ queryKey: queryKeys.ledger.all }),
     client.invalidateQueries({ queryKey: queryKeys.cashFlow.kasLog }),

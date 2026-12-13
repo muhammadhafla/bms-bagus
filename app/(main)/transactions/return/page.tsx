@@ -2,11 +2,15 @@
 
 import React, { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { IconCheck, IconX } from '@tabler/icons-react';
+import { toast } from 'sonner';
 import { AlasanRetur } from '@/lib/api/return';
 import { Supplier } from '@/lib/api/supplier';
+import { AmbientLayout } from '@/components/ui';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { RoleGuard } from '@/components/role';
 import { useReturnCart } from './_hooks/useReturnCart';
 import { useReturnSubmit } from './_hooks/useReturnSubmit';
+import { useReturnShortcuts } from './_hooks/useReturnShortcuts';
 import { ReturnHeaderControls } from './_components/ReturnHeaderControls';
 import { ReturnCartSection } from './_components/ReturnCartSection';
 import { ReturnModals } from './_components/ReturnModals';
@@ -19,18 +23,22 @@ export default function NewReturnPage() {
     suppliers,
     warehouses,
     selectedGudangId,
+    selectedGudangNama,
+    canSwitchGudang,
     selectedSupplier,
     setSelectedSupplier,
+    tanggal,
+    setTanggal,
     aggregatedItems,
     loadingItems,
     metodeKompensasi,
     setMetodeKompensasi,
+    refundReceived,
+    setRefundReceived,
     note,
     setNote,
     error,
     setError,
-    success,
-    setSuccess,
     expandedRows,
     setExpandedRows,
     supplierModalOpen,
@@ -45,10 +53,14 @@ export default function NewReturnPage() {
     handleGudangChange,
     handleSelectSupplier,
     handleItemSelectedFromSearch,
+    handleSelectAggregatedItem,
     handleQtyChange,
+    handleSetMaxQty,
     handleAlasanChange,
+    handleSetAllAlasan,
     handleRemoveItem,
     handleConfirmReset,
+    handleClearSupplierOrPrompt,
     clearAfterSubmit,
     activeCartItems,
     totalReturnAmount,
@@ -58,13 +70,32 @@ export default function NewReturnPage() {
   const submitState = useReturnSubmit({
     selectedSupplier,
     selectedGudangId,
+    selectedGudangNama,
+    tanggal,
     activeCartItems,
     metodeKompensasi,
+    refundReceived,
     note,
     totalReturnAmount,
     totalReturnQty,
     setError,
     clearAfterSubmit,
+  });
+
+  const isAnyModalOpen =
+    supplierModalOpen ||
+    showResetConfirm ||
+    submitState.showPreview ||
+    Boolean(submitState.successModalData);
+
+  useReturnShortcuts({
+    searchRef,
+    hasItems: activeCartItems.length > 0 && totalReturnQty > 0,
+    canReset: Boolean(selectedSupplier) || activeCartItems.length > 0 || Boolean(note),
+    submitting: submitState.submitting,
+    enabled: !isAnyModalOpen,
+    onRequestReset: handleClearSupplierOrPrompt,
+    onPrepareSubmit: submitState.handlePrepareSubmit,
   });
 
   const handleToggleExpand = useCallback(
@@ -84,8 +115,10 @@ export default function NewReturnPage() {
     ) => {
       setSupplierModalOpen(false);
       setSelectedSupplier(matchedSup);
-      await loadSupplierItems(matchedSup.id, selectedGudangId, draft);
-      setSuccess(`Supplier diset ke ${matchedSup.nama} dan barang ditambahkan.`);
+      await loadSupplierItems(matchedSup.id, selectedGudangId, draft, {
+        warnOnAdjustment: true,
+      });
+      toast.success(`Supplier diset ke ${matchedSup.nama} dan barang ditambahkan.`);
       setPendingScanItem(null);
       searchRef.current?.clearInput();
     },
@@ -95,96 +128,101 @@ export default function NewReturnPage() {
       selectedGudangId,
       setPendingScanItem,
       setSelectedSupplier,
-      setSuccess,
       setSupplierModalOpen,
     ],
   );
 
   return (
-    <div className="mx-auto flex h-full max-w-6xl flex-col px-3 py-4 sm:px-6 lg:py-6">
-      <ReturnHeaderControls
-        onBack={() => router.back()}
-        selectedSupplier={selectedSupplier}
-        onOpenResetConfirm={() => setShowResetConfirm(true)}
-        warehouses={warehouses}
-        selectedGudangId={selectedGudangId}
-        onGudangChange={handleGudangChange}
-        error={error}
-        onDismissError={() => setError(null)}
-        searchRef={searchRef}
-        onItemSelected={handleItemSelectedFromSearch}
-        aggregatedItems={aggregatedItems}
-        suppliers={suppliers}
-        onSelectSupplier={handleSelectSupplier}
-      />
-
-      {success && (
-        <div
-          role="status"
-          className="animate-fade-in-up mb-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/90 px-4 py-3 text-sm font-medium text-emerald-800 shadow-xs dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+    <ErrorBoundary>
+      <AmbientLayout>
+        <RoleGuard
+          roles={['kepala_gudang', 'kepala_cabang', 'finance']}
+          fallback={
+            <div className="flex min-h-[50vh] items-center justify-center p-6 text-center">
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                Anda tidak memiliki akses ke halaman Retur Pembelian.
+              </p>
+            </div>
+          }
         >
-          <div className="flex items-center gap-2.5">
-            <IconCheck size={18} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{success}</span>
+          <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)]">
+            <ReturnHeaderControls
+              onBack={() => router.back()}
+              selectedSupplier={selectedSupplier}
+              onClearSupplierOrPrompt={handleClearSupplierOrPrompt}
+              warehouses={warehouses}
+              selectedGudangId={selectedGudangId}
+              selectedGudangNama={selectedGudangNama}
+              canSwitchGudang={canSwitchGudang}
+              onGudangChange={handleGudangChange}
+              tanggal={tanggal}
+              onTanggalChange={setTanggal}
+              error={error}
+              onDismissError={() => setError(null)}
+              searchRef={searchRef}
+              onItemSelected={handleItemSelectedFromSearch}
+              onSelectAggregatedItem={handleSelectAggregatedItem}
+              onSearchError={(msg) => setError(msg)}
+              aggregatedItems={aggregatedItems}
+              loadingItems={loadingItems}
+              suppliers={suppliers}
+              onSelectSupplier={handleSelectSupplier}
+            />
+
+            <ReturnCartSection
+              loadingItems={loadingItems}
+              selectedSupplier={selectedSupplier}
+              activeCartItems={activeCartItems}
+              totalReturnQty={totalReturnQty}
+              totalReturnAmount={totalReturnAmount}
+              expandedRows={expandedRows}
+              onToggleExpand={handleToggleExpand}
+              onAlasanChange={handleAlasanChange}
+              onSetAllAlasan={handleSetAllAlasan}
+              onQtyChange={handleQtyChange}
+              onSetMaxQty={handleSetMaxQty}
+              onRemoveItem={handleRemoveItem}
+              metodeKompensasi={metodeKompensasi}
+              onMetodeKompensasiChange={setMetodeKompensasi}
+              refundReceived={refundReceived}
+              onRefundReceivedChange={setRefundReceived}
+              note={note}
+              onNoteChange={setNote}
+              submitting={submitState.submitting}
+              onOpenResetConfirm={() => setShowResetConfirm(true)}
+              onPrepareSubmit={submitState.handlePrepareSubmit}
+            />
+
+            <ReturnModals
+              supplierModalOpen={supplierModalOpen}
+              pendingScanItem={pendingScanItem}
+              supplierOptions={supplierOptions}
+              suppliers={suppliers}
+              selectedGudangId={selectedGudangId}
+              onCloseSupplierModal={() => {
+                setSupplierModalOpen(false);
+                setPendingScanItem(null);
+              }}
+              onPickScannedSupplier={handlePickScannedSupplier}
+              showResetConfirm={showResetConfirm}
+              onCloseResetConfirm={() => setShowResetConfirm(false)}
+              onConfirmReset={handleConfirmReset}
+              showPreview={submitState.showPreview}
+              previewData={submitState.previewData}
+              error={error}
+              submitting={submitState.submitting}
+              onClosePreview={() => submitState.setShowPreview(false)}
+              onConfirmSubmit={submitState.handleConfirmSubmit}
+              successModalData={submitState.successModalData}
+              pdfError={submitState.pdfError}
+              exportingPdf={submitState.exportingPdf}
+              onExportPdf={submitState.handleExportPdf}
+              onCloseSuccess={() => submitState.setSuccessModalData(null)}
+              onNavigateHistory={() => router.push('/transactions/history?type=retur_pembelian')}
+            />
           </div>
-          <button
-            type="button"
-            onClick={() => setSuccess(null)}
-            aria-label="Tutup pesan sukses"
-            className="rounded-lg p-1 text-emerald-600 transition hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-900/50"
-          >
-            <IconX size={16} />
-          </button>
-        </div>
-      )}
-
-      <ReturnCartSection
-        loadingItems={loadingItems}
-        selectedSupplier={selectedSupplier}
-        activeCartItems={activeCartItems}
-        totalReturnQty={totalReturnQty}
-        totalReturnAmount={totalReturnAmount}
-        expandedRows={expandedRows}
-        onToggleExpand={handleToggleExpand}
-        onAlasanChange={handleAlasanChange}
-        onQtyChange={handleQtyChange}
-        onRemoveItem={handleRemoveItem}
-        metodeKompensasi={metodeKompensasi}
-        onMetodeKompensasiChange={setMetodeKompensasi}
-        note={note}
-        onNoteChange={setNote}
-        submitting={submitState.submitting}
-        onOpenResetConfirm={() => setShowResetConfirm(true)}
-        onPrepareSubmit={submitState.handlePrepareSubmit}
-      />
-
-      <ReturnModals
-        supplierModalOpen={supplierModalOpen}
-        pendingScanItem={pendingScanItem}
-        supplierOptions={supplierOptions}
-        suppliers={suppliers}
-        selectedGudangId={selectedGudangId}
-        onCloseSupplierModal={() => {
-          setSupplierModalOpen(false);
-          setPendingScanItem(null);
-        }}
-        onPickScannedSupplier={handlePickScannedSupplier}
-        showResetConfirm={showResetConfirm}
-        onCloseResetConfirm={() => setShowResetConfirm(false)}
-        onConfirmReset={handleConfirmReset}
-        showPreview={submitState.showPreview}
-        previewData={submitState.previewData}
-        error={error}
-        submitting={submitState.submitting}
-        onClosePreview={() => submitState.setShowPreview(false)}
-        onConfirmSubmit={submitState.handleConfirmSubmit}
-        successModalData={submitState.successModalData}
-        pdfError={submitState.pdfError}
-        exportingPdf={submitState.exportingPdf}
-        onExportPdf={submitState.handleExportPdf}
-        onCloseSuccess={() => submitState.setSuccessModalData(null)}
-        onNavigateHistory={() => router.push('/transactions/history')}
-      />
-    </div>
+        </RoleGuard>
+      </AmbientLayout>
+    </ErrorBoundary>
   );
 }

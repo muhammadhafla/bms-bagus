@@ -17,6 +17,7 @@ import SelectInput from '@/components/ui/SelectInput';
 import { PriceInput } from '@/components/ui/PriceInput';
 import { PercentInput } from '@/components/purchasing/PercentInput';
 import { Supplier } from '@/lib/api';
+import type { AvailableReturnCredit, ReturnAllocationInput } from '@/lib/api/return';
 import type { Gudang } from '@/types/warehouse';
 import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 
@@ -54,6 +55,17 @@ interface CheckoutPanelProps {
   onChangeGudangId?: (id: string) => void;
   isGudangLocked?: boolean;
   selectedGudangNama?: string;
+  availableReturnCredits?: AvailableReturnCredit[];
+  selectedReturnIds?: string[];
+  onToggleReturnId?: (returnId: string) => void;
+  onSelectAllReturns?: () => void;
+  onClearReturns?: () => void;
+  returnAllocationSummary?: {
+    allocations: Array<ReturnAllocationInput & { sisaSetelahPakai: number; sisaSebelum: number }>;
+    totalPotongan: number;
+    totalDipilihBruto: number;
+    totalBayarBersih: number;
+  };
 }
 
 export function CheckoutPanel({
@@ -90,7 +102,23 @@ export function CheckoutPanel({
   onChangeGudangId,
   isGudangLocked = true,
   selectedGudangNama = 'Gudang Pusat',
+  availableReturnCredits = [],
+  selectedReturnIds = [],
+  onToggleReturnId,
+  onSelectAllReturns,
+  onClearReturns,
+  returnAllocationSummary,
 }: CheckoutPanelProps) {
+  const totalPotonganRetur = returnAllocationSummary?.totalPotongan ?? 0;
+  const totalBayarBersih = returnAllocationSummary?.totalBayarBersih ?? totalSistem;
+  const allocByReturnId = new Map(
+    (returnAllocationSummary?.allocations ?? []).map((a) => [a.pembelian_return_id, a]),
+  );
+  const totalAvailableCredit = availableReturnCredits.reduce(
+    (sum, c) => sum + Number(c.sisa_nominal || 0),
+    0,
+  );
+  const hasReturnCredits = canViewHpp && availableReturnCredits.length > 0 && Boolean(onToggleReturnId);
   const handleGlobalModeSwitch = (nextMode: DiscountMode) => {
     if (nextMode === diskonGlobalMode) return;
     onChangeDiskonGlobal(0, nextMode);
@@ -182,20 +210,25 @@ export function CheckoutPanel({
                   </div>
                 </div>
 
-                {/* Kartu 2: Total Sistem */}
+                {/* Kartu 2: Total Sistem / Bayar Bersih */}
                 <div className="col-span-3 flex flex-col justify-center rounded-2xl border border-white/40 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                   <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Total Sistem
+                    {totalPotonganRetur > 0 ? 'Total Bayar Bersih' : 'Total Sistem'}
                   </p>
                   <p className="mt-0.5 text-xl font-black text-neutral-900 tabular-nums lg:text-2xl dark:text-white">
-                    {formatCurrency(totalSistem)}
+                    {formatCurrency(totalPotonganRetur > 0 ? totalBayarBersih : totalSistem)}
                   </p>
+                  {totalPotonganRetur > 0 && (
+                    <p className="mt-0.5 text-[11px] font-semibold text-sky-700 tabular-nums dark:text-sky-300">
+                      Bruto {formatCurrency(totalSistem)} - Retur {formatCurrency(totalPotonganRetur)}
+                    </p>
+                  )}
                 </div>
 
                 {/* Kartu 3: Total Tagihan */}
                 <div className="col-span-2 flex flex-col justify-center rounded-2xl border border-white/40 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                   <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                    Total Tagihan
+                    {totalPotonganRetur > 0 ? 'Tagihan Akhir' : 'Total Tagihan'}
                   </p>
                   <p className="mt-0.5 text-lg font-black text-neutral-900 tabular-nums lg:text-xl dark:text-white">
                     {formatCurrency(totalSupplier)}
@@ -221,6 +254,92 @@ export function CheckoutPanel({
                 </div>
               </div>
             ) : null}
+
+            {/* Panel Potongan Saldo Retur (Desktop) */}
+            {hasReturnCredits && (
+              <div className="rounded-2xl border border-sky-200/80 bg-sky-50/70 px-4 py-3 dark:border-sky-900/50 dark:bg-sky-950/30">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold text-sky-900 dark:text-sky-200">
+                      Potongan Saldo Retur Supplier ({availableReturnCredits.length} dokumen • Total{' '}
+                      <span className="tabular-nums">{formatCurrency(totalAvailableCredit)}</span>)
+                    </span>
+                    {totalPotonganRetur > 0 && (
+                      <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                        Dipakai: -{formatCurrency(totalPotonganRetur)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedReturnIds.length < availableReturnCredits.length && onSelectAllReturns && (
+                      <button
+                        type="button"
+                        onClick={onSelectAllReturns}
+                        className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-sky-700"
+                      >
+                        Pakai Semua
+                      </button>
+                    )}
+                    {selectedReturnIds.length > 0 && onClearReturns && (
+                      <button
+                        type="button"
+                        onClick={onClearReturns}
+                        className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-800 dark:bg-neutral-900 dark:text-sky-300"
+                      >
+                        Batal Pakai
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
+                  {availableReturnCredits.map((credit) => {
+                    const checked = selectedReturnIds.includes(credit.return_id);
+                    const alloc = allocByReturnId.get(credit.return_id);
+                    return (
+                      <label
+                        key={credit.return_id}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+                          checked
+                            ? 'border-sky-500 bg-white shadow-xs dark:border-sky-600 dark:bg-neutral-900'
+                            : 'border-sky-200/70 bg-white/70 hover:bg-white dark:border-sky-900/40 dark:bg-neutral-900/60'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => onToggleReturnId?.(credit.return_id)}
+                            className="h-4 w-4 rounded border-sky-300 text-sky-600 focus:ring-sky-500"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-mono font-bold text-neutral-900 dark:text-white">
+                              RET-{credit.return_id.slice(0, 8).toUpperCase()}
+                            </p>
+                            <p className="truncate text-[11px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                              {credit.tanggal}
+                              {credit.gudang_nama ? ` • ${credit.gudang_nama}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          <p className="font-bold text-sky-700 dark:text-sky-300">
+                            {formatCurrency(credit.sisa_nominal)}
+                          </p>
+                          {checked && alloc && (
+                            <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              Dipakai {formatCurrency(alloc.nominal)}
+                              {alloc.sisaSetelahPakai > 0
+                                ? ` (sisa ${formatCurrency(alloc.sisaSetelahPakai)})`
+                                : ''}
+                            </p>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Baris Bawah: Status/Chip Harga & Tombol Aksi */}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -443,16 +562,88 @@ export function CheckoutPanel({
 
                   <div className="flex items-center justify-between border-t border-neutral-200/80 pt-2.5 dark:border-neutral-800">
                     <span className="text-sm font-bold text-neutral-800 dark:text-neutral-200">
-                      Total Sistem
+                      {totalPotonganRetur > 0 ? 'Total Bayar Bersih' : 'Total Sistem'}
                     </span>
                     <span className="text-brand-600 dark:text-brand-400 text-lg font-black tabular-nums">
-                      {formatCurrency(totalSistem)}
+                      {formatCurrency(totalPotonganRetur > 0 ? totalBayarBersih : totalSistem)}
                     </span>
                   </div>
                 </div>
 
+                {hasReturnCredits && (
+                  <div className="space-y-2 rounded-2xl border border-sky-200/80 bg-sky-50/70 p-3 dark:border-sky-900/50 dark:bg-sky-950/30">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-sky-900 dark:text-sky-200">
+                        Potongan Saldo Retur ({formatCurrency(totalAvailableCredit)})
+                      </span>
+                      {selectedReturnIds.length < availableReturnCredits.length &&
+                      onSelectAllReturns ? (
+                        <button
+                          type="button"
+                          onClick={onSelectAllReturns}
+                          className="rounded-lg bg-sky-600 px-2 py-1 text-[11px] font-bold text-white"
+                        >
+                          Pakai Semua
+                        </button>
+                      ) : (
+                        selectedReturnIds.length > 0 &&
+                        onClearReturns && (
+                          <button
+                            type="button"
+                            onClick={onClearReturns}
+                            className="rounded-lg border border-sky-300 bg-white px-2 py-1 text-[11px] font-semibold text-sky-700"
+                          >
+                            Batal
+                          </button>
+                        )
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      {availableReturnCredits.map((credit) => {
+                        const checked = selectedReturnIds.includes(credit.return_id);
+                        const alloc = allocByReturnId.get(credit.return_id);
+                        return (
+                          <label
+                            key={credit.return_id}
+                            className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-sky-200/70 bg-white px-3 py-2 text-xs dark:border-sky-900/40 dark:bg-neutral-900"
+                          >
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => onToggleReturnId?.(credit.return_id)}
+                                className="h-4 w-4 rounded border-sky-300 text-sky-600"
+                              />
+                              <div>
+                                <p className="font-mono font-bold text-neutral-900 dark:text-white">
+                                  RET-{credit.return_id.slice(0, 8).toUpperCase()}
+                                </p>
+                                <p className="text-[11px] text-neutral-500">{credit.tanggal}</p>
+                              </div>
+                            </div>
+                            <div className="text-right tabular-nums">
+                              <p className="font-bold text-sky-700 dark:text-sky-300">
+                                {formatCurrency(credit.sisa_nominal)}
+                              </p>
+                              {checked && alloc && (
+                                <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                  Dipakai {formatCurrency(alloc.nominal)}
+                                </p>
+                              )}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <PriceInput
-                  label="Total Tagihan (Opsional)"
+                  label={
+                    totalPotonganRetur > 0
+                      ? 'Total Tagihan Akhir (Setelah Potong Retur)'
+                      : 'Total Tagihan (Opsional)'
+                  }
                   value={totalSupplier || 0}
                   onChange={setTotalSupplier}
                   className="w-full transition-all focus:outline-none"

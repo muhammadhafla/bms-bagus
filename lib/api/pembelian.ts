@@ -43,6 +43,7 @@ export interface Pembelian {
   total_bruto?: number;
   total_diskon?: number;
   total_supplier: number;
+  potongan_retur?: number;
   selisih: number;
   created_at: string;
 }
@@ -61,6 +62,7 @@ export interface UpdateBatchInput {
   diskon_nominal?: number;
   diskon_persen?: number;
   total_supplier?: number;
+  return_allocations?: Array<{ pembelian_return_id: string; nominal: number }>;
   items: Array<{
     id: string;
     pembelian_item_id?: string;
@@ -155,6 +157,7 @@ export const purchasesApi = {
           total_bruto: totalBruto,
           total_diskon: totalDiskon,
           total_supplier: totalSupplier,
+          potongan_retur: Number(item.potongan_retur || 0),
           selisih: computeSelisihPembelian(item.total_supplier, totalSistem),
           created_at: item.created_at,
           nomor_nota: item.nomor_nota,
@@ -190,7 +193,7 @@ export const purchasesApi = {
         const result = await supabase
           .from('pembelian')
           .select(
-            '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir))',
+            '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir)), return_allocations:pembelian_return_allocations(id, pembelian_return_id, nominal)',
           )
           .eq('id', id)
           .abortSignal(controller.signal)
@@ -256,6 +259,10 @@ export const purchasesApi = {
           total_bruto: totalBruto,
           total_diskon: totalDiskon,
           total_supplier: totalSupplier,
+          potongan_retur: Number(purchaseRow.potongan_retur || 0),
+          return_allocations: Array.isArray(purchaseRow.return_allocations)
+            ? purchaseRow.return_allocations
+            : [],
           selisih: computeSelisihPembelian(purchaseRow.total_supplier, totalSistem),
           created_by_nama: null,
         },
@@ -312,6 +319,7 @@ export const purchaseApi = {
     nomor_nota?: string;
     idempotency_key?: string;
     gudang_id?: string | null;
+    return_allocations?: Array<{ pembelian_return_id: string; nominal: number }>;
   }) {
     try {
       const {
@@ -343,7 +351,7 @@ export const purchaseApi = {
         harga_jual: item.harga_jual,
       }));
 
-      const result = await supabase.rpc('tambah_pembelian_batch_v2', {
+      const result = await supabase.rpc('tambah_pembelian_batch_v3', {
         p_items: itemsPayload,
         // SQL function accepts NULL::uuid for purchases without a supplier, while generated RPC Args omits nullable when no DEFAULT exists
         p_supplier_id: (data.supplier_id ?? null) as unknown as string,
@@ -355,6 +363,7 @@ export const purchaseApi = {
         p_diskon_nominal: data.diskon_nominal || 0,
         p_diskon_persen: data.diskon_persen || 0,
         p_total_supplier: data.total_supplier > 0 ? data.total_supplier : undefined,
+        p_return_allocations: data.return_allocations || [],
       });
 
       if (result.error) {
@@ -389,7 +398,7 @@ export const purchaseApi = {
         diskon_persen: item.diskon_persen || 0,
       }));
 
-      const { data: response, error } = await supabase.rpc('update_pembelian_batch_v2', {
+      const { data: response, error } = await supabase.rpc('update_pembelian_batch_v3', {
         p_pembelian_id: data.pembelian_id,
         p_items: itemsPayload,
         p_supplier_id: (data.supplier_id ?? null) as unknown as string,
@@ -400,6 +409,7 @@ export const purchaseApi = {
         p_diskon_persen: data.diskon_persen || 0,
         p_total_supplier:
           data.total_supplier != null && data.total_supplier > 0 ? data.total_supplier : undefined,
+        p_return_allocations: data.return_allocations || [],
       });
 
       if (error) throw error;

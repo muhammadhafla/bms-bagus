@@ -13,6 +13,11 @@ import {
   supplierApi,
   Supplier,
 } from '@/lib/api';
+import {
+  returnApi,
+  computeReturnCreditAllocations,
+  type AvailableReturnCredit,
+} from '@/lib/api/return';
 import { gudangApi, transferStokApi } from '@/lib/api/warehouse';
 import type { Gudang } from '@/types/warehouse';
 import {
@@ -151,6 +156,10 @@ function PembelianPageContent() {
           if (res.data.supplier_id) {
             setSelectedSupplierId(res.data.supplier_id);
           }
+          const existingReturnIds = Array.isArray(res.data.return_allocations)
+            ? res.data.return_allocations.map((a: any) => String(a.pembelian_return_id))
+            : [];
+          setSelectedReturnIds(existingReturnIds);
         } else {
           toast.error('Gagal memuat data transaksi');
         }
@@ -164,6 +173,7 @@ function PembelianPageContent() {
         loadedEditIdRef.current = null;
         reset();
         setSelectedSupplierId(null);
+        setSelectedReturnIds([]);
         setSupplier('');
       }
     }
@@ -187,6 +197,7 @@ function PembelianPageContent() {
 
   const [supplier, setSupplier] = useState('');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
+  const [selectedReturnIds, setSelectedReturnIds] = useState<string[]>([]);
   const { data: supplierList = [] } = useSuppliers();
   const selectableSuppliers = useMemo(
     () =>
@@ -240,6 +251,44 @@ function PembelianPageContent() {
     () => gudangList.find((g) => g.id === effectiveGudangId)?.nama || 'Gudang Pusat',
     [gudangList, effectiveGudangId],
   );
+
+  const { data: availableReturnCredits = [] } = useQuery<AvailableReturnCredit[]>({
+    queryKey: queryKeys.transactions.availableReturnCredits(
+      selectedSupplierId,
+      effectiveGudangId,
+      editId,
+    ),
+    queryFn: async () => {
+      if (!selectedSupplierId) return [];
+      const res = await returnApi.getAvailableReturnCredits(
+        selectedSupplierId,
+        effectiveGudangId || undefined,
+        editId || undefined,
+      );
+      if (res.error) return [];
+      return res.data || [];
+    },
+    enabled: Boolean(selectedSupplierId) && canViewHpp,
+  });
+
+  const handleSelectSupplierChange = useCallback((id: string | null) => {
+    setSelectedSupplierId(id);
+    setSelectedReturnIds([]);
+  }, []);
+
+  const handleToggleReturnId = useCallback((returnId: string) => {
+    setSelectedReturnIds((prev) =>
+      prev.includes(returnId) ? prev.filter((id) => id !== returnId) : [...prev, returnId],
+    );
+  }, []);
+
+  const handleSelectAllReturns = useCallback(() => {
+    setSelectedReturnIds(availableReturnCredits.map((c) => c.return_id));
+  }, [availableReturnCredits]);
+
+  const handleClearReturns = useCallback(() => {
+    setSelectedReturnIds([]);
+  }, []);
 
   const { data: editLinkedTransfersRes } = useQuery({
     queryKey: queryKeys.warehouseOps.transfersByPembelian(editId),
@@ -403,7 +452,21 @@ function PembelianPageContent() {
   const diskonGlobalPersenPayload =
     diskonGlobalMode === 'persen' ? diskonGlobalValue : 0;
   const totalSistem = getTotalSistem();
-  const selisih = getSelisih();
+  const returnAllocationSummary = useMemo(
+    () => computeReturnCreditAllocations(availableReturnCredits, selectedReturnIds, totalSistem),
+    [availableReturnCredits, selectedReturnIds, totalSistem],
+  );
+  const totalPotonganRetur = returnAllocationSummary.totalPotongan;
+  const totalBayarSistem = returnAllocationSummary.totalBayarBersih;
+  const returnAllocationsPayload = useMemo(
+    () =>
+      returnAllocationSummary.allocations.map((a) => ({
+        pembelian_return_id: a.pembelian_return_id,
+        nominal: a.nominal,
+      })),
+    [returnAllocationSummary.allocations],
+  );
+  const selisih = totalSupplier > 0 ? totalSupplier - totalBayarSistem : 0;
   const isValid = totalSupplier === 0 || selisih === 0;
 
   const executeSimpan = async () => {
@@ -423,6 +486,7 @@ function PembelianPageContent() {
             diskon_nominal: diskonGlobalNominal,
             diskon_persen: diskonGlobalPersenPayload,
             total_supplier: totalSupplier,
+            return_allocations: returnAllocationsPayload,
             items: items.map((item) => ({
               id: item.id,
               pembelian_item_id: item.pembelian_item_id,
@@ -446,6 +510,7 @@ function PembelianPageContent() {
           reset();
           setSelectedLineIds(new Set());
           setSelectedSupplierId(null);
+          setSelectedReturnIds([]);
           setSupplier('');
 
           // Invalidate stale caches across modules
@@ -475,6 +540,7 @@ function PembelianPageContent() {
             total_supplier: totalSupplier,
             diskon_nominal: diskonGlobalNominal,
             diskon_persen: diskonGlobalPersenPayload,
+            return_allocations: returnAllocationsPayload,
           });
 
           if (result.error) {
@@ -495,13 +561,20 @@ function PembelianPageContent() {
           reset();
           setSelectedLineIds(new Set());
           setSelectedSupplierId(null);
+          setSelectedReturnIds([]);
           setSupplier('');
 
           // Invalidate stale caches across modules
           await invalidatePurchasingMutation(queryClient);
         }
       } catch (err: any) {
-        toast.error(err.message || 'Terjadi kesalahan saat menyimpan transaksi');
+        const msg = err?.message || 'Terjadi kesalahan saat menyimpan transaksi';
+        if (msg.toLowerCase().includes('saldo retur')) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.transactions.availableReturnCreditsAll,
+          });
+        }
+        toast.error(msg);
       }
     });
   };
@@ -799,7 +872,7 @@ function PembelianPageContent() {
                     value={selectedSupplierId || ''}
                     onChange={(id) => {
                       const s = selectableSuppliers.find((x) => x.id === id);
-                      setSelectedSupplierId(id || null);
+                      handleSelectSupplierChange(id || null);
                       setSupplier(s ? s.nama : '');
                     }}
                     options={selectableSuppliers.map((s) => ({
@@ -892,7 +965,7 @@ function PembelianPageContent() {
               nomorNota={nomorNota}
               setNomorNota={setNomorNota}
               selectedSupplierId={selectedSupplierId}
-              setSelectedSupplierId={setSelectedSupplierId}
+              setSelectedSupplierId={handleSelectSupplierChange}
               setSupplierName={setSupplier}
               supplierList={selectableSuppliers}
               setTotalSupplier={setTotalSupplier}
@@ -902,6 +975,12 @@ function PembelianPageContent() {
               onChangeGudangId={(id) => setGudangId(id || null)}
               isGudangLocked={!canChooseGudang}
               selectedGudangNama={selectedGudangNama}
+              availableReturnCredits={availableReturnCredits}
+              selectedReturnIds={selectedReturnIds}
+              onToggleReturnId={handleToggleReturnId}
+              onSelectAllReturns={handleSelectAllReturns}
+              onClearReturns={handleClearReturns}
+              returnAllocationSummary={returnAllocationSummary}
             />
           </div>
 
@@ -1042,6 +1121,24 @@ function PembelianPageContent() {
                     {formatCurrency(totalSistem)}
                   </span>
                 </div>
+                {canViewHpp && totalPotonganRetur > 0 && (
+                  <>
+                    <div className="flex items-center justify-between text-sm text-sky-700 dark:text-sky-300">
+                      <span>Potongan Saldo Retur ({returnAllocationsPayload.length} dok)</span>
+                      <span className="font-bold tabular-nums">
+                        -{formatCurrency(totalPotonganRetur)}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between border-t border-dashed border-neutral-200 pt-2 dark:border-neutral-700/60">
+                      <span className="text-sm font-bold text-neutral-900 dark:text-white">
+                        Total Bayar Bersih
+                      </span>
+                      <span className="text-lg font-black text-emerald-600 tabular-nums dark:text-emerald-400">
+                        {formatCurrency(totalBayarSistem)}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Alert jika ada barang yang harganya naik */}
@@ -1061,7 +1158,9 @@ function PembelianPageContent() {
                   <IconAlertTriangle className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" size={16} />
                   <div>
                     <span className="font-bold">Perbedaan Total Nota: </span>
-                    Terdapat selisih {formatCurrency(Math.abs(selisih))} antara Total Tagihan Supplier ({formatCurrency(totalSupplier)}) dan Total Sistem ({formatCurrency(totalSistem)}).
+                    {totalPotonganRetur > 0 && totalSupplier === totalSistem
+                      ? `Total Tagihan Supplier (${formatCurrency(totalSupplier)}) masih sama dengan Total Bruto sebelum dikurangi Potongan Retur (${formatCurrency(totalPotonganRetur)}). Seharusnya Total Tagihan Akhir adalah ${formatCurrency(totalBayarSistem)}.`
+                      : `Terdapat selisih ${formatCurrency(Math.abs(selisih))} antara Total Tagihan Supplier (${formatCurrency(totalSupplier)}) dan ${totalPotonganRetur > 0 ? 'Total Bayar Bersih' : 'Total Sistem'} (${formatCurrency(totalBayarSistem)}).`}
                   </div>
                 </div>
               )}
@@ -1167,6 +1266,7 @@ function PembelianPageContent() {
             onConfirm={() => {
               reset();
               setSelectedLineIds(new Set());
+              setSelectedReturnIds([]);
               setTotalSupplier(0);
               focusInput();
               setShowResetConfirm(false);

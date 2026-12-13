@@ -1250,6 +1250,7 @@ export type Database = {
           idempotency_key: string | null
           nomor_nota: string | null
           note: string | null
+          potongan_retur: number
           subtotal_sebelum_diskon: number | null
           supplier_id: string | null
           supplier_nama: string | null
@@ -1269,6 +1270,7 @@ export type Database = {
           idempotency_key?: string | null
           nomor_nota?: string | null
           note?: string | null
+          potongan_retur?: number
           subtotal_sebelum_diskon?: number | null
           supplier_id?: string | null
           supplier_nama?: string | null
@@ -1287,6 +1289,7 @@ export type Database = {
           idempotency_key?: string | null
           nomor_nota?: string | null
           note?: string | null
+          potongan_retur?: number
           subtotal_sebelum_diskon?: number | null
           supplier_id?: string | null
           supplier_nama?: string | null
@@ -1392,8 +1395,15 @@ export type Database = {
           gudang_id: string | null
           id: string
           idempotency_key: string | null
+          metode_kompensasi: string
+          nominal_kompensasi: number
+          nominal_terpakai: number
           note: string | null
           pembelian_id: string | null
+          settled_at: string | null
+          settled_by: string | null
+          settled_tanggal: string | null
+          status_kompensasi: string
           supplier_id: string
           supplier_nama: string
           tanggal: string
@@ -1405,8 +1415,15 @@ export type Database = {
           gudang_id?: string | null
           id?: string
           idempotency_key?: string | null
+          metode_kompensasi?: string
+          nominal_kompensasi?: number
+          nominal_terpakai?: number
           note?: string | null
           pembelian_id?: string | null
+          settled_at?: string | null
+          settled_by?: string | null
+          settled_tanggal?: string | null
+          status_kompensasi?: string
           supplier_id: string
           supplier_nama: string
           tanggal: string
@@ -1417,8 +1434,15 @@ export type Database = {
           gudang_id?: string | null
           id?: string
           idempotency_key?: string | null
+          metode_kompensasi?: string
+          nominal_kompensasi?: number
+          nominal_terpakai?: number
           note?: string | null
           pembelian_id?: string | null
+          settled_at?: string | null
+          settled_by?: string | null
+          settled_tanggal?: string | null
+          status_kompensasi?: string
           supplier_id?: string
           supplier_nama?: string
           tanggal?: string
@@ -1436,6 +1460,49 @@ export type Database = {
             columns: ["pembelian_id"]
             isOneToOne: false
             referencedRelation: "pembelian"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pembelian_return_allocations: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          nominal: number
+          pembelian_id: string
+          pembelian_return_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          nominal: number
+          pembelian_id: string
+          pembelian_return_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          nominal?: number
+          pembelian_id?: string
+          pembelian_return_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pembelian_return_allocations_pembelian_id_fkey"
+            columns: ["pembelian_id"]
+            isOneToOne: false
+            referencedRelation: "pembelian"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pembelian_return_allocations_pembelian_return_id_fkey"
+            columns: ["pembelian_return_id"]
+            isOneToOne: false
+            referencedRelation: "pembelian_return"
             referencedColumns: ["id"]
           },
         ]
@@ -3732,6 +3799,25 @@ export type Database = {
           tanggal_pembelian: string
         }[]
       }
+      get_available_return_credits: {
+        Args: {
+          p_exclude_pembelian_id?: string
+          p_gudang_id?: string
+          p_supplier_id: string
+        }
+        Returns: {
+          allocated_in_current: number
+          created_at: string
+          gudang_id: string
+          gudang_nama: string
+          nominal_kompensasi: number
+          nominal_terpakai: number
+          note: string
+          return_id: string
+          sisa_nominal: number
+          tanggal: string
+        }[]
+      }
       get_dashboard_stats: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -4181,6 +4267,23 @@ export type Database = {
           return_id: string
         }[]
       }
+      proses_return_batch_v2: {
+        Args: {
+          p_created_by?: string
+          p_gudang_id?: string
+          p_idempotency_key?: string
+          p_items: Json
+          p_metode_kompensasi?: string
+          p_note?: string
+          p_refund_received?: boolean
+          p_supplier_id: string
+          p_supplier_nama: string
+          p_tanggal?: string
+        }
+        Returns: {
+          return_id: string
+        }[]
+      }
       record_shift_to_ledger: {
         Args: { p_shift_id: string }
         Returns: undefined
@@ -4354,6 +4457,15 @@ export type Database = {
         Args: { p_ids: string[]; p_is_discontinued: boolean }
         Returns: Json
       }
+      settle_pembelian_return: {
+        Args: {
+          p_action: string
+          p_new_metode?: string
+          p_return_id: string
+          p_tanggal?: string
+        }
+        Returns: Json
+      }
       snooze_low_stock_item: {
         Args: { p_days: number; p_id: string; p_user: string }
         Returns: {
@@ -4436,6 +4548,22 @@ export type Database = {
         }
         Returns: string
       }
+      tambah_pembelian_batch_v3: {
+        Args: {
+          p_diskon_nominal?: number
+          p_diskon_persen?: number
+          p_gudang_id?: string
+          p_idempotency_key?: string
+          p_items: Json
+          p_nomor_nota?: string
+          p_return_allocations?: Json
+          p_supplier_id: string
+          p_tanggal: string
+          p_total_supplier?: number
+          p_user: string
+        }
+        Returns: string
+      }
       tambah_penjualan: {
         Args: {
           p_harga: number
@@ -4505,6 +4633,21 @@ export type Database = {
         }
         Returns: Json
       }
+      update_pembelian_batch_v3: {
+        Args: {
+          p_diskon_nominal?: number
+          p_diskon_persen?: number
+          p_items: Json
+          p_nomor_nota?: string
+          p_pembelian_id: string
+          p_return_allocations?: Json
+          p_supplier_id: string
+          p_tanggal: string
+          p_total_supplier?: number
+          p_user: string
+        }
+        Returns: Json
+      }
       update_stock_bin: {
         Args: {
           p_gudang_id: string
@@ -4566,6 +4709,7 @@ export type Database = {
         | "LAIN_LAIN"
         | "RETUR_PENJUALAN"
         | "BEBAN_SUSUT_GUDANG"
+        | "RETUR_PEMBELIAN"
       ledger_tipe: "PEMASUKAN" | "PENGELUARAN"
       payroll_mutasi_jenis: "kredit" | "debit"
       payroll_mutasi_kategori: "gaji" | "kasbon" | "pencairan" | "lainnya"
@@ -4724,6 +4868,7 @@ export const Constants = {
         "LAIN_LAIN",
         "RETUR_PENJUALAN",
         "BEBAN_SUSUT_GUDANG",
+        "RETUR_PEMBELIAN",
       ],
       ledger_tipe: ["PEMASUKAN", "PENGELUARAN"],
       payroll_mutasi_jenis: ["kredit", "debit"],

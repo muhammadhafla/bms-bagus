@@ -2,41 +2,54 @@
 
 import { useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 import {
   returnApi,
   AggregatedReturnItem,
   MetodeKompensasi,
+  ALASAN_RETUR_LABEL_MAP,
+  METODE_KOMPENSASI_LABEL_MAP,
 } from '@/lib/api/return';
-import { getLocalDateString } from '@/lib/utils';
+import { generateIdempotencyKey } from '@/lib/utils';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
-import { queryKeys } from '@/lib/queryKeys';
+import { queryKeys, invalidatePurchasingMutation } from '@/lib/queryKeys';
 import { Supplier } from '@/lib/api/supplier';
 
 export interface ReturnPreviewData {
+  idempotencyKey: string;
   tanggal: string;
   supplierNama: string;
   supplierId: string;
   gudangId: string;
+  gudangNama: string;
   metodeKompensasi: MetodeKompensasi;
+  refundReceived: boolean;
   note: string;
   items: AggregatedReturnItem[];
   totalAmount: number;
   totalQty: number;
+  productCount: number;
 }
 
 export interface ReturnSuccessModalData {
   returnId: string;
   total: number;
   itemCount: number;
+  productCount: number;
   supplierNama: string;
+  metodeKompensasi: MetodeKompensasi;
+  refundReceived: boolean;
 }
 
 interface UseReturnSubmitParams {
   selectedSupplier: Supplier | null;
   selectedGudangId: string;
+  selectedGudangNama: string;
+  tanggal: string;
   activeCartItems: AggregatedReturnItem[];
   metodeKompensasi: MetodeKompensasi;
+  refundReceived: boolean;
   note: string;
   totalReturnAmount: number;
   totalReturnQty: number;
@@ -47,8 +60,11 @@ interface UseReturnSubmitParams {
 export function useReturnSubmit({
   selectedSupplier,
   selectedGudangId,
+  selectedGudangNama,
+  tanggal,
   activeCartItems,
   metodeKompensasi,
+  refundReceived,
   note,
   totalReturnAmount,
   totalReturnQty,
@@ -69,37 +85,44 @@ export function useReturnSubmit({
       setError('Pilih supplier terlebih dahulu.');
       return;
     }
-    if (activeCartItems.length === 0) {
+    if (activeCartItems.length === 0 || totalReturnQty === 0) {
       setError('Keranjang retur masih kosong.');
       return;
     }
 
     setError(null);
     setPreviewData({
-      tanggal: getLocalDateString(),
+      idempotencyKey: generateIdempotencyKey(),
+      tanggal,
       supplierNama: selectedSupplier.nama,
       supplierId: selectedSupplier.id,
       gudangId: selectedGudangId,
+      gudangNama: selectedGudangNama,
       metodeKompensasi,
-      note,
+      refundReceived: metodeKompensasi === 'refund_kas' ? refundReceived : false,
+      note: note.trim(),
       items: activeCartItems,
       totalAmount: totalReturnAmount,
       totalQty: totalReturnQty,
+      productCount: activeCartItems.length,
     });
     setShowPreview(true);
   }, [
     selectedSupplier,
     activeCartItems,
+    totalReturnQty,
+    tanggal,
     selectedGudangId,
+    selectedGudangNama,
     metodeKompensasi,
+    refundReceived,
     note,
     totalReturnAmount,
-    totalReturnQty,
     setError,
   ]);
 
   const handleConfirmSubmit = useCallback(async () => {
-    if (!previewData || !selectedSupplier) return;
+    if (!previewData) return;
 
     const itemsPayload: { pembelian_item_id: string; inventory_id: string; qty: number }[] = [];
     previewData.items.forEach((item) => {
@@ -122,73 +145,62 @@ export function useReturnSubmit({
     await runWithLock(async () => {
       setError(null);
 
-      const kompensasiLabel =
-        metodeKompensasi === 'potong_hutang'
-          ? 'Potong Hutang'
-          : metodeKompensasi === 'refund_kas'
-            ? 'Refund Kas/Tunai'
-            : 'Tukar Barang';
-
+      const kompensasiLabel = METODE_KOMPENSASI_LABEL_MAP[previewData.metodeKompensasi];
       const alasanSummary = previewData.items
-        .map((i) => `${i.nama_barang} (${i.alasan})`)
+        .map((i) => `${i.nama_barang} (${ALASAN_RETUR_LABEL_MAP[i.alasan] || i.alasan})`)
         .join(', ');
 
       const fullNote = [
         `[Penyelesaian: ${kompensasiLabel}]`,
         `[Alasan: ${alasanSummary}]`,
-        note ? `Catatan: ${note}` : '',
+        previewData.note ? `Catatan: ${previewData.note}` : '',
       ]
         .filter(Boolean)
         .join(' | ');
 
       try {
         const result = await returnApi.submitBatchReturn({
-          supplier_id: selectedSupplier.id,
-          supplier_nama: selectedSupplier.nama,
+          supplier_id: previewData.supplierId,
+          supplier_nama: previewData.supplierNama,
           tanggal: previewData.tanggal,
           note: fullNote,
-          gudang_id: selectedGudangId || undefined,
+          idempotency_key: previewData.idempotencyKey,
+          gudang_id: previewData.gudangId || undefined,
+          metode_kompensasi: previewData.metodeKompensasi,
+          refund_received: previewData.refundReceived,
           items: itemsPayload,
         });
 
         if (result.error) {
           setError(result.error.message || 'Gagal menyimpan transaksi retur.');
-        } else {
-          const returnId = result.data as string;
-          queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
-          queryClient.invalidateQueries({ queryKey: queryKeys.warehouse.stocksAll });
-          queryClient.invalidateQueries({ queryKey: queryKeys.transactions.returPembelianAll });
-          queryClient.invalidateQueries({ queryKey: queryKeys.transactions.pembelianAll });
-          queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-
-          clearAfterSubmit();
-          setShowPreview(false);
-          setSuccessModalData({
-            returnId,
-            total: totalReturnAmount,
-            itemCount: totalReturnQty,
-            supplierNama: selectedSupplier.nama,
-          });
+          return;
         }
+
+        const returnId = result.data as string;
+        await invalidatePurchasingMutation(queryClient);
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.availableReturnCreditsAll,
+        });
+
+        clearAfterSubmit();
+        setShowPreview(false);
+        setSuccessModalData({
+          returnId,
+          total: previewData.totalAmount,
+          itemCount: previewData.totalQty,
+          productCount: previewData.productCount,
+          supplierNama: previewData.supplierNama,
+          metodeKompensasi: previewData.metodeKompensasi,
+          refundReceived: previewData.refundReceived,
+        });
+        toast.success('Transaksi retur pembelian berhasil disimpan.');
       } catch (err: unknown) {
         setError(
           err instanceof Error ? err.message : 'Terjadi kesalahan sistem saat menyimpan retur.',
         );
       }
     });
-  }, [
-    previewData,
-    selectedSupplier,
-    selectedGudangId,
-    metodeKompensasi,
-    note,
-    totalReturnAmount,
-    totalReturnQty,
-    queryClient,
-    setError,
-    clearAfterSubmit,
-    runWithLock,
-  ]);
+  }, [previewData, queryClient, setError, clearAfterSubmit, runWithLock]);
 
   const handleExportPdf = useCallback(async (returnId: string) => {
     setExportingPdf(true);

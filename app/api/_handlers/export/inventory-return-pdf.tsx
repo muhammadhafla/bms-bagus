@@ -297,16 +297,17 @@ const styles = StyleSheet.create({
 function parseReturnNote(note?: string) {
   if (!note) {
     return {
-      kompensasi: 'Potong Hutang',
+      kompensasi: 'Potong Nota Berikutnya',
       itemReasons: {} as Record<string, string>,
       userNote: '',
     };
   }
 
-  let kompensasi = 'Potong Hutang';
+  let kompensasi = 'Potong Nota Berikutnya';
   const kompMatch = note.match(/\[Penyelesaian:\s*([^\]]+)\]/i);
   if (kompMatch) {
-    kompensasi = kompMatch[1].trim();
+    const rawKomp = kompMatch[1].trim();
+    kompensasi = rawKomp === 'Potong Hutang' ? 'Potong Nota Berikutnya' : rawKomp;
   }
 
   const itemReasons: Record<string, string> = {};
@@ -338,7 +339,7 @@ function formatReason(rawReason?: string): string {
   if (r === 'rusak') return 'Rusak / Cacat';
   if (r === 'expired') return 'Kedaluwarsa';
   if (r === 'salah_kirim') return 'Salah Kirim';
-  if (r === 'konsinyasi') return 'Konsinyasi';
+  if (r === 'konsinyasi') return 'Tidak Laku';
   if (r === 'lainnya') return 'Lainnya';
   return rawReason;
 }
@@ -463,7 +464,7 @@ const ReturnPDF = ({ data, logoDataUrl, barcode128Url, qrCodeUrl, hidePrices = f
           </View>
           <View style={styles.metaItem}>
             <Text style={styles.metaItemLabel}>Penyelesaian:</Text>
-            <Text style={styles.metaItemVal}>{data.parsedKompensasi || 'Potong Hutang'}</Text>
+            <Text style={styles.metaItemVal}>{data.parsedKompensasi || 'Potong Nota Berikutnya'}</Text>
           </View>
           <View style={styles.metaItem}>
             <Text style={styles.metaItemLabel}>Dibuat Oleh:</Text>
@@ -471,7 +472,7 @@ const ReturnPDF = ({ data, logoDataUrl, barcode128Url, qrCodeUrl, hidePrices = f
           </View>
           <View style={styles.metaItem}>
             <Text style={styles.metaItemLabel}>Status:</Text>
-            <Text style={styles.metaItemVal}>DISETUJUI / SELESAI</Text>
+            <Text style={styles.metaItemVal}>{data.statusLabel || 'SELESAI'}</Text>
           </View>
         </View>
 
@@ -733,8 +734,27 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       }
     }
 
-    // 9. Parse Note for Reasons & Compensation Method
-    const { kompensasi, itemReasons, userNote } = parseReturnNote(data.note ?? undefined);
+    // 9. Parse Note for Reasons & Compensation Method (prioritize DB columns)
+    const { kompensasi: parsedKomp, itemReasons, userNote } = parseReturnNote(
+      data.note ?? undefined,
+    );
+    const metodeKompensasiMap: Record<string, string> = {
+      potong_nota: 'Potong Nota Berikutnya',
+      refund_kas: 'Refund Tunai / Transfer',
+      tukar_barang: 'Tukar Barang',
+    };
+    const statusLabelMap: Record<string, string> = {
+      BELUM_DIPAKAI: 'SALDO TERSEDIA',
+      SEBAGIAN: 'TERPAKAI SEBAGIAN',
+      MENUNGGU_REFUND: 'MENUNGGU REFUND',
+      MENUNGGU_PENGGANTI: 'MENUNGGU PENGGANTI',
+      SELESAI: 'SELESAI',
+    };
+    const kompensasi =
+      (data.metode_kompensasi && metodeKompensasiMap[data.metode_kompensasi]) || parsedKomp;
+    const statusLabel =
+      (data.status_kompensasi && statusLabelMap[data.status_kompensasi]) || 'SELESAI';
+    const activeItems = (data.items || []).filter((item: any) => !item.voided_at);
 
     // 10. Load Company Logo
     let logoDataUrl = '';
@@ -772,12 +792,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const docUrl = `${appOrigin}/transactions/history?tab=retur_pembelian&search=${id.slice(0, 8)}`;
     const qrCodeUrl = await generateQrCodeDataUrl(docUrl, { scale: 3 });
 
-    // 13. Calculate total from items (only exposed when canViewHpp)
+    // 13. Calculate total from active items (only exposed when canViewHpp)
     const total = canViewHpp
-      ? data.items?.reduce(
-          (sum: number, item: any) => sum + (Number(item.harga_final) || 0),
-          0,
-        ) || 0
+      ? activeItems.reduce((sum: number, item: any) => sum + (Number(item.harga_final) || 0), 0)
       : 0;
 
     const returnData = {
@@ -788,9 +805,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       gudang: gudangData,
       creator: creatorProfile,
       parsedKompensasi: kompensasi,
+      statusLabel,
       userNote: userNote,
       items:
-        data.items?.map((item: any) => {
+        activeItems.map((item: any) => {
           const invInfo = invoiceMap[item.pembelian_item_id];
           const invDetails = inventoryMap[item.inventory_id];
           const rawReason = itemReasons[(item.nama_barang || '').toLowerCase()];

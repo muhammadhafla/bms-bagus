@@ -245,6 +245,7 @@ export function LedgerFilterPanel({
                 { label: 'Pencairan Kasbon', value: 'KASBON' },
                 { label: 'Pembayaran Gaji / EWA', value: 'GAJI' },
                 { label: 'Retur Penjualan', value: 'RETUR_PENJUALAN' },
+                { label: 'Retur Pembelian (Refund)', value: 'RETUR_PEMBELIAN' },
                 { label: 'Modal / Penyesuaian Kas', value: 'MODAL' },
                 { label: 'Lain-lain', value: 'LAIN_LAIN' },
               ]}

@@ -61,7 +61,152 @@ export interface SupplierReturnOption {
 }
 
 export type AlasanRetur = 'rusak' | 'expired' | 'salah_kirim' | 'konsinyasi' | 'lainnya';
-export type MetodeKompensasi = 'potong_hutang' | 'refund_kas' | 'tukar_barang';
+export type MetodeKompensasi = 'potong_nota' | 'refund_kas' | 'tukar_barang';
+export type StatusKompensasi =
+  | 'BELUM_DIPAKAI'
+  | 'SEBAGIAN'
+  | 'MENUNGGU_REFUND'
+  | 'MENUNGGU_PENGGANTI'
+  | 'SELESAI';
+
+export interface AvailableReturnCredit {
+  return_id: string;
+  tanggal: string;
+  created_at: string;
+  gudang_id: string | null;
+  gudang_nama: string | null;
+  nominal_kompensasi: number;
+  nominal_terpakai: number;
+  sisa_nominal: number;
+  allocated_in_current: number;
+  note: string | null;
+}
+
+export interface ReturnAllocationInput {
+  pembelian_return_id: string;
+  nominal: number;
+}
+
+export const ALASAN_RETUR_OPTIONS: { value: AlasanRetur; label: string }[] = [
+  { value: 'rusak', label: 'Rusak / Cacat' },
+  { value: 'expired', label: 'Expired' },
+  { value: 'salah_kirim', label: 'Salah Kirim' },
+  { value: 'konsinyasi', label: 'Tidak Laku' },
+  { value: 'lainnya', label: 'Lainnya' },
+];
+
+export const ALASAN_RETUR_LABEL_MAP: Record<AlasanRetur, string> = {
+  rusak: 'Rusak / Cacat',
+  expired: 'Expired',
+  salah_kirim: 'Salah Kirim',
+  konsinyasi: 'Tidak Laku',
+  lainnya: 'Lainnya',
+};
+
+export const METODE_KOMPENSASI_OPTIONS: {
+  value: MetodeKompensasi;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'potong_nota',
+    label: 'Potong Nota Berikutnya',
+    description: 'Jadi saldo kredit supplier untuk memotong tagihan pembelian berikutnya',
+  },
+  {
+    value: 'refund_kas',
+    label: 'Refund Tunai / Transfer',
+    description: 'Supplier mengembalikan uang (masuk Buku Besar saat diterima)',
+  },
+  {
+    value: 'tukar_barang',
+    label: 'Tukar Barang',
+    description: 'Supplier mengganti barang fisik (stok masuk saat barang datang)',
+  },
+];
+
+export const METODE_KOMPENSASI_LABEL_MAP: Record<MetodeKompensasi, string> = {
+  potong_nota: 'Potong Nota Berikutnya',
+  refund_kas: 'Refund Tunai / Transfer',
+  tukar_barang: 'Tukar Barang',
+};
+
+export const STATUS_KOMPENSASI_META: Record<
+  StatusKompensasi,
+  { label: string; tone: 'info' | 'warning' | 'success' | 'default' }
+> = {
+  BELUM_DIPAKAI: { label: 'Saldo Tersedia', tone: 'info' },
+  SEBAGIAN: { label: 'Terpakai Sebagian', tone: 'info' },
+  MENUNGGU_REFUND: { label: 'Menunggu Refund', tone: 'warning' },
+  MENUNGGU_PENGGANTI: { label: 'Menunggu Pengganti', tone: 'warning' },
+  SELESAI: { label: 'Selesai', tone: 'success' },
+};
+
+export function normalizeMetodeKompensasi(raw?: string | null): MetodeKompensasi {
+  if (raw === 'refund_kas') return 'refund_kas';
+  if (raw === 'tukar_barang') return 'tukar_barang';
+  return 'potong_nota';
+}
+
+export function getReturnItemSubtotal(batches: BatchAllocationItem[]): number {
+  return batches.reduce(
+    (sub, b) => sub + b.allocated_qty * (b.harga_beli - (b.diskon || 0)),
+    0,
+  );
+}
+
+export function hasMixedAllocatedBatchPrices(batches: BatchAllocationItem[]): boolean {
+  const prices = new Set(
+    batches
+      .filter((b) => b.allocated_qty > 0)
+      .map((b) => b.harga_beli - (b.diskon || 0)),
+  );
+  return prices.size > 1;
+}
+
+export function computeReturnCreditAllocations(
+  credits: AvailableReturnCredit[],
+  selectedIds: string[],
+  maxNotaTotal: number,
+): {
+  allocations: Array<ReturnAllocationInput & { sisaSetelahPakai: number; sisaSebelum: number }>;
+  totalPotongan: number;
+  totalDipilihBruto: number;
+  totalBayarBersih: number;
+} {
+  const selectedSet = new Set(selectedIds);
+  let remainingNota = Math.max(0, maxNotaTotal);
+  let totalPotongan = 0;
+  let totalDipilihBruto = 0;
+  const allocations: Array<
+    ReturnAllocationInput & { sisaSetelahPakai: number; sisaSebelum: number }
+  > = [];
+
+  for (const credit of credits) {
+    if (!selectedSet.has(credit.return_id)) continue;
+    const sisa = Math.max(0, Number(credit.sisa_nominal || 0));
+    if (sisa <= 0) continue;
+    totalDipilihBruto += sisa;
+    const applied = Math.min(sisa, remainingNota);
+    if (applied > 0) {
+      allocations.push({
+        pembelian_return_id: credit.return_id,
+        nominal: applied,
+        sisaSebelum: sisa,
+        sisaSetelahPakai: Math.max(0, sisa - applied),
+      });
+      totalPotongan += applied;
+      remainingNota = Math.max(0, remainingNota - applied);
+    }
+  }
+
+  return {
+    allocations,
+    totalPotongan,
+    totalDipilihBruto,
+    totalBayarBersih: Math.max(0, maxNotaTotal - totalPotongan),
+  };
+}
 
 export interface AggregatedReturnItem {
   inventory_id: string;
@@ -103,6 +248,8 @@ export interface BatchReturnInput {
   note?: string;
   idempotency_key?: string;
   gudang_id?: string | null;
+  metode_kompensasi?: MetodeKompensasi;
+  refund_received?: boolean;
   items: {
     pembelian_item_id: string;
     inventory_id: string;
@@ -320,7 +467,11 @@ export const returnApi = {
           }
         }
 
-        let purchaseQuery = supabase
+        if (!resolvedInvId) {
+          return { data: sups, error: null };
+        }
+
+        const { data: recentPurchases } = await supabase
           .from('pembelian_items')
           .select(`
             harga_beli,
@@ -330,13 +481,8 @@ export const returnApi = {
               tanggal,
               nomor_nota
             )
-          `);
-
-        if (resolvedInvId) {
-          purchaseQuery = purchaseQuery.eq('inventory_id', resolvedInvId);
-        }
-
-        const { data: recentPurchases } = await purchaseQuery;
+          `)
+          .eq('inventory_id', resolvedInvId);
 
         const enriched: SupplierReturnOption[] = sups.map((sup) => {
           const matchingPurchases = ((recentPurchases || []) as any[])
@@ -389,7 +535,7 @@ export const returnApi = {
 
     return safeQuery(
       async () => {
-        const result = await supabase.rpc('proses_return_batch', {
+        const result = await supabase.rpc('proses_return_batch_v2', {
           p_supplier_id: data.supplier_id,
           p_supplier_nama: data.supplier_nama,
           p_tanggal: data.tanggal,
@@ -398,6 +544,8 @@ export const returnApi = {
           p_idempotency_key: idempotencyKey,
           p_created_by: user.id,
           p_gudang_id: data.gudang_id || undefined,
+          p_metode_kompensasi: data.metode_kompensasi || 'potong_nota',
+          p_refund_received: Boolean(data.refund_received),
         });
 
         if (result.error) {
@@ -423,11 +571,62 @@ export const returnApi = {
     );
   },
 
+  async getAvailableReturnCredits(
+    supplierId: string,
+    gudangId?: string | null,
+    excludePembelianId?: string | null,
+  ) {
+    return safeQuery<AvailableReturnCredit[]>(async () => {
+      const result = await supabase.rpc('get_available_return_credits', {
+        p_supplier_id: supplierId,
+        p_gudang_id: gudangId || undefined,
+        p_exclude_pembelian_id: excludePembelianId || undefined,
+      });
+      if (result.error) {
+        return { data: null, error: result.error as Error | null };
+      }
+      const rows = (result.data || []).map((row: any) => ({
+        return_id: String(row.return_id),
+        tanggal: String(row.tanggal),
+        created_at: String(row.created_at),
+        gudang_id: row.gudang_id ?? null,
+        gudang_nama: row.gudang_nama ?? null,
+        nominal_kompensasi: Number(row.nominal_kompensasi || 0),
+        nominal_terpakai: Number(row.nominal_terpakai || 0),
+        sisa_nominal: Number(row.sisa_nominal || 0),
+        allocated_in_current: Number(row.allocated_in_current || 0),
+        note: row.note ?? null,
+      }));
+      return { data: rows, error: null };
+    });
+  },
+
+  async settleReturn(
+    returnId: string,
+    action: 'change_metode' | 'confirm_refund' | 'confirm_replacement',
+    options?: { newMetode?: MetodeKompensasi; tanggal?: string },
+  ) {
+    return safeQuery<any>(
+      async () => {
+        const result = await supabase.rpc('settle_pembelian_return', {
+          p_return_id: returnId,
+          p_action: action,
+          p_new_metode: options?.newMetode || undefined,
+          p_tanggal: options?.tanggal || undefined,
+        });
+        return { data: result.data, error: result.error as Error | null };
+      },
+      { isMutation: true },
+    );
+  },
+
   async getReturnDetail(returnId: string) {
     const res = await safeQuery<any>(async () => {
       const result = await supabase
         .from('pembelian_return')
-        .select('*, items:pembelian_return_items(*)')
+        .select(
+          '*, gudang:gudang_id(id, nama), items:pembelian_return_items(*), allocations:pembelian_return_allocations(id, nominal, created_at, pembelian:pembelian_id(id, nomor_nota, tanggal))',
+        )
         .eq('id', returnId)
         .single();
       return { data: result.data, error: result.error as Error | null };
@@ -441,6 +640,7 @@ export const returnApi = {
       data: {
         ...res.data,
         items: Array.isArray(res.data?.items) ? res.data.items : [],
+        allocations: Array.isArray(res.data?.allocations) ? res.data.allocations : [],
       },
       error: null,
     };
@@ -515,6 +715,8 @@ export const returnApi = {
     endDate?: string;
     sortBy?: string;
     sortDir?: 'asc' | 'desc';
+    gudangId?: string;
+    statusFilter?: 'all' | 'active' | 'settled';
   }) {
     try {
       const sortBy = options?.sortBy || 'created_at';
@@ -522,7 +724,10 @@ export const returnApi = {
 
       let query = supabase
         .from('pembelian_return')
-        .select('*, items:pembelian_return_items(nama_barang, harga_final, qty)', { count: 'exact' })
+        .select(
+          '*, gudang:gudang_id(id, nama), items:pembelian_return_items(nama_barang, harga_beli, diskon, harga_final, qty, voided_at)',
+          { count: 'exact' },
+        )
         .order(sortBy, { ascending: isAscending });
 
       if (options?.limit) query = query.limit(options.limit);
@@ -536,6 +741,12 @@ export const returnApi = {
       }
       if (options?.startDate) query = query.gte('tanggal', options.startDate);
       if (options?.endDate) query = query.lte('tanggal', options.endDate);
+      if (options?.gudangId) query = query.eq('gudang_id', options.gudangId);
+      if (options?.statusFilter === 'settled') {
+        query = query.eq('status_kompensasi', 'SELESAI');
+      } else if (options?.statusFilter === 'active') {
+        query = query.neq('status_kompensasi', 'SELESAI');
+      }
 
       const result = await safeQuery<{ data: any[]; count: number | null }>(async () => {
         const res = await query;
@@ -548,11 +759,14 @@ export const returnApi = {
       if (result.error) return { data: null, error: result.error, total: 0 };
 
       const transformedData = result.data?.data?.map((item) => {
-        const total =
+        const activeItemsTotal =
           item.items?.reduce(
-            (sum: number, returnItem: any) => sum + returnItem.harga_final * returnItem.qty,
+            (sum: number, returnItem: any) =>
+              returnItem.voided_at ? sum : sum + Number(returnItem.harga_final || 0),
             0,
           ) || 0;
+        const nominalKompensasi = Number(item.nominal_kompensasi || 0);
+        const total = nominalKompensasi > 0 ? nominalKompensasi : activeItemsTotal;
         return { ...item, total };
       });
 

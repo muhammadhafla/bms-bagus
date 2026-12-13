@@ -19,7 +19,17 @@ vi.mock('@/lib/utils', () => ({
   sanitizeSearchQuery: (q: string) => q,
 }));
 
-import { returnApi, calculateAutoFifoBatches, type BatchAllocationItem } from '../return';
+import {
+  returnApi,
+  calculateAutoFifoBatches,
+  getReturnItemSubtotal,
+  hasMixedAllocatedBatchPrices,
+  normalizeMetodeKompensasi,
+  computeReturnCreditAllocations,
+  ALASAN_RETUR_LABEL_MAP,
+  type BatchAllocationItem,
+  type AvailableReturnCredit,
+} from '../return';
 
 describe('returnApi', () => {
   beforeEach(() => {
@@ -72,6 +82,25 @@ describe('returnApi', () => {
       diskon: 500,
       nomor_nota: 'INV-01',
     });
+  });
+
+  it('does not scan pembelian_items unfiltered when inventory_id cannot be resolved in findSuppliersByBarcode', async () => {
+    rpcMock.mockResolvedValue({
+      data: [{ supplier_id: 'sup-1', supplier_nama: 'Supplier A', total_qty_remaining: 5 }],
+      error: null,
+    });
+    const invEqMock = vi.fn().mockReturnValue({
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    });
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'inventory') return { select: () => ({ eq: invEqMock }) };
+      throw new Error(`Should not query ${table} without resolvedInvId`);
+    });
+
+    const res = await returnApi.findSuppliersByBarcode('UNKNOWN');
+    expect(res.error).toBeNull();
+    expect(res.data).toHaveLength(1);
+    expect(fromMock).toHaveBeenCalledTimes(1);
   });
 
   it('submits pembelian return passing empty string fallback for optional p_note', async () => {
@@ -131,9 +160,162 @@ describe('returnApi', () => {
         supplier_id: 'sup-1',
         supplier_nama: 'Supplier A',
         tanggal: '2026-01-15',
+        metode_kompensasi: 'refund_kas',
+        refund_received: true,
         items: [{ pembelian_item_id: 'pi-1', inventory_id: 'inv-1', qty: 1 }],
       });
       expect(strRes).toEqual({ data: 'ret-str', error: null });
+      expect(rpcMock).toHaveBeenLastCalledWith(
+        'proses_return_batch_v2',
+        expect.objectContaining({
+          p_metode_kompensasi: 'refund_kas',
+          p_refund_received: true,
+        }),
+      );
+    });
+  });
+
+  describe('getAvailableReturnCredits & settleReturn', () => {
+    it('normalizes numeric fields from get_available_return_credits RPC', async () => {
+      rpcMock.mockResolvedValueOnce({
+        data: [
+          {
+            return_id: 'ret-1',
+            tanggal: '2026-12-10',
+            created_at: '2026-12-10T03:00:00Z',
+            gudang_id: 'g-1',
+            gudang_nama: 'Pusat',
+            nominal_kompensasi: '150000',
+            nominal_terpakai: '50000',
+            sisa_nominal: '100000',
+            allocated_in_current: '0',
+            note: null,
+          },
+        ],
+        error: null,
+      });
+
+      const res = await returnApi.getAvailableReturnCredits('sup-1', 'g-1');
+      expect(rpcMock).toHaveBeenCalledWith('get_available_return_credits', {
+        p_supplier_id: 'sup-1',
+        p_gudang_id: 'g-1',
+        p_exclude_pembelian_id: undefined,
+      });
+      expect(res.error).toBeNull();
+      expect(res.data?.[0]).toMatchObject({
+        return_id: 'ret-1',
+        nominal_kompensasi: 150000,
+        nominal_terpakai: 50000,
+        sisa_nominal: 100000,
+      });
+    });
+
+    it('calls settle_pembelian_return RPC with action and options', async () => {
+      rpcMock.mockResolvedValueOnce({ data: { success: true }, error: null });
+      const res = await returnApi.settleReturn('ret-1', 'confirm_refund', {
+        tanggal: '2026-12-13',
+      });
+      expect(res.error).toBeNull();
+      expect(rpcMock).toHaveBeenCalledWith('settle_pembelian_return', {
+        p_return_id: 'ret-1',
+        p_action: 'confirm_refund',
+        p_new_metode: undefined,
+        p_tanggal: '2026-12-13',
+      });
+    });
+  });
+
+  describe('domain helpers', () => {
+    it('computes return item subtotal and detects mixed batch prices', () => {
+      const batches: BatchAllocationItem[] = [
+        {
+          pembelian_item_id: 'pi-1',
+          pembelian_id: 'p-1',
+          tanggal_pembelian: '2026-01-01',
+          harga_beli: 10000,
+          diskon: 500,
+          qty_original: 5,
+          qty_returned: 0,
+          qty_remaining: 5,
+          allocated_qty: 2,
+        },
+        {
+          pembelian_item_id: 'pi-2',
+          pembelian_id: 'p-2',
+          tanggal_pembelian: '2026-01-05',
+          harga_beli: 12000,
+          diskon: 0,
+          qty_original: 5,
+          qty_returned: 0,
+          qty_remaining: 5,
+          allocated_qty: 1,
+        },
+      ];
+
+      expect(getReturnItemSubtotal(batches)).toBe(2 * 9500 + 1 * 12000);
+      expect(hasMixedAllocatedBatchPrices(batches)).toBe(true);
+      expect(
+        hasMixedAllocatedBatchPrices([
+          batches[0],
+          { ...batches[1], allocated_qty: 0 },
+        ]),
+      ).toBe(false);
+    });
+
+    it('normalizes legacy metode kompensasi and maps alasan labels', () => {
+      expect(normalizeMetodeKompensasi('potong_hutang')).toBe('potong_nota');
+      expect(normalizeMetodeKompensasi('refund_kas')).toBe('refund_kas');
+      expect(normalizeMetodeKompensasi('tukar_barang')).toBe('tukar_barang');
+      expect(normalizeMetodeKompensasi(null)).toBe('potong_nota');
+      expect(ALASAN_RETUR_LABEL_MAP.salah_kirim).toBe('Salah Kirim');
+      expect(ALASAN_RETUR_LABEL_MAP.konsinyasi).toBe('Tidak Laku');
+    });
+
+    it('allocates return credits clamped to maxNotaTotal in FIFO order', () => {
+      const credits: AvailableReturnCredit[] = [
+        {
+          return_id: 'ret-1',
+          tanggal: '2026-12-01',
+          created_at: '2026-12-01T00:00:00Z',
+          gudang_id: 'g-1',
+          gudang_nama: 'Pusat',
+          nominal_kompensasi: 100000,
+          nominal_terpakai: 0,
+          sisa_nominal: 100000,
+          allocated_in_current: 0,
+          note: null,
+        },
+        {
+          return_id: 'ret-2',
+          tanggal: '2026-12-02',
+          created_at: '2026-12-02T00:00:00Z',
+          gudang_id: 'g-1',
+          gudang_nama: 'Pusat',
+          nominal_kompensasi: 80000,
+          nominal_terpakai: 0,
+          sisa_nominal: 80000,
+          allocated_in_current: 0,
+          note: null,
+        },
+      ];
+
+      const summary = computeReturnCreditAllocations(credits, ['ret-1', 'ret-2'], 130000);
+      expect(summary.totalPotongan).toBe(130000);
+      expect(summary.totalBayarBersih).toBe(0);
+      expect(summary.allocations).toEqual([
+        {
+          pembelian_return_id: 'ret-1',
+          nominal: 100000,
+          sisaSebelum: 100000,
+          sisaSetelahPakai: 0,
+        },
+        {
+          pembelian_return_id: 'ret-2',
+          nominal: 30000,
+          sisaSebelum: 80000,
+          sisaSetelahPakai: 50000,
+        },
+      ]);
     });
   });
 
@@ -185,8 +367,11 @@ describe('returnApi', () => {
       const res = await returnApi.getReturnDetail('ret-p-1');
       expect(res.error).toBeNull();
       expect(fromMock).toHaveBeenCalledTimes(1);
-      expect(selectMock).toHaveBeenCalledWith('*, items:pembelian_return_items(*)');
+      expect(selectMock).toHaveBeenCalledWith(
+        '*, gudang:gudang_id(id, nama), items:pembelian_return_items(*), allocations:pembelian_return_allocations(id, nominal, created_at, pembelian:pembelian_id(id, nomor_nota, tanggal))',
+      );
       expect(res.data?.items).toHaveLength(1);
+      expect(res.data?.allocations).toEqual([]);
 
       fromMock.mockImplementationOnce(() => ({
         select: () => ({
@@ -260,14 +445,17 @@ describe('returnApi', () => {
         makeListChain([
           {
             id: 'rp-1',
-            items: [{ nama_barang: 'Spidol', harga_final: 4000, qty: 2 }],
+            items: [
+              { nama_barang: 'Spidol', harga_beli: 4000, diskon: 0, harga_final: 8000, qty: 2, voided_at: null },
+              { nama_barang: 'Voided', harga_beli: 1000, diskon: 0, harga_final: 1000, qty: 1, voided_at: '2026-01-02' },
+            ],
           },
         ]),
       );
       fromMock.mockImplementationOnce(() => ({ select: selectPurchases }));
       const purchRes = await returnApi.getAllPembelianReturns({ limit: 20 });
       expect(selectPurchases).toHaveBeenCalledWith(
-        '*, items:pembelian_return_items(nama_barang, harga_final, qty)',
+        '*, gudang:gudang_id(id, nama), items:pembelian_return_items(nama_barang, harga_beli, diskon, harga_final, qty, voided_at)',
         { count: 'exact' },
       );
       expect(purchRes.data?.[0].total).toBe(8000);

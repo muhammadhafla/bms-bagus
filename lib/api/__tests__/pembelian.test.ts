@@ -121,11 +121,13 @@ describe('purchasesApi & purchaseApi', () => {
       expect(res.error).toBeNull();
       expect(fromMock).toHaveBeenCalledTimes(1);
       expect(selectPembelianMock).toHaveBeenCalledWith(
-        '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir))',
+        '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir)), return_allocations:pembelian_return_allocations(id, pembelian_return_id, nominal)',
       );
       expect(res.data?.gudang?.nama).toBe('Gudang Cabang');
       expect(res.data?.selisih).toBe(-5000);
       expect(res.data?.total_diskon_item).toBe(2000);
+      expect(res.data?.potongan_retur).toBe(0);
+      expect(res.data?.return_allocations).toEqual([]);
       expect(res.data?.items[0].barcode).toBe('B-01');
 
       fromMock.mockImplementationOnce(() => ({
@@ -177,7 +179,7 @@ describe('purchasesApi & purchaseApi', () => {
       expect(rpcMock).not.toHaveBeenCalled();
     });
 
-    it('submits batch via tambah_pembelian_batch_v2 RPC and updates via update_pembelian_batch_v2', async () => {
+    it('submits batch via tambah_pembelian_batch_v3 RPC and updates via update_pembelian_batch_v3', async () => {
       rpcMock.mockResolvedValueOnce({ data: 'pemb-new', error: null });
       const submitRes = await purchaseApi.submit({
         supplier_id: null,
@@ -187,19 +189,21 @@ describe('purchasesApi & purchaseApi', () => {
         diskon_nominal: 1000,
         diskon_persen: 0,
         idempotency_key: 'idem-1',
+        return_allocations: [{ pembelian_return_id: 'ret-1', nominal: 2000 }],
       });
       expect(submitRes).toEqual({
         data: { success: true, pembelian_id: 'pemb-new' },
         error: null,
       });
       expect(rpcMock).toHaveBeenCalledWith(
-        'tambah_pembelian_batch_v2',
+        'tambah_pembelian_batch_v3',
         expect.objectContaining({
           p_user: 'user-1',
           p_idempotency_key: 'idem-1',
           p_diskon_nominal: 1000,
           p_diskon_persen: 0,
           p_total_supplier: 18000,
+          p_return_allocations: [{ pembelian_return_id: 'ret-1', nominal: 2000 }],
           p_items: [
             expect.objectContaining({
               inventory_id: 'inv-1',
@@ -219,6 +223,7 @@ describe('purchasesApi & purchaseApi', () => {
         diskon_nominal: 1500,
         diskon_persen: 10,
         total_supplier: 17000,
+        return_allocations: [],
         items: [
           {
             id: 'inv-1',
@@ -234,13 +239,14 @@ describe('purchasesApi & purchaseApi', () => {
       });
       expect(updateRes).toEqual({ data: { updated: true }, error: null });
       expect(rpcMock).toHaveBeenCalledWith(
-        'update_pembelian_batch_v2',
+        'update_pembelian_batch_v3',
         expect.objectContaining({
           p_pembelian_id: 'pemb-new',
           p_user: 'user-1',
           p_diskon_nominal: 1500,
           p_diskon_persen: 10,
           p_total_supplier: 17000,
+          p_return_allocations: [],
           p_items: [
             expect.objectContaining({
               pembelian_item_id: 'pi-1',

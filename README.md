@@ -5,7 +5,7 @@ A production-grade Enterprise Resource Planning (ERP) & Business Management Syst
 Repositori ini bertindak sebagai **pusat data operasional, manajemen multi-gudang, pembukuan finansial, penggajian, loyalty program, dan panel otorisasi back-office** yang terhubung langsung dengan **Aplikasi Kasir POS eksternal multi-outlet**.
 
 > [!NOTE]
-> **Aplikasi Kasir (POS) berada pada repositori terpisah**. Repositori ini menyediakan backend database Supabase, API/RPC transaksi, real-time event hub, serta portal manajemen operasional, log transaksi, retur barang, dan otorisasi kasir jarak jauh (*remote supervisor approval*).
+> **Aplikasi Kasir (POS), WA Bridge, dan Skema Database berada pada repositori terpisah**. Repositori ini berfungsi sebagai aplikasi web Backoffice & ERP yang terhubung ke proyek Supabase bersama ([`bms-database`](https://github.com/muhammadhafla/bms-database)), serta menyediakan server API routes (`/api/*`) untuk portal manajemen operasional, ekspor PDF/CSV, Web Push, dan relay WA Bridge.
 
 ---
 
@@ -39,11 +39,11 @@ flowchart TD
 
     subgraph ExternalServices [Layanan Eksternal & Hardware]
         PushService["Web Push (VAPID) / FCM Service"]
-        WAGateway["WhatsApp Gateway Bridge API"]
+        WAGateway["bms-wa-bridge (Repo Terpisah)"]
         ThermalServer["Thermal Barcode & Receipt Printers"]
     end
 
-    subgraph SupabasePlatform [Supabase Cloud / Local PostgreSQL]
+    subgraph SupabasePlatform [Supabase Cloud - bms-database SSoT]
         DB[("PostgreSQL 15 Database")]
         RLS["Row Level Security (RLS) & Triggers"]
         RPC["Atomic Stored Procedures & Functions"]
@@ -57,7 +57,7 @@ flowchart TD
     BMSApp -->|Kelola Inventaris, Mutasi, Payroll & Akuntansi| DB
     BMSApp -->|Approval Izin POS Real-time| Realtime
     BMSApp -->|Dispatch Push Notifications ke Supervisor| PushService
-    BMSApp -->|Kirim Slip Gaji, Notifikasi OTP & Kasbon| WAGateway
+    BMSApp -->|Antrekan via wa_outbox Supabase| WAGateway
     BMSApp -->|Kirim Batch Print Job ke Spooler| ThermalServer
 
     Realtime -.->|Push Alert Izin Kasir| BMSApp
@@ -178,13 +178,11 @@ Sistem menggunakan arsitektur **Multi-Role** (`roles TEXT[]` pada tabel `public.
 │   │   ├── transactions/       # Riwayat nota penjualan POS & pengajuan retur
 │   │   ├── users/              # Manajemen pengguna sistem, reset password, & multi-role
 │   │   └── warehouse/          # WMS: multi-gudang, stok per lokasi, transfer barang
-│   ├── api/                    # Next.js Server API Routes:
-│   │   ├── export/             # Export PDF & CSV (surat-jalan, slip gaji, retur, kehadiran)
-│   │   ├── loyalty/            # Broadcast WhatsApp promosi loyalitas
-│   │   ├── print/              # Manajemen antrean print jobs thermal
-│   │   ├── push/               # Web Push subscription, dispatch, & test endpoint
-│   │   ├── templates/          # CRUD label templates master
-│   │   └── users/              # Admin API untuk pengelolaan akun & kata sandi
+│   ├── api/                    # Unified Next.js Catch-All API Dispatchers:
+│   │   ├── [[...slug]]/        # Dispatcher utama untuk /api/* -> _handlers/*
+│   │   ├── export/[...slug]/   # Dispatcher tunggal PDF & CSV (/api/export/*)
+│   │   ├── _handlers/          # Handler modular (export, loyalty, pos, print, push, templates, users, wa-bridge)
+│   │   └── __tests__/          # Unit test seluruh API dispatchers & handlers
 │   └── offline/                # Fallback UI ketika perangkat kehilangan koneksi internet
 ├── components/                 # Komponen UI modular:
 │   ├── admin/                  # Komponen panel admin & WhatsApp bridge
@@ -206,14 +204,18 @@ Sistem menggunakan arsitektur **Multi-Role** (`roles TEXT[]` pada tabel `public.
 │   ├── ledger_implementation_guide.md # Panduan sinkronisasi buku besar
 │   └── pos_pin_authorization_guide.md # Alur otorisasi PIN & remote approval POS
 ├── lib/                        # Utilitas & logika aplikasi inti:
-│   ├── api/                    # Service layer pemanggilan Supabase & backend
-│   ├── store/                  # Store client Zustand
-│   ├── utils/                  # Helper formatting mata uang, tanggal, string
-│   └── supabase/               # Supabase SSR browser/server client & service admin client
+│   ├── analytics/              # Helper formatter & threshold analitik
+│   ├── api/                    # Service layer pemanggilan Supabase & guard API
+│   ├── constants/              # Konstanta input styles & navigasi
+│   ├── hooks/                  # Custom React hooks (useRealtimeQuery, useWaBridge, dll.)
+│   ├── store/                  # Store client Zustand (useTransferStore)
+│   ├── utils/                  # Helper barcode, error recovery, diskon, file share
+│   ├── supabase.ts             # Supabase browser client (@supabase/ssr)
+│   └── supabase-server.ts      # Supabase server client (@supabase/ssr)
 ├── supabase/
-│   ├── migrations/             # Skrip SQL migrasi database (Single Source of Truth)
-│   └── docs/                   # Skema referensi RLS dan kamus data tabel
-├── types/                      # Definisi tipe TypeScript & skema database Postgres
+│   ├── README.md               # Penunjuk ke Single Source of Truth (bms-database)
+│   └── docs/                   # Dokumentasi referensi void & re-deployment DB
+├── types/                      # Definisi tipe TypeScript & skema database Postgres (supabase.ts)
 └── worker/                     # Konfigurasi Service Worker (Serwist PWA)
 ```
 
@@ -221,25 +223,34 @@ Sistem menggunakan arsitektur **Multi-Role** (`roles TEXT[]` pada tabel `public.
 
 ## 📡 Referensi API Endpoints (`/app/api`)
 
+Seluruh endpoint API kini dikonsolidasikan melalui dua catch-all dispatcher (`app/api/[[...slug]]/route.ts` dan `app/api/export/[...slug]/route.ts`) yang mendelegasikan ke `app/api/_handlers/*`:
+
 | Endpoint | Method | Fungsi & Deskripsi |
 | :--- | :---: | :--- |
 | `/api/export/warehouse/surat-jalan/[id]` | `GET` | Render dan unduh dokumen PDF resmi Surat Jalan mutasi antar gudang |
 | `/api/export/payroll/slip-gaji/[id]` | `GET` | Render dan unduh berkas PDF Slip Gaji karyawan |
 | `/api/export/payroll/mutasi/[id]` | `GET` | Cetak laporan PDF mutasi kasbon / kas karyawan |
 | `/api/export/inventory/return/[id]` | `GET` | Cetak bukti nota PDF retur barang penjualan |
+| `/api/export/finance/ledger/csv` | `GET` | Ekspor data buku besar (general ledger) ke format CSV |
+| `/api/export/analytics/csv` | `GET` | Ekspor laporan analitik penjualan & margin ke format CSV |
 | `/api/export/kehadiran/csv` | `GET` | Ekspor rekapitulasi data kehadiran dan absensi dalam format CSV |
 | `/api/loyalty/broadcast` | `POST` | Kirim pesan promosi WhatsApp massal ke pelanggan berdasarkan tier |
+| `/api/pos/ota` | `GET` | Proxy metadata rilis OTA aplikasi POS desktop/mobile |
 | `/api/print` | `POST` | Kirim perintah cetak baru ke spooler print server lokal |
 | `/api/print/jobs/pending` | `GET` | Ambil daftar antrean pencetakan label barcode yang belum selesai |
+| `/api/print/jobs/[id]` | `PATCH` | Perbarui status pekerjaan cetak |
 | `/api/print/history` | `GET` | Ambil riwayat log pencetakan barcode dan status printer |
-| `/api/push/subscribe` | `POST` | Daftarkan langganan push browser supervisor (VAPID endpoint & keys) |
-| `/api/push/unsubscribe` | `POST` | Batalkan pendaftaran langganan web push perangkat |
-| `/api/push/notify-pos-auth` | `POST` | Kirim notifikasi push seketika saat ada kasir meminta otorisasi |
-| `/api/push/notify-kasbon` | `POST` | Kirim notifikasi push ke bagian finance atas pengajuan kasbon baru |
-| `/api/push/test` | `POST` | Uji coba verifikasi pengiriman push notification ke browser aktif |
-| `/api/templates` | `GET, POST` | Ambil dan simpan konfigurasi master template label barcode |
-| `/api/users` | `GET, POST` | Ambil daftar pengguna dan buat akun pengguna baru dengan multi-role |
-| `/api/users/[id]/password` | `PUT` | Reset atau ubah kata sandi pengguna oleh Super Admin |
+| `/api/push/subscribe` / `unsubscribe` | `POST` | Daftarkan atau batalkan langganan push browser (VAPID) |
+| `/api/push/notify-pos-auth` | `POST` | Kirim notifikasi push saat ada kasir meminta otorisasi |
+| `/api/push/notify-kasbon` | `POST` | Kirim notifikasi push atas pengajuan kasbon baru |
+| `/api/push/notify-banding-absen` | `POST` | Kirim notifikasi push pengajuan/review banding absen |
+| `/api/push/notify-pulang-awal` | `POST` | Kirim notifikasi push pengajuan izin pulang awal |
+| `/api/push/notify-reminder` | `POST` | Kirim notifikasi push pengingat operasional terjadwal |
+| `/api/push/notify-wa-status` | `POST` | Kirim notifikasi push perubahan status koneksi WA Bridge |
+| `/api/push/test` | `POST` | Uji coba pengiriman push notification ke browser aktif |
+| `/api/templates` & `/api/templates/[id]` | `GET, POST, PUT, DELETE` | CRUD konfigurasi master template label barcode |
+| `/api/users`, `/api/users/[id]`, `/api/users/[id]/password` | `POST, PATCH, DELETE` | Manajemen akun pengguna, multi-role, dan reset kata sandi oleh Super Admin |
+| `/api/wa-bridge/outbox` & `/api/wa-bridge/status` | `GET, PATCH, POST` | Pemantauan antrean `wa_outbox` dan pelaporan status koneksi WA Bridge |
 
 ---
 
@@ -272,21 +283,25 @@ Sistem menggunakan arsitektur **Multi-Role** (`roles TEXT[]` pada tabel `public.
    ```env
    # --- Supabase Configuration ---
    NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOi...
-   SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOi...
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key_here
+   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here
 
-   # --- Application Domain ---
+   # --- Application Domain & Webhook ---
    NEXT_PUBLIC_APP_URL=http://localhost:3000
+   WEBHOOK_SECRET=your_webhook_secret_here
+   WA_BRIDGE_SECRET=your_wa_bridge_secret_here
+   GITHUB_UPDATE_TOKEN=your_github_pat_here
 
    # --- Web Push (VAPID) ---
    # Dapat digenerate menggunakan: npx web-push generate-vapid-keys
-   NEXT_PUBLIC_VAPID_PUBLIC_KEY=BEl...
-   VAPID_PRIVATE_KEY=your_private_key_here
-   VAPID_SUBJECT=mailto:admin@domain.com
+   NEXT_PUBLIC_VAPID_PUBLIC_KEY=your_vapid_public_key_here
+   VAPID_PRIVATE_KEY=your_vapid_private_key_here
+   VAPID_SUBJECT=mailto:admin@example.com
 
-   # --- WhatsApp Gateway Integration ---
-   WA_GATEWAY_URL=http://localhost:3001
-   WA_API_KEY=your_wa_gateway_secret_key
+   # --- Firebase FCM Service Account ---
+   FIREBASE_PROJECT_ID=your_firebase_project_id
+   FIREBASE_CLIENT_EMAIL=your_service_account_email@project.iam.gserviceaccount.com
+   FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nyour_private_key_here\n-----END PRIVATE KEY-----\n"
    ```
 
 4. **Jalankan Server Development:**
@@ -308,7 +323,19 @@ Sistem menggunakan arsitektur **Multi-Role** (`roles TEXT[]` pada tabel `public.
 | `npm run lint` | Menjalankan ESLint untuk mengecek standar dan kualitas kode |
 | `npm run format` | Memformat seluruh berkas kode secara konsisten dengan Prettier |
 | `npm run test` | Menjalankan runner pengujian Vitest dalam mode watch interaktif |
-| `npm run test:run` | Menjalankan seluruh test suite Vitest sekali jalan (Unit & Accessibility) |
+| `npm run test:run` | Menjalankan seluruh test suite Vitest sekali jalan (Unit & API) |
+| `npm run test:coverage` | Menjalankan test suite Vitest sekaligus menghasilkan laporan coverage |
+| `npm run test:e2e` | Menjalankan suite end-to-end Playwright |
+| `npm run test:e2e:ui` | Menjalankan runner Playwright dalam mode UI interaktif |
+
+---
+
+## 🔗 Ekosistem Repositori BMS
+
+- **Database & Edge Functions (SSoT)**: [muhammadhafla/bms-database](https://github.com/muhammadhafla/bms-database)
+- **Native POS (Windows, Linux, Android)**: [muhammadhafla/bms-native-pos](https://github.com/muhammadhafla/bms-native-pos)
+- **WhatsApp Bridge Worker (Node.js)**: [muhammadhafla/bms-wa-bridge](https://github.com/muhammadhafla/bms-wa-bridge)
+- **Aplikasi Member Kawan Bagus (Flutter)**: [muhammadhafla/kawan-bagus](https://github.com/muhammadhafla/kawan-bagus)
 
 ---
 

@@ -60,6 +60,7 @@ export function PrintFilterSidebar({
             <option value="Printing">Printing</option>
             <option value="Done">Done</option>
             <option value="Failed">Failed</option>
+            <option value="Cancelled">Cancelled</option>
           </select>
         </div>
 

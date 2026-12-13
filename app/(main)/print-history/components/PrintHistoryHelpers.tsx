@@ -3,7 +3,11 @@ import {
   IconLoader2,
   IconCheck,
   IconAlertTriangle,
+  IconBan,
 } from '@tabler/icons-react';
+
+export const isCancellablePrintStatus = (statusStr: string) =>
+  statusStr === 'Pending' || statusStr === 'Printing';
 
 export const getStatusBadge = (statusStr: string) => {
   switch (statusStr) {
@@ -30,6 +34,12 @@ export const getStatusBadge = (statusStr: string) => {
         color:
           'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 border-red-200 dark:border-red-800/50',
         icon: <IconAlertTriangle className="mr-1 h-3 w-3" />,
+      };
+    case 'Cancelled':
+      return {
+        color:
+          'bg-neutral-100 text-neutral-700 dark:bg-neutral-800/80 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700',
+        icon: <IconBan className="mr-1 h-3 w-3" />,
       };
     default:
       return {

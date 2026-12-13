@@ -4,7 +4,7 @@ import { verifyRoles, createAdminClient } from '@/lib/api/auth-guard';
 import type { Database } from '@/types/supabase';
 
 const updatePrintJobSchema = z.object({
-  status: z.enum(['Pending', 'Printing', 'Done', 'Failed']),
+  status: z.enum(['Pending', 'Printing', 'Done', 'Failed', 'Cancelled']),
   device_name: z.string().trim().max(120).nullable().optional(),
   error_message: z.string().trim().max(500).nullable().optional(),
 });
@@ -64,6 +64,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
     }
 
+    if (
+      status === 'Cancelled' &&
+      existingJob.status !== 'Pending' &&
+      existingJob.status !== 'Printing'
+    ) {
+      return NextResponse.json(
+        { error: `Antrean dengan status ${existingJob.status} tidak dapat dibatalkan` },
+        { status: 409 },
+      );
+    }
+
     const updateData: Database['public']['Tables']['print_jobs']['Update'] = { status };
     if (device_name !== undefined) {
       updateData.device_name = device_name;
@@ -79,10 +90,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       updateData.error_message = null;
       updateData.printed_at = null;
     }
+    if (status === 'Cancelled') {
+      updateData.claimed_at = null;
+      if (error_message === undefined) {
+        updateData.error_message = 'Dibatalkan oleh pengguna';
+      }
+    }
 
     let query = supabase.from('print_jobs').update(updateData).eq('id', id);
     if (status === 'Printing') {
       query = query.eq('status', 'Pending');
+    } else if (status === 'Cancelled') {
+      query = query.in('status', ['Pending', 'Printing']);
     }
 
     const { data, error } = await query
@@ -104,10 +123,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     if (!data) {
-      return NextResponse.json(
-        { error: 'Antrean cetak sudah diklaim oleh perangkat lain' },
-        { status: 409 },
-      );
+      const conflictMessage =
+        status === 'Cancelled'
+          ? 'Antrean cetak sudah selesai atau berubah status sehingga tidak dapat dibatalkan'
+          : 'Antrean cetak sudah diklaim oleh perangkat lain';
+      return NextResponse.json({ error: conflictMessage }, { status: 409 });
     }
 
     return NextResponse.json({ job: data });

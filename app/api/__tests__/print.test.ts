@@ -229,6 +229,109 @@ describe('API /api/print & /api/templates', () => {
         printed_at: null,
       });
     });
+
+    it('cancels Pending or Printing jobs atomically with default error_message and claimed_at null', async () => {
+      for (const initialStatus of ['Pending', 'Printing'] as const) {
+        const maybeSingleUpdateMock = vi.fn().mockResolvedValue({
+          data: { id: VALID_UUID, status: 'Cancelled', error_message: 'Dibatalkan oleh pengguna' },
+          error: null,
+        });
+        const selectUpdateMock = vi.fn().mockReturnValue({ maybeSingle: maybeSingleUpdateMock });
+        const inMock = vi.fn().mockReturnValue({ select: selectUpdateMock });
+        const updateMock = vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({ in: inMock }),
+        });
+
+        createAdminClientMock.mockReturnValue({
+          from: () => ({
+            select: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: VALID_UUID, gudang_id: VALID_UUID, status: initialStatus },
+                  error: null,
+                }),
+              }),
+            }),
+            update: updateMock,
+          }),
+        });
+
+        const res = await updatePrintJob(
+          new Request(`http://localhost/api/print/jobs/${VALID_UUID}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'Cancelled' }),
+          }),
+          { params: Promise.resolve({ id: VALID_UUID }) },
+        );
+
+        expect(res.status).toBe(200);
+        expect(updateMock).toHaveBeenCalledWith({
+          status: 'Cancelled',
+          claimed_at: null,
+          error_message: 'Dibatalkan oleh pengguna',
+        });
+        expect(inMock).toHaveBeenCalledWith('status', ['Pending', 'Printing']);
+      }
+    });
+
+    it('returns 409 when cancelling non-cancellable status or on concurrent race', async () => {
+      for (const nonCancellable of ['Done', 'Failed', 'Cancelled'] as const) {
+        createAdminClientMock.mockReturnValue({
+          from: () => ({
+            select: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: VALID_UUID, gudang_id: VALID_UUID, status: nonCancellable },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        });
+
+        const res = await updatePrintJob(
+          new Request(`http://localhost/api/print/jobs/${VALID_UUID}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'Cancelled' }),
+          }),
+          { params: Promise.resolve({ id: VALID_UUID }) },
+        );
+        expect(res.status).toBe(409);
+      }
+
+      // Concurrent race: existing job was Pending/Printing on SELECT, but changed before UPDATE
+      const inMock = vi.fn().mockReturnValue({
+        select: () => ({
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+        }),
+      });
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: VALID_UUID, gudang_id: VALID_UUID, status: 'Printing' },
+                error: null,
+              }),
+            }),
+          }),
+          update: () => ({
+            eq: () => ({ in: inMock }),
+          }),
+        }),
+      });
+
+      const raceRes = await updatePrintJob(
+        new Request(`http://localhost/api/print/jobs/${VALID_UUID}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'Cancelled' }),
+        }),
+        { params: Promise.resolve({ id: VALID_UUID }) },
+      );
+      expect(raceRes.status).toBe(409);
+      const raceJson = await raceRes.json();
+      expect(raceJson.error).toMatch(/tidak dapat dibatalkan/);
+    });
   });
 
   describe('GET /api/print/history & /api/print/jobs/pending', () => {
@@ -265,6 +368,31 @@ describe('API /api/print & /api/templates', () => {
       expect(await okRes.json()).toMatchObject({
         history: [{ id: 'job-1', status: 'Done' }],
         pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+      });
+
+      const cancelledRangeMock = vi.fn().mockResolvedValue({
+        data: [{ id: 'job-2', status: 'Cancelled' }],
+        error: null,
+        count: 1,
+      });
+      createAdminClientMock.mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                order: () => ({ range: cancelledRangeMock }),
+              }),
+            }),
+          }),
+        }),
+      });
+
+      const cancelledRes = await getPrintHistory(
+        new Request('http://localhost/api/print/history?status=Cancelled'),
+      );
+      expect(cancelledRes.status).toBe(200);
+      expect(await cancelledRes.json()).toMatchObject({
+        history: [{ id: 'job-2', status: 'Cancelled' }],
       });
     });
 

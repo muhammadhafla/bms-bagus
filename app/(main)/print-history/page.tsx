@@ -62,6 +62,10 @@ function PrintHistoryContent() {
   const [jobToRetry, setJobToRetry] = useState<PrintJob | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [jobToCancel, setJobToCancel] = useState<PrintJob | null>(null);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [cancelAction, setCancelAction] = useState<'cancel' | 'cancel-and-retry' | null>(null);
+  const isCancelling = cancelAction !== null;
 
   useEffect(() => {
     const loadWarehouses = async () => {
@@ -267,6 +271,86 @@ function PrintHistoryContent() {
     }
   };
 
+  const promptCancel = (job: PrintJob, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setJobToCancel(job);
+    setIsCancelModalOpen(true);
+  };
+
+  const executeCancel = async (reprintAfterCancel: boolean) => {
+    if (!jobToCancel) return;
+    const targetJob = jobToCancel;
+    setCancelAction(reprintAfterCancel ? 'cancel-and-retry' : 'cancel');
+
+    try {
+      const cancelRes = await fetchApi(`/api/print/jobs/${targetJob.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'Cancelled',
+          error_message: 'Dibatalkan oleh pengguna',
+        }),
+      });
+
+      const cancelData = await cancelRes.json().catch(() => null);
+      if (!cancelRes.ok) {
+        throw new Error(cancelData?.error || 'Gagal membatalkan antrean cetak');
+      }
+
+      setJobs((prevJobs) =>
+        prevJobs.map((job) =>
+          job.id === targetJob.id
+            ? {
+                ...job,
+                status: cancelData?.job?.status ?? 'Cancelled',
+                error_message: cancelData?.job?.error_message ?? 'Dibatalkan oleh pengguna',
+                printed_at: cancelData?.job?.printed_at ?? job.printed_at,
+              }
+            : job,
+        ),
+      );
+
+      if (reprintAfterCancel) {
+        const retryRes = await fetchApi('/api/print', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            template_id: targetJob.template_id,
+            gudang_id: targetJob.gudang_id,
+            payload_json: targetJob.payload_json,
+          }),
+        });
+
+        if (!retryRes.ok) {
+          toast.error(
+            'Antrean lama berhasil dibatalkan, namun gagal membuat antrean cetak ulang. Silakan klik Ulang.',
+          );
+          setIsCancelModalOpen(false);
+          setJobToCancel(null);
+          await handleRefresh();
+          return;
+        }
+
+        toast.success('Antrean dibatalkan dan perintah cetak ulang berhasil dikirim');
+      } else {
+        toast.success('Antrean cetak berhasil dibatalkan');
+      }
+
+      setIsCancelModalOpen(false);
+      setJobToCancel(null);
+      await handleRefresh();
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        toast.error(err.message || 'Terjadi kesalahan saat membatalkan antrean cetak');
+      } else {
+        toast.error('Terjadi kesalahan saat membatalkan antrean cetak');
+      }
+      await handleRefresh();
+    } finally {
+      setCancelAction(null);
+    }
+  };
+
   const activeFilters = [];
   if (gudangId) {
     const selectedG = warehouses.find((w) => w.id === gudangId);
@@ -398,6 +482,7 @@ function PrintHistoryContent() {
               loading={loading}
               onOpenDetail={openDetail}
               onPromptRetry={promptRetry}
+              onPromptCancel={promptCancel}
               onNavigatePrint={() => router.push('/print')}
             />
             
@@ -406,6 +491,7 @@ function PrintHistoryContent() {
               loading={loading}
               onOpenDetail={openDetail}
               onPromptRetry={promptRetry}
+              onPromptCancel={promptCancel}
               onNavigatePrint={() => router.push('/print')}
             />
 
@@ -493,6 +579,67 @@ function PrintHistoryContent() {
               loading={isRetrying}
             >
               {isRetrying ? 'Mencetak...' : 'Ya, Cetak'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Cancel Confirmation Dialog */}
+      <Modal
+        isOpen={isCancelModalOpen}
+        onClose={() => {
+          if (!isCancelling) {
+            setIsCancelModalOpen(false);
+            setJobToCancel(null);
+          }
+        }}
+        title="Batalkan Antrean Cetak"
+        size="sm"
+      >
+        <div className="space-y-5">
+          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+            {jobToCancel?.status === 'Printing'
+              ? 'Antrean ini sedang berada di status Printing (terkunci/macet). Membatalkan akan menandainya sebagai Cancelled agar Anda dapat mencetak ulang dengan bersih.'
+              : 'Membatalkan antrean Pending akan mencegah perangkat POS mengambil dan mencetak antrean ini.'}
+          </p>
+
+          <div className="space-y-2 pt-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                variant="danger"
+                size="sm"
+                type="button"
+                className="flex-1 whitespace-nowrap"
+                onClick={() => executeCancel(false)}
+                loading={cancelAction === 'cancel'}
+                disabled={isCancelling}
+              >
+                {cancelAction === 'cancel' ? 'Membatalkan...' : 'Batalkan Saja'}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                type="button"
+                className="flex-1 whitespace-nowrap"
+                onClick={() => executeCancel(true)}
+                loading={cancelAction === 'cancel-and-retry'}
+                disabled={isCancelling}
+              >
+                {cancelAction === 'cancel-and-retry' ? 'Memproses...' : 'Batal & Cetak Ulang'}
+              </Button>
+            </div>
+            <Button
+              variant="subtle"
+              size="sm"
+              type="button"
+              fullWidth
+              onClick={() => {
+                setIsCancelModalOpen(false);
+                setJobToCancel(null);
+              }}
+              disabled={isCancelling}
+            >
+              Tutup
             </Button>
           </div>
         </div>

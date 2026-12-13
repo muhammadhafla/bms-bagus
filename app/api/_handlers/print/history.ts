@@ -9,7 +9,7 @@ const NO_CACHE_HEADERS = {
 };
 
 const DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const VALID_STATUSES = ['Pending', 'Printing', 'Done', 'Failed'] as const;
+const VALID_STATUSES = ['Pending', 'Printing', 'Done', 'Failed', 'Cancelled'] as const;
 
 export async function GET(request: Request) {
   try {

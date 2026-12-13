@@ -301,7 +301,7 @@ export function RiwayatPembelianTab({
         setPreparingTransfer(false);
       }
     },
-    [detail, linkedTransfers, defaultGudang?.id, isAdmin, hasRole, router],
+    [detail, linkedTransfers, defaultGudang?.id, isAdmin, hasRole, router, handleCloseSlideOver],
   );
 
   const handleClickTransfer = useCallback(() => {

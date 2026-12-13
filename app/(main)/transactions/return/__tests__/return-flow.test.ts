@@ -5,7 +5,12 @@ import {
   syncReturnDraftStorage,
   buildAggregatedReturnItems,
 } from '../_hooks/useReturnCart';
-import { computeReturnCreditAllocations, type AvailableReturnCredit } from '@/lib/api/return';
+import {
+  computeReturnCreditAllocations,
+  getActiveReturnItemQty,
+  getRejectedReturnItemQty,
+  type AvailableReturnCredit,
+} from '@/lib/api/return';
 
 describe('Retur Pembelian flow helpers', () => {
   beforeEach(() => {
@@ -114,5 +119,39 @@ describe('Retur Pembelian flow helpers', () => {
     const summary = computeReturnCreditAllocations(credits, ['ret-a'], 1000000);
     expect(summary.totalPotongan).toBe(182500);
     expect(summary.totalBayarBersih).toBe(817500);
+  });
+
+  it('calculates remaining active qty & net credit after partial and full supplier rejection', () => {
+    const partialItem = {
+      qty: 6,
+      qty_ditolak_restock: 2,
+      qty_ditolak_writeoff: 1,
+      harga_beli: 25000,
+      diskon: 5000,
+      voided_at: null,
+    };
+    const activeQty = getActiveReturnItemQty(partialItem);
+    const rejectedQty = getRejectedReturnItemQty(partialItem);
+    expect(rejectedQty).toBe(3);
+    expect(activeQty).toBe(3);
+
+    const netUnitPrice = partialItem.harga_beli - partialItem.diskon;
+    const remainingActiveNominal = activeQty * netUnitPrice;
+    expect(remainingActiveNominal).toBe(60000);
+
+    // Simulasi saldo potong_nota yang sudah terpakai sebagian (Rp 40.000 terpakai, sisa Rp 20.000)
+    const sisaCredit = remainingActiveNominal - 40000;
+    const rejectedNominal = 2 * netUnitPrice; // Rp 40.000 melebihi sisa saldo Rp 20.000
+    expect(rejectedNominal > sisaCredit).toBe(true);
+
+    // Full rejection reduces active qty to 0
+    expect(
+      getActiveReturnItemQty({
+        qty: 6,
+        qty_ditolak_restock: 4,
+        qty_ditolak_writeoff: 2,
+        voided_at: null,
+      }),
+    ).toBe(0);
   });
 });

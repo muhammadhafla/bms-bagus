@@ -26,7 +26,10 @@ import {
   hasMixedAllocatedBatchPrices,
   normalizeMetodeKompensasi,
   computeReturnCreditAllocations,
+  getActiveReturnItemQty,
+  getRejectedReturnItemQty,
   ALASAN_RETUR_LABEL_MAP,
+  STATUS_KOMPENSASI_META,
   type BatchAllocationItem,
   type AvailableReturnCredit,
 } from '../return';
@@ -223,6 +226,49 @@ describe('returnApi', () => {
         p_tanggal: '2026-12-13',
       });
     });
+
+    it('calls reject_pembelian_return_items RPC for restock and writeoff dispositions', async () => {
+      rpcMock.mockResolvedValueOnce({
+        data: { success: true, status_kompensasi: 'DITOLAK' },
+        error: null,
+      });
+      const restockRes = await returnApi.rejectReturnItems('ret-1', {
+        items: [{ return_item_id: 'pri-1', reject_qty: 2 }],
+        disposition: 'restock',
+        reason: 'Kemasan bagus, ditolak karena lewat batas waktu',
+        tanggal: '2026-12-13',
+      });
+      expect(restockRes.error).toBeNull();
+      expect(rpcMock).toHaveBeenCalledWith('reject_pembelian_return_items', {
+        p_return_id: 'ret-1',
+        p_items: [{ return_item_id: 'pri-1', reject_qty: 2 }],
+        p_disposition: 'restock',
+        p_reason: 'Kemasan bagus, ditolak karena lewat batas waktu',
+        p_writeoff_tipe: 'RUSAK',
+        p_tanggal: '2026-12-13',
+      });
+
+      rpcMock.mockResolvedValueOnce({
+        data: { success: true, status_kompensasi: 'BELUM_DIPAKAI', nomor_dokumen: 'OUT/202612/0001' },
+        error: null,
+      });
+      const writeoffRes = await returnApi.rejectReturnItems('ret-1', {
+        items: [{ return_item_id: 'pri-2', reject_qty: 1 }],
+        disposition: 'writeoff',
+        reason: 'Expired di jalan',
+        writeoffTipe: 'KADALUARSA',
+        tanggal: '2026-12-13',
+      });
+      expect(writeoffRes.error).toBeNull();
+      expect(rpcMock).toHaveBeenLastCalledWith('reject_pembelian_return_items', {
+        p_return_id: 'ret-1',
+        p_items: [{ return_item_id: 'pri-2', reject_qty: 1 }],
+        p_disposition: 'writeoff',
+        p_reason: 'Expired di jalan',
+        p_writeoff_tipe: 'KADALUARSA',
+        p_tanggal: '2026-12-13',
+      });
+    });
   });
 
   describe('domain helpers', () => {
@@ -262,13 +308,36 @@ describe('returnApi', () => {
       ).toBe(false);
     });
 
-    it('normalizes legacy metode kompensasi and maps alasan labels', () => {
+    it('normalizes legacy metode kompensasi, status meta, qty helpers, and maps alasan labels', () => {
       expect(normalizeMetodeKompensasi('potong_hutang')).toBe('potong_nota');
       expect(normalizeMetodeKompensasi('refund_kas')).toBe('refund_kas');
       expect(normalizeMetodeKompensasi('tukar_barang')).toBe('tukar_barang');
       expect(normalizeMetodeKompensasi(null)).toBe('potong_nota');
       expect(ALASAN_RETUR_LABEL_MAP.salah_kirim).toBe('Salah Kirim');
       expect(ALASAN_RETUR_LABEL_MAP.konsinyasi).toBe('Tidak Laku');
+      expect(STATUS_KOMPENSASI_META.DITOLAK).toEqual({
+        label: 'Ditolak Supplier',
+        tone: 'danger',
+      });
+      expect(
+        getRejectedReturnItemQty({ qty_ditolak_restock: 2, qty_ditolak_writeoff: 1 }),
+      ).toBe(3);
+      expect(
+        getActiveReturnItemQty({
+          qty: 10,
+          qty_ditolak_restock: 2,
+          qty_ditolak_writeoff: 3,
+          voided_at: null,
+        }),
+      ).toBe(5);
+      expect(
+        getActiveReturnItemQty({
+          qty: 10,
+          qty_ditolak_restock: 0,
+          qty_ditolak_writeoff: 0,
+          voided_at: '2026-12-13T00:00:00Z',
+        }),
+      ).toBe(0);
     });
 
     it('allocates return credits clamped to maxNotaTotal in FIFO order', () => {
@@ -419,6 +488,8 @@ describe('returnApi', () => {
           or: vi.fn(() => chain),
           gte: vi.fn(() => chain),
           lte: vi.fn(() => chain),
+          eq: vi.fn(() => chain),
+          not: vi.fn(() => chain),
           then: (resolve: (v: unknown) => void) =>
             Promise.resolve({ data: rows, count: rows.length, error: null }).then(resolve),
         };
@@ -441,24 +512,29 @@ describe('returnApi', () => {
       );
       expect(salesRes.data?.[0].total).toBe(6000);
 
-      const selectPurchases = vi.fn(() =>
-        makeListChain([
-          {
-            id: 'rp-1',
-            items: [
-              { nama_barang: 'Spidol', harga_beli: 4000, diskon: 0, harga_final: 8000, qty: 2, voided_at: null },
-              { nama_barang: 'Voided', harga_beli: 1000, diskon: 0, harga_final: 1000, qty: 1, voided_at: '2026-01-02' },
-            ],
-          },
-        ]),
-      );
+      const listChain = makeListChain([
+        {
+          id: 'rp-1',
+          items: [
+            { nama_barang: 'Spidol', harga_beli: 4000, diskon: 0, harga_final: 8000, qty: 2, voided_at: null },
+            { nama_barang: 'Voided', harga_beli: 1000, diskon: 0, harga_final: 1000, qty: 1, voided_at: '2026-01-02' },
+          ],
+        },
+      ]);
+      const selectPurchases = vi.fn(() => listChain);
       fromMock.mockImplementationOnce(() => ({ select: selectPurchases }));
-      const purchRes = await returnApi.getAllPembelianReturns({ limit: 20 });
+      const purchRes = await returnApi.getAllPembelianReturns({ limit: 20, statusFilter: 'active' });
       expect(selectPurchases).toHaveBeenCalledWith(
-        '*, gudang:gudang_id(id, nama), items:pembelian_return_items(nama_barang, harga_beli, diskon, harga_final, qty, voided_at)',
+        '*, gudang:gudang_id(id, nama), items:pembelian_return_items(nama_barang, harga_beli, diskon, harga_final, qty, qty_ditolak_restock, qty_ditolak_writeoff, voided_at)',
         { count: 'exact' },
       );
+      expect(listChain.not).toHaveBeenCalledWith('status_kompensasi', 'in', '(SELESAI,DITOLAK)');
       expect(purchRes.data?.[0].total).toBe(8000);
+
+      const rejectedChain = makeListChain([]);
+      fromMock.mockImplementationOnce(() => ({ select: () => rejectedChain }));
+      await returnApi.getAllPembelianReturns({ limit: 20, statusFilter: 'rejected' });
+      expect(rejectedChain.eq).toHaveBeenCalledWith('status_kompensasi', 'DITOLAK');
     });
   });
 });

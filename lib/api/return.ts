@@ -67,7 +67,16 @@ export type StatusKompensasi =
   | 'SEBAGIAN'
   | 'MENUNGGU_REFUND'
   | 'MENUNGGU_PENGGANTI'
-  | 'SELESAI';
+  | 'SELESAI'
+  | 'DITOLAK';
+
+export type ReturnRejectionDisposition = 'restock' | 'writeoff';
+export type WriteoffTipe = 'RUSAK' | 'KADALUARSA';
+
+export interface RejectReturnItemInput {
+  return_item_id: string;
+  reject_qty: number;
+}
 
 export interface AvailableReturnCredit {
   return_id: string;
@@ -133,14 +142,32 @@ export const METODE_KOMPENSASI_LABEL_MAP: Record<MetodeKompensasi, string> = {
 
 export const STATUS_KOMPENSASI_META: Record<
   StatusKompensasi,
-  { label: string; tone: 'info' | 'warning' | 'success' | 'default' }
+  { label: string; tone: 'info' | 'warning' | 'success' | 'danger' | 'default' }
 > = {
   BELUM_DIPAKAI: { label: 'Saldo Tersedia', tone: 'info' },
   SEBAGIAN: { label: 'Terpakai Sebagian', tone: 'info' },
   MENUNGGU_REFUND: { label: 'Menunggu Refund', tone: 'warning' },
   MENUNGGU_PENGGANTI: { label: 'Menunggu Pengganti', tone: 'warning' },
   SELESAI: { label: 'Selesai', tone: 'success' },
+  DITOLAK: { label: 'Ditolak Supplier', tone: 'danger' },
 };
+
+export function getRejectedReturnItemQty(item: {
+  qty_ditolak_restock?: number | null;
+  qty_ditolak_writeoff?: number | null;
+}): number {
+  return Math.max(0, Number(item.qty_ditolak_restock || 0) + Number(item.qty_ditolak_writeoff || 0));
+}
+
+export function getActiveReturnItemQty(item: {
+  qty?: number | null;
+  qty_ditolak_restock?: number | null;
+  qty_ditolak_writeoff?: number | null;
+  voided_at?: string | null;
+}): number {
+  if (item.voided_at) return 0;
+  return Math.max(0, Number(item.qty || 0) - getRejectedReturnItemQty(item));
+}
 
 export function normalizeMetodeKompensasi(raw?: string | null): MetodeKompensasi {
   if (raw === 'refund_kas') return 'refund_kas';
@@ -620,6 +647,32 @@ export const returnApi = {
     );
   },
 
+  async rejectReturnItems(
+    returnId: string,
+    payload: {
+      items: RejectReturnItemInput[];
+      disposition: ReturnRejectionDisposition;
+      reason: string;
+      writeoffTipe?: WriteoffTipe;
+      tanggal?: string;
+    },
+  ) {
+    return safeQuery<any>(
+      async () => {
+        const result = await supabase.rpc('reject_pembelian_return_items', {
+          p_return_id: returnId,
+          p_items: payload.items as unknown as any,
+          p_disposition: payload.disposition,
+          p_reason: payload.reason,
+          p_writeoff_tipe: payload.writeoffTipe || 'RUSAK',
+          p_tanggal: payload.tanggal || undefined,
+        });
+        return { data: result.data, error: result.error as Error | null };
+      },
+      { isMutation: true },
+    );
+  },
+
   async getReturnDetail(returnId: string) {
     const res = await safeQuery<any>(async () => {
       const result = await supabase
@@ -716,7 +769,7 @@ export const returnApi = {
     sortBy?: string;
     sortDir?: 'asc' | 'desc';
     gudangId?: string;
-    statusFilter?: 'all' | 'active' | 'settled';
+    statusFilter?: 'all' | 'active' | 'settled' | 'rejected';
   }) {
     try {
       const sortBy = options?.sortBy || 'created_at';
@@ -725,7 +778,7 @@ export const returnApi = {
       let query = supabase
         .from('pembelian_return')
         .select(
-          '*, gudang:gudang_id(id, nama), items:pembelian_return_items(nama_barang, harga_beli, diskon, harga_final, qty, voided_at)',
+          '*, gudang:gudang_id(id, nama), items:pembelian_return_items(nama_barang, harga_beli, diskon, harga_final, qty, qty_ditolak_restock, qty_ditolak_writeoff, voided_at)',
           { count: 'exact' },
         )
         .order(sortBy, { ascending: isAscending });
@@ -744,8 +797,10 @@ export const returnApi = {
       if (options?.gudangId) query = query.eq('gudang_id', options.gudangId);
       if (options?.statusFilter === 'settled') {
         query = query.eq('status_kompensasi', 'SELESAI');
+      } else if (options?.statusFilter === 'rejected') {
+        query = query.eq('status_kompensasi', 'DITOLAK');
       } else if (options?.statusFilter === 'active') {
-        query = query.neq('status_kompensasi', 'SELESAI');
+        query = query.not('status_kompensasi', 'in', '(SELESAI,DITOLAK)');
       }
 
       const result = await safeQuery<{ data: any[]; count: number | null }>(async () => {

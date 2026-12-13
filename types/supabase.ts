@@ -1400,6 +1400,9 @@ export type Database = {
           nominal_terpakai: number
           note: string | null
           pembelian_id: string | null
+          rejected_at: string | null
+          rejected_by: string | null
+          rejection_note: string | null
           settled_at: string | null
           settled_by: string | null
           settled_tanggal: string | null
@@ -1420,6 +1423,9 @@ export type Database = {
           nominal_terpakai?: number
           note?: string | null
           pembelian_id?: string | null
+          rejected_at?: string | null
+          rejected_by?: string | null
+          rejection_note?: string | null
           settled_at?: string | null
           settled_by?: string | null
           settled_tanggal?: string | null
@@ -1439,6 +1445,9 @@ export type Database = {
           nominal_terpakai?: number
           note?: string | null
           pembelian_id?: string | null
+          rejected_at?: string | null
+          rejected_by?: string | null
+          rejection_note?: string | null
           settled_at?: string | null
           settled_by?: string | null
           settled_tanggal?: string | null
@@ -1518,6 +1527,9 @@ export type Database = {
           pembelian_item_id: string | null
           pembelian_return_id: string
           qty: number
+          qty_ditolak_restock: number
+          qty_ditolak_writeoff: number
+          rejection_reason: string | null
           voided_at: string | null
         }
         ComputedFields: never
@@ -1531,6 +1543,9 @@ export type Database = {
           pembelian_item_id?: string | null
           pembelian_return_id: string
           qty: number
+          qty_ditolak_restock?: number
+          qty_ditolak_writeoff?: number
+          rejection_reason?: string | null
           voided_at?: string | null
         }
         Update: {
@@ -1543,6 +1558,9 @@ export type Database = {
           pembelian_item_id?: string | null
           pembelian_return_id?: string
           qty?: number
+          qty_ditolak_restock?: number
+          qty_ditolak_writeoff?: number
+          rejection_reason?: string | null
           voided_at?: string | null
         }
         Relationships: [
@@ -4290,6 +4308,17 @@ export type Database = {
       }
       redeem_member_reward_atomic: {
         Args: { p_member_id: string; p_reward_id: string }
+        Returns: Json
+      }
+      reject_pembelian_return_items: {
+        Args: {
+          p_disposition: string
+          p_items: Json
+          p_reason: string
+          p_return_id: string
+          p_tanggal?: string
+          p_writeoff_tipe?: Database["public"]["Enums"]["tipe_pengeluaran_gudang"]
+        }
         Returns: Json
       }
       reject_pengeluaran_gudang: {

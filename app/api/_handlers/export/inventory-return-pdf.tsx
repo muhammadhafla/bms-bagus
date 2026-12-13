@@ -501,6 +501,11 @@ const ReturnPDF = ({ data, logoDataUrl, barcode128Url, qrCodeUrl, hidePrices = f
                   {item.unit && (
                     <Text style={{ fontSize: 6.5, color: '#6b7280' }}>Satuan: {item.unit}</Text>
                   )}
+                  {item.rejectedQty > 0 && (
+                    <Text style={{ fontSize: 6.5, color: '#b91c1c' }}>
+                      (Awal: {item.originalQty}, Ditolak: {item.rejectedQty})
+                    </Text>
+                  )}
                 </View>
                 <Text style={styles.colReason}>{item.alasanFormatted}</Text>
                 <View style={styles.colNota}>
@@ -530,6 +535,22 @@ const ReturnPDF = ({ data, logoDataUrl, barcode128Url, qrCodeUrl, hidePrices = f
           <View style={styles.noteBox}>
             <Text style={styles.noteLabel}>Catatan Pengembalian:</Text>
             <Text style={styles.noteText}>{data.userNote}</Text>
+          </View>
+        ) : null}
+
+        {/* CATATAN PENOLAKAN SUPPLIER */}
+        {data.rejectionNote ? (
+          <View
+            style={{
+              ...styles.noteBox,
+              backgroundColor: '#fef2f2',
+              borderColor: '#fecaca',
+            }}
+          >
+            <Text style={{ ...styles.noteLabel, color: '#991b1b' }}>
+              Catatan Penolakan Supplier:
+            </Text>
+            <Text style={{ ...styles.noteText, color: '#7f1d1d' }}>{data.rejectionNote}</Text>
           </View>
         ) : null}
 
@@ -749,12 +770,20 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       MENUNGGU_REFUND: 'MENUNGGU REFUND',
       MENUNGGU_PENGGANTI: 'MENUNGGU PENGGANTI',
       SELESAI: 'SELESAI',
+      DITOLAK: 'DITOLAK SUPPLIER',
     };
     const kompensasi =
       (data.metode_kompensasi && metodeKompensasiMap[data.metode_kompensasi]) || parsedKomp;
     const statusLabel =
       (data.status_kompensasi && statusLabelMap[data.status_kompensasi]) || 'SELESAI';
-    const activeItems = (data.items || []).filter((item: any) => !item.voided_at);
+    const isFullRejected = data.status_kompensasi === 'DITOLAK';
+    const activeItems = (data.items || []).filter((item: any) => {
+      if (item.voided_at) return false;
+      if (isFullRejected) return true;
+      const rejectedQty =
+        Number(item.qty_ditolak_restock || 0) + Number(item.qty_ditolak_writeoff || 0);
+      return Number(item.qty || 0) - rejectedQty > 0;
+    });
 
     // 10. Load Company Logo
     let logoDataUrl = '';
@@ -807,11 +836,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       parsedKompensasi: kompensasi,
       statusLabel,
       userNote: userNote,
+      rejectionNote: data.rejection_note || '',
       items:
         activeItems.map((item: any) => {
           const invInfo = invoiceMap[item.pembelian_item_id];
           const invDetails = inventoryMap[item.inventory_id];
           const rawReason = itemReasons[(item.nama_barang || '').toLowerCase()];
+          const originalQty = Number(item.qty || 0);
+          const rejectedQty =
+            Number(item.qty_ditolak_restock || 0) + Number(item.qty_ditolak_writeoff || 0);
+          const activeQty = Math.max(0, originalQty - rejectedQty);
 
           return {
             barcode: invDetails?.kode_barcode || '-',
@@ -820,7 +854,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
             alasanFormatted: formatReason(rawReason),
             nomor_nota: invInfo?.nomor_nota || '-',
             tanggal_pembelian: invInfo?.tanggal || '-',
-            qty: item.qty,
+            qty: activeQty,
+            originalQty,
+            rejectedQty,
             harga_beli: canViewHpp ? Number(item.harga_beli) || 0 : 0,
             diskon: canViewHpp ? Number(item.diskon) || 0 : 0,
             harga_final: canViewHpp ? Number(item.harga_final) || 0 : 0,

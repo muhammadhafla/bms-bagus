@@ -8,14 +8,32 @@ import {
   METODE_KOMPENSASI_OPTIONS,
   STATUS_KOMPENSASI_META,
   normalizeMetodeKompensasi,
+  getActiveReturnItemQty,
+  getRejectedReturnItemQty,
   type MetodeKompensasi,
   type StatusKompensasi,
+  type ReturnRejectionDisposition,
+  type WriteoffTipe,
 } from '@/lib/api/return';
 import { Button } from '@/components/ui/Button';
-import { IconCheck, IconCopy, IconFileExport, IconPackageImport, IconRefresh } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconBan,
+  IconCheck,
+  IconCopy,
+  IconFileExport,
+  IconPackageImport,
+  IconRefresh,
+  IconTrash,
+} from '@tabler/icons-react';
 import { formatCurrency, formatDateTimeWIB, formatDateWIB, getLocalDateString } from '@/lib/utils';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
-import { queryKeys, invalidatePurchasingMutation } from '@/lib/queryKeys';
+import {
+  queryKeys,
+  invalidatePurchasingMutation,
+  invalidateWarehouseMutation,
+} from '@/lib/queryKeys';
+import { useAuthStore, useIsAdmin } from '@/lib/auth';
 
 const RETURN_DETAIL_STALE_TIME = 2 * 60 * 1000;
 
@@ -28,7 +46,7 @@ interface ReturnTransactionModalProps {
   initialData?: Record<string, any> | null;
 }
 
-function getStatusPillClass(tone: 'info' | 'warning' | 'success' | 'default') {
+function getStatusPillClass(tone: 'info' | 'warning' | 'success' | 'danger' | 'default') {
   switch (tone) {
     case 'warning':
       return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
@@ -36,6 +54,8 @@ function getStatusPillClass(tone: 'info' | 'warning' | 'success' | 'default') {
       return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
     case 'success':
       return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+    case 'danger':
+      return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
     default:
       return 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300';
   }
@@ -53,7 +73,26 @@ export function ReturnTransactionModal({
   const [settleDate, setSettleDate] = useState(() => getLocalDateString());
   const [confirmingReplacement, setConfirmingReplacement] = useState(false);
   const [pendingNewMetode, setPendingNewMetode] = useState<MetodeKompensasi | ''>('');
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [rejectQtyMap, setRejectQtyMap] = useState<Record<string, number>>({});
+  const [rejectDisposition, setRejectDisposition] = useState<ReturnRejectionDisposition>('restock');
+  const [writeoffTipe, setWriteoffTipe] = useState<WriteoffTipe>('RUSAK');
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectDate, setRejectDate] = useState(() => getLocalDateString());
+  const isAdmin = useIsAdmin();
+  const hasAnyRole = useAuthStore((state) => state.hasAnyRole);
   const queryClient = useQueryClient();
+
+  const handleClose = () => {
+    setShowRejectForm(false);
+    setRejectQtyMap({});
+    setRejectDisposition('restock');
+    setWriteoffTipe('RUSAK');
+    setRejectReason('');
+    setConfirmingReplacement(false);
+    setPendingNewMetode('');
+    onClose();
+  };
 
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.transactions.returnDetail(transactionType, transactionId),
@@ -107,6 +146,44 @@ export function ReturnTransactionModal({
     },
   });
 
+  const rejectMutation = useMutation({
+    mutationFn: async (params: {
+      items: Array<{ return_item_id: string; reject_qty: number }>;
+      disposition: ReturnRejectionDisposition;
+      reason: string;
+      writeoffTipe: WriteoffTipe;
+      tanggal: string;
+    }) => {
+      if (!transactionId) throw new Error('ID retur tidak valid');
+      const res = await returnApi.rejectReturnItems(transactionId, params);
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    },
+    onSuccess: async (resData, vars) => {
+      setShowRejectForm(false);
+      setRejectQtyMap({});
+      setRejectReason('');
+      setRejectDisposition('restock');
+      setWriteoffTipe('RUSAK');
+      await Promise.all([
+        invalidatePurchasingMutation(queryClient),
+        invalidateWarehouseMutation(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.transactions.returnDetail('pembelian_return', transactionId),
+        }),
+      ]);
+      if (vars.disposition === 'writeoff') {
+        const docNo = resData?.nomor_dokumen ? ` (${resData.nomor_dokumen})` : '';
+        toast.success(`Penolakan supplier dicatat sebagai barang rusak/susut${docNo}.`);
+      } else {
+        toast.success('Penolakan supplier dicatat & barang dikembalikan ke stok gudang.');
+      }
+    },
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : 'Gagal mencatat penolakan retur supplier.');
+    },
+  });
+
   const displayData = data ?? initialData ?? null;
   const hasUsableItems =
     Boolean(data) ||
@@ -149,11 +226,72 @@ export function ReturnTransactionModal({
     ['BELUM_DIPAKAI', 'MENUNGGU_REFUND', 'MENUNGGU_PENGGANTI'].includes(statusKomp) &&
     nominalTerpakai === 0;
   const allocations: any[] = Array.isArray(displayData?.allocations) ? displayData.allocations : [];
+  const canRejectRestock =
+    isAdmin || hasAnyRole(['admin', 'finance', 'kepala_cabang', 'kepala_gudang']);
+  const canRejectWriteoff = isAdmin || hasAnyRole(['admin', 'finance']);
+  const activeReturnItems: any[] = isPembelianReturn
+    ? (displayData?.items || []).filter(
+        (item: any) => !item.voided_at && getActiveReturnItemQty(item) > 0,
+      )
+    : [];
+  const canReject =
+    isPembelianReturn &&
+    canRejectRestock &&
+    ['BELUM_DIPAKAI', 'SEBAGIAN', 'MENUNGGU_REFUND', 'MENUNGGU_PENGGANTI'].includes(statusKomp) &&
+    hasUsableItems &&
+    activeReturnItems.length > 0;
+
+  const selectedRejectItems = activeReturnItems
+    .map((item: any) => {
+      const activeQty = getActiveReturnItemQty(item);
+      const rawQty = Number(rejectQtyMap[item.id] || 0);
+      const rejectQty = Math.max(0, Math.min(activeQty, Math.floor(rawQty)));
+      const unitPrice = Math.max(0, Number(item.harga_beli ?? 0) - Number(item.diskon ?? 0));
+      return {
+        return_item_id: String(item.id),
+        reject_qty: rejectQty,
+        nama_barang: String(item.nama_barang || ''),
+        unitPrice,
+        lineNominal: unitPrice * rejectQty,
+      };
+    })
+    .filter((entry) => entry.return_item_id && entry.reject_qty > 0);
+
+  const totalRejectedQty = selectedRejectItems.reduce((sum, item) => sum + item.reject_qty, 0);
+  const totalRejectedNominal = selectedRejectItems.reduce((sum, item) => sum + item.lineNominal, 0);
+  const exceedsRemainingCredit = metode === 'potong_nota' && totalRejectedNominal > sisaSaldo;
+  const canSubmitReject =
+    selectedRejectItems.length > 0 &&
+    rejectReason.trim().length > 0 &&
+    !exceedsRemainingCredit &&
+    (rejectDisposition !== 'writeoff' || canRejectWriteoff) &&
+    !rejectMutation.isPending;
+
+  const handleOpenRejectForm = () => {
+    const initialMap: Record<string, number> = {};
+    activeReturnItems.forEach((item: any) => {
+      initialMap[item.id] = 0;
+    });
+    setRejectQtyMap(initialMap);
+    setRejectDisposition('restock');
+    setWriteoffTipe('RUSAK');
+    setRejectReason('');
+    setRejectDate(getLocalDateString());
+    setShowRejectForm(true);
+  };
+
+  const handleRejectAllRemaining = () => {
+    const allMap: Record<string, number> = {};
+    activeReturnItems.forEach((item: any) => {
+      allMap[item.id] = getActiveReturnItemQty(item);
+    });
+    setRejectQtyMap(allMap);
+  };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title={`Detail ${transactionType === 'penjualan_return' ? 'Retur Penjualan' : 'Retur Pembelian'}`}
       size="lg"
       isBottomSheetOnMobile={isBottomSheet}
@@ -360,7 +498,7 @@ export function ReturnTransactionModal({
                     ) : (
                       <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 dark:border-amber-900/40 dark:bg-amber-950/30">
                         <p className="text-[11px] font-medium text-amber-900 dark:text-amber-200">
-                          Stok fisik semua barang non-void pada retur ini akan ditambahkan kembali ke gudang asal. Lanjutkan?
+                          Stok fisik semua barang aktif yang disetujui supplier pada retur ini akan ditambahkan kembali ke gudang asal. Lanjutkan?
                         </p>
                         <div className="flex gap-2">
                           <Button
@@ -431,6 +569,267 @@ export function ReturnTransactionModal({
                     )}
                   </div>
                 )}
+
+                {displayData.rejection_note && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3 dark:border-rose-900/50 dark:bg-rose-950/30">
+                    <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-rose-800 uppercase dark:text-rose-300">
+                      <IconAlertTriangle size={14} className="shrink-0" />
+                      <span>Riwayat Penolakan Supplier</span>
+                    </div>
+                    <p className="text-xs whitespace-pre-line text-rose-900 dark:text-rose-200">
+                      {displayData.rejection_note}
+                    </p>
+                  </div>
+                )}
+
+                {canReject && (
+                  <div className="border-t border-neutral-200/70 pt-2.5 dark:border-neutral-800">
+                    {!showRejectForm ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                          Ada barang ditolak saat dikirim ke supplier?
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="subtle"
+                          type="button"
+                          leftIcon={<IconBan size={14} />}
+                          onClick={handleOpenRejectForm}
+                          className="border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"
+                        >
+                          Ditolak Supplier
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/60 p-3 dark:border-rose-900/50 dark:bg-rose-950/25">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+                              Catat Penolakan Retur oleh Supplier
+                            </p>
+                            <p className="text-[11px] text-rose-700/90 dark:text-rose-300/80">
+                              Pilih jumlah barang yang ditolak supplier (parsial atau penuh).
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="subtle"
+                            type="button"
+                            onClick={handleRejectAllRemaining}
+                            className="border border-rose-300 bg-white text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-neutral-900 dark:text-rose-300"
+                          >
+                            Tolak Semua Sisa
+                          </Button>
+                        </div>
+
+                        {metode === 'potong_nota' && nominalTerpakai > 0 && (
+                          <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-200">
+                            Sebagian saldo kredit sudah terpakai. Maksimal nilai barang yang dapat
+                            ditolak: <span className="font-bold tabular-nums">{formatCurrency(sisaSaldo)}</span>.
+                          </div>
+                        )}
+
+                        <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                          {activeReturnItems.map((item: any) => {
+                            const activeQty = getActiveReturnItemQty(item);
+                            const unitPrice = Math.max(
+                              0,
+                              Number(item.harga_beli ?? 0) - Number(item.diskon ?? 0),
+                            );
+                            const currentRejectQty = Number(rejectQtyMap[item.id] ?? 0);
+
+                            return (
+                              <div
+                                key={item.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200/80 bg-white px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-900"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                                    {item.nama_barang}
+                                  </p>
+                                  <p className="text-[11px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                                    Sisa aktif: {activeQty} pcs • {formatCurrency(unitPrice)}/pcs
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <label
+                                    htmlFor={`reject-qty-${item.id}`}
+                                    className="text-[11px] font-medium text-neutral-500"
+                                  >
+                                    Ditolak:
+                                  </label>
+                                  <input
+                                    id={`reject-qty-${item.id}`}
+                                    type="number"
+                                    min={0}
+                                    max={activeQty}
+                                    value={currentRejectQty}
+                                    onChange={(e) => {
+                                      const parsed = Number.parseInt(e.target.value || '0', 10);
+                                      const clamped = Number.isNaN(parsed)
+                                        ? 0
+                                        : Math.max(0, Math.min(activeQty, parsed));
+                                      setRejectQtyMap((prev) => ({
+                                        ...prev,
+                                        [item.id]: clamped,
+                                      }));
+                                    }}
+                                    className="w-16 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-right text-xs font-semibold tabular-nums dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <span className="block text-[11px] font-semibold text-neutral-700 dark:text-neutral-300">
+                            Tindak Lanjut Barang Ditolak:
+                          </span>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <button
+                              type="button"
+                              onClick={() => setRejectDisposition('restock')}
+                              className={`rounded-xl border p-2.5 text-left transition ${
+                                rejectDisposition === 'restock'
+                                  ? 'border-brand-500 bg-brand-50/70 ring-brand-500/30 ring-2 dark:bg-brand-950/30'
+                                  : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900'
+                              }`}
+                            >
+                              <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                                Kembalikan ke Stok Gudang
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                Stok masuk kembali (`IN`) &amp; kuota faktur beli terbuka lagi.
+                              </p>
+                            </button>
+
+                            {canRejectWriteoff && (
+                              <button
+                                type="button"
+                                onClick={() => setRejectDisposition('writeoff')}
+                                className={`rounded-xl border p-2.5 text-left transition ${
+                                  rejectDisposition === 'writeoff'
+                                    ? 'border-rose-500 bg-rose-50/90 ring-rose-500/30 ring-2 dark:bg-rose-950/40'
+                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900'
+                                }`}
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <IconTrash size={13} className="text-rose-600 dark:text-rose-400" />
+                                  <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                                    Catat Rusak / Susut
+                                  </p>
+                                </div>
+                                <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                  Buat Pengeluaran Gudang &amp; catat beban susut di Buku Besar.
+                                </p>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {rejectDisposition === 'writeoff' && canRejectWriteoff && (
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div>
+                              <label
+                                htmlFor="reject-writeoff-tipe"
+                                className="mb-1 block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300"
+                              >
+                                Kategori Susut
+                              </label>
+                              <select
+                                id="reject-writeoff-tipe"
+                                value={writeoffTipe}
+                                onChange={(e) => setWriteoffTipe(e.target.value as WriteoffTipe)}
+                                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                              >
+                                <option value="RUSAK">Barang Rusak / Cacat</option>
+                                <option value="KADALUARSA">Barang Kedaluwarsa</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="reject-writeoff-date"
+                                className="mb-1 block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300"
+                              >
+                                Tanggal Pencatatan
+                              </label>
+                              <input
+                                id="reject-writeoff-date"
+                                type="date"
+                                value={rejectDate}
+                                max={getLocalDateString()}
+                                onChange={(e) => setRejectDate(e.target.value)}
+                                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <label
+                            htmlFor="reject-reason-input"
+                            className="mb-1 block text-[11px] font-semibold text-neutral-700 dark:text-neutral-300"
+                          >
+                            Alasan Penolakan Supplier <span className="text-rose-600">*</span>
+                          </label>
+                          <textarea
+                            id="reject-reason-input"
+                            rows={2}
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="Contoh: Kemasan penyok di jalan, melewati batas klaim retur 7 hari..."
+                            className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                          />
+                        </div>
+
+                        {exceedsRemainingCredit && (
+                          <p className="rounded-lg bg-rose-100 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
+                            Nilai yang ditolak ({formatCurrency(totalRejectedNominal)}) melebihi sisa
+                            saldo kredit yang belum dipakai ({formatCurrency(sisaSaldo)}).
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rose-200/70 pt-2 dark:border-rose-900/40">
+                          <div className="text-xs font-semibold text-neutral-800 tabular-nums dark:text-neutral-200">
+                            Ditolak: {totalRejectedQty} pcs ({formatCurrency(totalRejectedNominal)})
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="subtle"
+                              type="button"
+                              disabled={rejectMutation.isPending}
+                              onClick={() => setShowRejectForm(false)}
+                            >
+                              Batal
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              type="button"
+                              disabled={!canSubmitReject}
+                              onClick={() =>
+                                rejectMutation.mutate({
+                                  items: selectedRejectItems.map((entry) => ({
+                                    return_item_id: entry.return_item_id,
+                                    reject_qty: entry.reject_qty,
+                                  })),
+                                  disposition: rejectDisposition,
+                                  reason: rejectReason.trim(),
+                                  writeoffTipe,
+                                  tanggal: rejectDate,
+                                })
+                              }
+                            >
+                              {rejectMutation.isPending ? 'Menyimpan...' : 'Simpan Penolakan'}
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -471,24 +870,40 @@ export function ReturnTransactionModal({
                 <div className="max-h-60 overflow-y-auto pr-2">
                   <div className="divide-y divide-neutral-200 border-b border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                     {displayData.items?.map((item: any, index: number) => {
-                      const qty = Number(item.qty || 0);
+                      const originalQty = Number(item.qty || 0);
+                      const restockQty = Number(item.qty_ditolak_restock || 0);
+                      const writeoffQty = Number(item.qty_ditolak_writeoff || 0);
+                      const rejectedQty = isPembelianReturn ? getRejectedReturnItemQty(item) : 0;
+                      const activeQty = isPembelianReturn
+                        ? getActiveReturnItemQty(item)
+                        : originalQty;
                       const unitPrice = isPembelianReturn
                         ? Number(item.harga_beli ?? 0) - Number(item.diskon ?? 0)
                         : Number(item.harga_final ?? 0);
                       const lineSubtotal = isPembelianReturn
-                        ? Number(item.harga_final ?? unitPrice * qty)
-                        : Number(item.harga_final ?? 0) * qty;
+                        ? Number(item.harga_final ?? unitPrice * activeQty)
+                        : Number(item.harga_final ?? 0) * originalQty;
+                      const isFullyRejected =
+                        isPembelianReturn && !item.voided_at && rejectedQty > 0 && activeQty === 0;
 
                       return (
                         <div
                           key={item.id || index}
                           className={`flex items-start justify-between py-2.5 ${
-                            item.voided_at ? 'line-through opacity-50' : ''
+                            item.voided_at
+                              ? 'line-through opacity-50'
+                              : isFullyRejected
+                                ? 'opacity-60'
+                                : ''
                           }`}
                         >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                          <div className="min-w-0 pr-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p
+                                className={`text-sm font-medium text-neutral-900 dark:text-neutral-100 ${
+                                  isFullyRejected ? 'line-through' : ''
+                                }`}
+                              >
                                 {item.nama_barang}
                               </p>
                               {item.voided_at && (
@@ -496,12 +911,37 @@ export function ReturnTransactionModal({
                                   Void
                                 </span>
                               )}
+                              {isFullyRejected && (
+                                <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">
+                                  Ditolak Supplier
+                                </span>
+                              )}
+                              {!item.voided_at && rejectedQty > 0 && activeQty > 0 && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                                  Ditolak Sebagian
+                                </span>
+                              )}
                             </div>
                             <p className="mt-0.5 text-xs text-neutral-500 tabular-nums dark:text-neutral-400">
-                              {qty} x {formatCurrency(unitPrice)}
+                              {isPembelianReturn ? activeQty : originalQty} x{' '}
+                              {formatCurrency(unitPrice)}
                             </p>
+                            {rejectedQty > 0 && (
+                              <p className="mt-0.5 text-[11px] text-rose-700 tabular-nums dark:text-rose-300">
+                                Awal: {originalQty} pcs • Aktif: {activeQty} pcs • Ditolak:{' '}
+                                {rejectedQty} pcs (
+                                {restockQty > 0 ? `Kembali ke Stok: ${restockQty}` : ''}
+                                {restockQty > 0 && writeoffQty > 0 ? ', ' : ''}
+                                {writeoffQty > 0 ? `Rusak/Susut: ${writeoffQty}` : ''})
+                              </p>
+                            )}
+                            {item.rejection_reason && (
+                              <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                Alasan tolak: {item.rejection_reason}
+                              </p>
+                            )}
                           </div>
-                          <p className="pt-0.5 text-sm font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">
+                          <p className="shrink-0 pt-0.5 text-sm font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">
                             {formatCurrency(lineSubtotal)}
                           </p>
                         </div>
@@ -523,7 +963,7 @@ export function ReturnTransactionModal({
 
             <div className="flex gap-2.5 pt-4">
               <Button
-                onClick={onClose}
+                onClick={handleClose}
                 variant="subtle"
                 size="sm"
                 className="shrink-0 px-4 whitespace-nowrap"

@@ -41,9 +41,9 @@ interface RiwayatReturPembelianTabProps {
   gudangId?: string;
 }
 
-type StatusFilter = 'all' | 'active' | 'settled';
+type StatusFilter = 'all' | 'active' | 'settled' | 'rejected';
 
-function getStatusBadgeClass(tone: 'info' | 'warning' | 'success' | 'default') {
+function getStatusBadgeClass(tone: 'info' | 'warning' | 'success' | 'danger' | 'default') {
   switch (tone) {
     case 'warning':
       return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
@@ -51,6 +51,8 @@ function getStatusBadgeClass(tone: 'info' | 'warning' | 'success' | 'default') {
       return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
     case 'success':
       return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+    case 'danger':
+      return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
     default:
       return 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300';
   }
@@ -181,7 +183,13 @@ export function RiwayatReturPembelianTab({
         {renderCompensationBadge(record)}
         <div className="shrink-0 text-right">
           <p className="text-[11px] text-neutral-500">Total Retur</p>
-          <p className="text-accent-rose-600 dark:text-accent-rose-400 text-sm font-bold tabular-nums">
+          <p
+            className={`text-sm font-bold tabular-nums ${
+              record.status_kompensasi === 'DITOLAK'
+                ? 'text-neutral-400 line-through dark:text-neutral-500'
+                : 'text-accent-rose-600 dark:text-accent-rose-400'
+            }`}
+          >
             {formatCurrency(record.total)}
           </p>
         </div>
@@ -231,7 +239,13 @@ export function RiwayatReturPembelianTab({
       <td className="px-4 py-3.5 text-sm text-neutral-600 tabular-nums dark:text-neutral-400">
         {formatDateTime(record.created_at || record.tanggal)}
       </td>
-      <td className="text-accent-rose-600 dark:text-accent-rose-400 px-4 py-3.5 text-right text-sm font-bold tabular-nums">
+      <td
+        className={`px-4 py-3.5 text-right text-sm font-bold tabular-nums ${
+          record.status_kompensasi === 'DITOLAK'
+            ? 'text-neutral-400 line-through dark:text-neutral-500'
+            : 'text-accent-rose-600 dark:text-accent-rose-400'
+        }`}
+      >
         {formatCurrency(record.total)}
       </td>
       <td className="px-4 py-3.5 text-right">
@@ -251,6 +265,7 @@ export function RiwayatReturPembelianTab({
             { value: 'all', label: 'Semua Status' },
             { value: 'active', label: 'Aktif / Belum Selesai' },
             { value: 'settled', label: 'Selesai' },
+            { value: 'rejected', label: 'Ditolak' },
           ] as const
         ).map((pill) => (
           <button

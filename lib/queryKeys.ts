@@ -132,6 +132,30 @@ export const queryKeys = {
       ['analytics', 'returns', startDate, endDate, gudangId || ''] as const,
     salesTrend: (startDate: string, endDate: string, groupBy: string, gudangId?: string) =>
       ['analytics', 'salesTrend', startDate, endDate, groupBy, gudangId || ''] as const,
+    heatmap: (startDate: string, endDate: string, gudangId?: string) =>
+      ['analytics', 'heatmap', startDate, endDate, gudangId || ''] as const,
+    profitReconciliation: (
+      startDate: string,
+      endDate: string,
+      categoryId?: string,
+      gudangId?: string,
+    ) =>
+      [
+        'analytics',
+        'profit_reconciliation',
+        startDate,
+        endDate,
+        categoryId || '',
+        gudangId || '',
+      ] as const,
+    branches: (startDate: string, endDate: string) =>
+      ['analytics', 'branches', startDate, endDate] as const,
+    members: (startDate: string, endDate: string, gudangId?: string) =>
+      ['analytics', 'members', startDate, endDate, gudangId || ''] as const,
+    promos: (startDate: string, endDate: string, gudangId?: string) =>
+      ['analytics', 'promos', startDate, endDate, gudangId || ''] as const,
+    suppliers: (startDate: string, endDate: string, gudangId?: string) =>
+      ['analytics', 'suppliers', startDate, endDate, gudangId || ''] as const,
   },
 
   reports: {
@@ -139,9 +163,10 @@ export const queryKeys = {
     sales: (params: readonly unknown[]) => ['report', 'sales', ...params] as const,
     profit: (params: readonly unknown[]) => ['report', 'profit', ...params] as const,
     stock: (params: readonly unknown[]) => ['report', 'stock', ...params] as const,
+    stockSummary: (params: readonly unknown[]) => ['report', 'stock_summary', ...params] as const,
     topItems: (params: readonly unknown[]) => ['report', 'top_items', ...params] as const,
-    inventorySummary: (gudangId?: string) =>
-      ['report', 'inventory_summary', gudangId || ''] as const,
+    inventorySummary: (gudangId?: string, categoryId?: string) =>
+      ['report', 'inventory_summary', gudangId || '', categoryId || ''] as const,
     inventoryValue: (params: readonly unknown[]) =>
       ['report', 'inventory_value', ...params] as const,
     difference: (params: readonly unknown[]) => ['report', 'difference', ...params] as const,

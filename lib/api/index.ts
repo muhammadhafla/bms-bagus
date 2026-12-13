@@ -39,12 +39,14 @@ export {
 export {
   analyticsApi,
   type BusiestHour,
+  type HeatmapCell,
   type CategoryPerformance,
   type PaymentMethods,
   type StockVelocity,
   type Profitability,
   type Atv,
   type ReturnAnalytics,
+  type DashboardSummary,
 } from './analytics';
 export { kasApi, type KasLogItem } from './kas';
 export { promoApi, type Promo, type PromoItem } from './promo';

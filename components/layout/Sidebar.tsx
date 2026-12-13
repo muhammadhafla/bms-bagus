@@ -321,7 +321,7 @@ export function Sidebar() {
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 transform flex-col overflow-x-hidden transition-all duration-300 ease-in-out ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 transform flex-col overflow-x-hidden transition-all duration-300 ease-in-out print:hidden ${
           mobileMenuOpen
             ? 'translate-x-0 bg-neutral-50 shadow-xl dark:bg-neutral-950'
             : '-translate-x-full lg:translate-x-0'

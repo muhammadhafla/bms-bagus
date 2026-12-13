@@ -1,4 +1,5 @@
 import { useId, useState, useMemo } from 'react';
+import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { reportApi, downloadAnalyticsCsv } from '@/lib/api/reports';
 import { unwrapApiResult } from '@/lib/api/utils';
@@ -6,7 +7,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui';
 import { toast } from 'sonner';
-import { IconShoppingCart, IconDownload } from '@tabler/icons-react';
+import { IconShoppingCart, IconDownload, IconExternalLink } from '@tabler/icons-react';
 import {
   AreaChart,
   Area,
@@ -96,11 +97,24 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
   const salesSummary = useMemo(() => data?.data || [], [data?.data]);
   const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE) || 1;
   const grandTotal = data?.grandTotal || { sales: 0, cash: 0, qris: 0 };
+  const totalPayments = grandTotal.cash + grandTotal.qris;
+  const cashPct = totalPayments > 0 ? (grandTotal.cash / totalPayments) * 100 : 0;
+  const qrisPct = totalPayments > 0 ? (grandTotal.qris / totalPayments) * 100 : 0;
 
   const chartData = useMemo(() => {
     const source = totalCount > ITEMS_PER_PAGE && fullChartRes?.data ? fullChartRes.data : salesSummary;
     return [...source].reverse();
   }, [totalCount, fullChartRes?.data, salesSummary]);
+
+  const buildHistoryUrl = (date: string) => {
+    const params = new URLSearchParams({
+      type: 'penjualan',
+      startDate: date,
+      endDate: date,
+    });
+    if (gudangId) params.set('gudangId', gudangId);
+    return `/transactions/history?${params.toString()}`;
+  };
 
   const handleExportCSV = async () => {
     setIsExporting(true);
@@ -134,6 +148,10 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
   );
   const pageTotalQris = useMemo(
     () => salesSummary.reduce((sum, item) => sum + (item.total_qris || 0), 0),
+    [salesSummary],
+  );
+  const pageTotalItems = useMemo(
+    () => salesSummary.reduce((sum, item) => sum + (item.total_items || 0), 0),
     [salesSummary],
   );
   const pageTotalTx = useMemo(
@@ -181,7 +199,10 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
             <div className="grid grid-cols-2 gap-3 md:flex md:gap-8">
               <div>
                 <p className="text-xs font-bold text-neutral-500 md:text-sm dark:text-neutral-400">
-                  Total Cash
+                  Total Cash{' '}
+                  <span className="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                    {cashPct.toFixed(1)}%
+                  </span>
                 </p>
                 <p className="text-base font-bold text-emerald-600 tabular-nums md:text-xl dark:text-emerald-400">
                   {formatCurrency(grandTotal.cash)}
@@ -189,7 +210,10 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
               </div>
               <div>
                 <p className="text-xs font-bold text-neutral-500 md:text-sm dark:text-neutral-400">
-                  Total QRIS
+                  Total QRIS{' '}
+                  <span className="ml-1 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-bold text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+                    {qrisPct.toFixed(1)}%
+                  </span>
                 </p>
                 <p className="text-base font-bold text-purple-600 tabular-nums md:text-xl dark:text-purple-400">
                   {formatCurrency(grandTotal.qris)}
@@ -304,19 +328,22 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
             <table className="w-full">
               <thead className="border-b border-neutral-200/50 bg-white/50 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50">
                 <tr>
-                  <th className="px-4 py-4 text-left text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-left text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Tanggal
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Jumlah Transaksi
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Transaksi
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Total Item
+                  </th>
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Cash
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     QRIS
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Total Penjualan
                   </th>
                 </tr>
@@ -325,21 +352,31 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                 {salesSummary.map((item) => (
                   <tr
                     key={item.date}
-                    className="transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
+                    className="transition-colors hover:bg-neutral-50/70 dark:hover:bg-neutral-800/50"
                   >
-                    <td className="px-4 py-3.5 text-sm font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
-                      {item.date}
+                    <td className="px-4 py-3 text-sm font-medium tabular-nums">
+                      <Link
+                        href={buildHistoryUrl(item.date)}
+                        className="text-brand-600 dark:text-brand-400 inline-flex items-center gap-1.5 hover:underline"
+                        title="Lihat riwayat transaksi pada tanggal ini"
+                      >
+                        <span>{item.date}</span>
+                        <IconExternalLink size={13} />
+                      </Link>
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-700 tabular-nums dark:text-neutral-300">
+                    <td className="px-4 py-3 text-right text-sm text-neutral-700 tabular-nums dark:text-neutral-300">
                       {item.transaction_count}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
+                    <td className="px-4 py-3 text-right text-sm text-neutral-700 tabular-nums dark:text-neutral-300">
+                      {item.total_items}
+                    </td>
+                    <td className="px-4 py-3 text-right text-sm font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
                       {formatCurrency(item.total_cash)}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-medium text-purple-600 tabular-nums dark:text-purple-400">
+                    <td className="px-4 py-3 text-right text-sm font-medium text-purple-600 tabular-nums dark:text-purple-400">
                       {formatCurrency(item.total_qris)}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-bold text-neutral-900 tabular-nums dark:text-neutral-100">
+                    <td className="px-4 py-3 text-right text-sm font-bold text-neutral-900 tabular-nums dark:text-neutral-100">
                       {formatCurrency(item.total_sales)}
                     </td>
                   </tr>
@@ -347,19 +384,22 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
               </tbody>
               <tfoot className="border-t border-neutral-200 bg-neutral-50 font-bold dark:border-neutral-800 dark:bg-neutral-900">
                 <tr>
-                  <td className="px-4 py-4 text-sm text-neutral-900 dark:text-neutral-100">
+                  <td className="px-4 py-3.5 text-sm text-neutral-900 dark:text-neutral-100">
                     Total Halaman Ini
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
+                  <td className="px-4 py-3.5 text-right text-sm text-neutral-900 tabular-nums dark:text-neutral-100">
                     {pageTotalTx}
                   </td>
-                  <td className="px-4 py-4 text-right text-emerald-600 tabular-nums dark:text-emerald-400">
+                  <td className="px-4 py-3.5 text-right text-sm text-neutral-900 tabular-nums dark:text-neutral-100">
+                    {pageTotalItems}
+                  </td>
+                  <td className="px-4 py-3.5 text-right text-sm text-emerald-600 tabular-nums dark:text-emerald-400">
                     {formatCurrency(pageTotalCash)}
                   </td>
-                  <td className="px-4 py-4 text-right text-purple-600 tabular-nums dark:text-purple-400">
+                  <td className="px-4 py-3.5 text-right text-sm text-purple-600 tabular-nums dark:text-purple-400">
                     {formatCurrency(pageTotalQris)}
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
+                  <td className="px-4 py-3.5 text-right text-sm text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalSales)}
                   </td>
                 </tr>
@@ -371,11 +411,15 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
             {salesSummary.map((item) => (
               <div key={item.date} className="flex items-center justify-between p-3 md:p-4">
                 <div>
-                  <div className="text-sm font-medium text-neutral-900 tabular-nums md:text-base dark:text-neutral-100">
+                  <Link
+                    href={buildHistoryUrl(item.date)}
+                    className="text-brand-600 dark:text-brand-400 inline-flex items-center gap-1 text-sm font-medium tabular-nums hover:underline md:text-base"
+                  >
                     {item.date}
-                  </div>
+                    <IconExternalLink size={13} />
+                  </Link>
                   <div className="text-xs text-neutral-500 tabular-nums md:text-sm">
-                    {item.transaction_count} Transaksi
+                    {item.transaction_count} Trx • {item.total_items} item
                   </div>
                 </div>
                 <div className="text-right tabular-nums">
@@ -402,7 +446,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                   Total Halaman Ini
                 </div>
                 <div className="text-[10px] text-neutral-500 tabular-nums md:text-xs">
-                  {pageTotalTx} Transaksi
+                  {pageTotalTx} Trx • {pageTotalItems} item
                 </div>
               </div>
               <div className="text-right tabular-nums">

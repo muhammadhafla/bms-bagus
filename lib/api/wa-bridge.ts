@@ -151,6 +151,33 @@ export const waBridgeApi = {
   },
 
   /**
+   * Mengirimkan ringkasan eksekutif analitik ke WhatsApp melalui wa_outbox
+   */
+  async sendAnalyticsSummary(
+    phone: string,
+    text: string,
+    gudangId?: string | null,
+    referenceId?: string,
+  ) {
+    return safeQuery<boolean>(
+      async () => {
+        const { error } = await supabase.from('wa_outbox').insert({
+          phone,
+          message: text,
+          type: 'text',
+          source: 'bms_web',
+          status: 'pending',
+          id_gudang: gudangId || null,
+          reference_id: referenceId || `analytics_summary_${Date.now()}`,
+        });
+
+        return { data: !error, error: error as Error | null };
+      },
+      { isMutation: true },
+    );
+  },
+
+  /**
    * Mengulang pengiriman pesan yang gagal (Retry)
    */
   async retryMessage(id: string) {

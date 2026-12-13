@@ -23,7 +23,7 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
     <>
       {/* Main Content */}
       <div
-        className={`flex min-w-0 flex-1 flex-col transition-all duration-200 ${isHelp ? 'ml-0 p-0' : `${contentMargin} p-0 lg:p-3`}`}
+        className={`flex min-w-0 flex-1 flex-col transition-all duration-200 print:ml-0 print:p-0 ${isHelp ? 'ml-0 p-0' : `${contentMargin} p-0 lg:p-3`}`}
       >
         {/* Page content */}
         {isHelp ? (
@@ -31,7 +31,7 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
             {children}
           </main>
         ) : (
-          <main className="relative flex-1 overflow-auto rounded-none border-0 border-neutral-200/50 bg-white p-4 pb-24 shadow-none lg:rounded-[2rem] lg:border lg:p-6 lg:pb-6 lg:shadow-sm dark:border-neutral-800/50 dark:bg-neutral-900">
+          <main className="relative flex-1 overflow-auto rounded-none border-0 border-neutral-200/50 bg-white p-4 pb-24 shadow-none lg:rounded-[2rem] lg:border lg:p-6 lg:pb-6 lg:shadow-sm print:border-0 print:p-0 print:shadow-none dark:border-neutral-800/50 dark:bg-neutral-900">
             <InstallBanner />
             <ModuleTabs />
             {children}

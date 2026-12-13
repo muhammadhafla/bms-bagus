@@ -85,6 +85,7 @@ function PembelianPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editIdParam = searchParams.get('editId');
+  const initialSearchParam = searchParams.get('search') || undefined;
   const queryClient = useQueryClient();
 
   const resetBulkPrint = useBulkPrintStore((state) => state.reset);
@@ -758,6 +759,7 @@ function PembelianPageContent() {
                     ref={searchRef}
                     onItemSelected={handleAddResolvedItem}
                     allowCreateNew={true}
+                    initialQuery={initialSearchParam}
                     onCreateNew={(barcode) => {
                       const isLikelyBarcode = /^[A-Z0-9]{4,}$/i.test(barcode);
                       setNewItemBarcode(isLikelyBarcode ? barcode : '');

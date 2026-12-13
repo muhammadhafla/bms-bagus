@@ -1,12 +1,22 @@
 import { useId, useState, useMemo } from 'react';
+import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { analyticsApi } from '@/lib/api/analytics';
 import { reportApi, downloadAnalyticsCsv } from '@/lib/api/reports';
 import { unwrapApiResult } from '@/lib/api/utils';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui';
 import { toast } from 'sonner';
-import { IconTrendingUp, IconDownload } from '@tabler/icons-react';
+import {
+  IconTrendingUp,
+  IconDownload,
+  IconChevronDown,
+  IconChevronUp,
+  IconExternalLink,
+  IconAlertTriangle,
+  IconInfoCircle,
+} from '@tabler/icons-react';
 import {
   AreaChart,
   Area,
@@ -24,12 +34,14 @@ import {
   formatShortDateTickWIB,
 } from '@/components/analytics/AnalyticsTooltip';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import type { AnalyticsThresholds } from '@/lib/analytics/thresholds';
 
 interface ProfitReportTabProps {
   startDate: string;
   endDate: string;
   categoryId: string;
   gudangId?: string;
+  thresholds?: AnalyticsThresholds;
 }
 
 export function ProfitReportTab({
@@ -37,6 +49,7 @@ export function ProfitReportTab({
   endDate,
   categoryId,
   gudangId,
+  thresholds,
 }: ProfitReportTabProps) {
   const filterKey = `${startDate}|${endDate}|${categoryId}|${gudangId || ''}`;
   const [pagination, setPagination] = useState({ filterKey, page: 1 });
@@ -45,11 +58,32 @@ export function ProfitReportTab({
 
   const [activeTab, setActiveTab] = useState<'sales' | 'profit'>('sales');
   const [isExporting, setIsExporting] = useState(false);
+  const [showOpBreakdown, setShowOpBreakdown] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const ITEMS_PER_PAGE = 50;
   const uid = useId();
   const gradSalesId = `colorProfitSales-${uid}`;
   const gradProfitId = `colorProfitNet-${uid}`;
+  const lowMarginThreshold = thresholds?.lowMarginPct ?? 10;
+
+  const { data: reconciliationData } = useQuery({
+    queryKey: queryKeys.analytics.profitReconciliation(
+      startDate,
+      endDate,
+      categoryId,
+      gudangId,
+    ),
+    queryFn: async () =>
+      unwrapApiResult(
+        await analyticsApi.getProfitReconciliation(
+          startDate || undefined,
+          endDate || undefined,
+          categoryId || undefined,
+          gudangId || undefined,
+        ),
+      ),
+    staleTime: 1000 * 60 * 5,
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.reports.profit([startDate, endDate, categoryId, gudangId || '', page]),
@@ -95,6 +129,17 @@ export function ProfitReportTab({
   const grandTotal = data?.grandTotal || { modal: 0, penjualan: 0, profit: 0 };
   const grandMargin =
     grandTotal.penjualan > 0 ? (grandTotal.profit / grandTotal.penjualan) * 100 : 0;
+
+  const waterfall = reconciliationData?.waterfall;
+  const opBreakdown = reconciliationData?.operational_breakdown || [];
+  const categoryProfit = reconciliationData?.category_profit || [];
+  const lowMarginItems = useMemo(
+    () =>
+      (reconciliationData?.low_margin_items || []).filter(
+        (item) => item.has_zero_cost || item.margin_pct < lowMarginThreshold,
+      ),
+    [reconciliationData?.low_margin_items, lowMarginThreshold],
+  );
 
   const chartData = useMemo(() => {
     const source =
@@ -206,7 +251,7 @@ export function ProfitReportTab({
   const renderProfitChart = () => (
     <div className="relative min-h-[150px] w-full min-w-0 flex-1 pt-2">
       <p className="absolute top-0 left-4 z-10 rounded-full bg-white/50 px-2 text-xs font-bold text-emerald-500 shadow-sm backdrop-blur-sm dark:bg-neutral-800/50">
-        Total Profit
+        Total Profit Kotor
       </p>
       <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={150}>
         <AreaChart data={chartData} margin={{ top: 20, right: 20, left: 20, bottom: 20 }}>
@@ -262,6 +307,8 @@ export function ProfitReportTab({
     </div>
   );
 
+  const maxCatProfit = Math.max(1, ...categoryProfit.map((c) => Math.abs(c.profit || 0)));
+
   return (
     <div className="space-y-4">
       <div className="mb-4 flex justify-end">{exportButton}</div>
@@ -272,14 +319,146 @@ export function ProfitReportTab({
         isEmpty={!isLoading && profitSummary.length === 0}
         emptyIcon={<IconTrendingUp className="h-16 w-16" />}
       >
-        <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-4 md:p-6 dark:border-neutral-800 dark:bg-neutral-900">
+        {/* Waterfall Reconciliation Card */}
+        {waterfall && (
+          <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-4 md:p-5 dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-neutral-900 dark:text-white">
+                  Rekonsiliasi Laba (Waterfall)
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  Penjualan Kotor &minus; Retur &minus; HPP Bersih &minus; Biaya Operasional (tidak
+                  termasuk slip gaji bulanan)
+                </p>
+              </div>
+              <Link
+                href="/finance/operasional"
+                className="text-brand-600 dark:text-brand-400 inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+              >
+                Kelola Biaya Operasional <IconExternalLink size={13} />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 lg:grid-cols-6">
+              <div className="rounded-lg border border-neutral-100 bg-neutral-50/80 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
+                <span className="text-[10px] font-semibold text-neutral-500 uppercase">
+                  Penjualan Kotor
+                </span>
+                <p className="mt-1 text-sm font-bold text-neutral-900 tabular-nums md:text-base dark:text-white">
+                  {formatCurrency(waterfall.gross_sales)}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-rose-100 bg-rose-50/50 p-3 dark:border-rose-900/30 dark:bg-rose-950/20">
+                <span className="text-[10px] font-semibold text-rose-700 uppercase dark:text-rose-300">
+                  &minus; Retur
+                </span>
+                <p className="mt-1 text-sm font-bold text-rose-600 tabular-nums md:text-base dark:text-rose-400">
+                  -{formatCurrency(waterfall.return_value)}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-neutral-100 bg-neutral-50/80 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
+                <span className="text-[10px] font-semibold text-neutral-500 uppercase">
+                  = Net Sales
+                </span>
+                <p className="mt-1 text-sm font-bold text-neutral-900 tabular-nums md:text-base dark:text-white">
+                  {formatCurrency(waterfall.net_sales)}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-neutral-100 bg-neutral-50/80 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
+                <span className="text-[10px] font-semibold text-neutral-500 uppercase">
+                  &minus; HPP Bersih
+                </span>
+                <p className="mt-1 text-sm font-bold text-neutral-700 tabular-nums md:text-base dark:text-neutral-200">
+                  -{formatCurrency(waterfall.net_cogs)}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900/40 dark:bg-emerald-950/30">
+                <span className="text-[10px] font-semibold text-emerald-700 uppercase dark:text-emerald-300">
+                  = Laba Kotor ({waterfall.gross_margin_pct.toFixed(1)}%)
+                </span>
+                <p className="mt-1 text-sm font-extrabold text-emerald-700 tabular-nums md:text-base dark:text-emerald-400">
+                  {formatCurrency(waterfall.gross_profit)}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-teal-200 bg-teal-50/60 p-3 dark:border-teal-900/40 dark:bg-teal-950/30">
+                <span className="text-[10px] font-semibold text-teal-800 uppercase dark:text-teal-300">
+                  {waterfall.is_category_filtered
+                    ? 'Est. Ops (Global)'
+                    : `= Est. Laba Ops (${waterfall.net_operating_margin_pct.toFixed(1)}%)`}
+                </span>
+                <p
+                  className={`mt-1 text-sm font-extrabold tabular-nums md:text-base ${
+                    waterfall.net_operating_profit >= 0
+                      ? 'text-teal-800 dark:text-teal-300'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {formatCurrency(waterfall.net_operating_profit)}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-xs dark:border-neutral-800">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-neutral-600 dark:text-neutral-300">
+                  Biaya Operasional Periode:{' '}
+                  <strong className="tabular-nums">
+                    {formatCurrency(waterfall.operational_expense)}
+                  </strong>
+                </span>
+                {gudangId && waterfall.central_operational_expense > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                    <IconInfoCircle size={13} />
+                    Hanya biaya cabang ini (biaya pusat{' '}
+                    {formatCurrency(waterfall.central_operational_expense)} tidak dialokasikan)
+                  </span>
+                )}
+              </div>
+
+              {opBreakdown.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowOpBreakdown((prev) => !prev)}
+                  className="text-brand-600 dark:text-brand-400 inline-flex items-center gap-1 font-semibold hover:underline"
+                >
+                  <span>{showOpBreakdown ? 'Sembunyikan' : 'Rincian'} Biaya Operasional</span>
+                  {showOpBreakdown ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                </button>
+              )}
+            </div>
+
+            {showOpBreakdown && opBreakdown.length > 0 && (
+              <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg bg-neutral-50 p-3 text-xs md:grid-cols-4 dark:bg-neutral-800/40">
+                {opBreakdown.map((op) => (
+                  <div key={op.kategori} className="flex items-center justify-between gap-2">
+                    <span className="truncate text-neutral-600 dark:text-neutral-300">
+                      {op.kategori}
+                    </span>
+                    <span className="font-bold text-neutral-900 tabular-nums dark:text-white">
+                      {formatCurrency(op.nominal)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Daily Sales & Profit Summary Card (backward-compatible) */}
+        <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-4 md:p-5 dark:border-neutral-800 dark:bg-neutral-900">
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center md:gap-4">
             <div>
               <p className="text-xs font-bold text-neutral-600 md:text-sm dark:text-neutral-400">
-                Grand Total Profit
+                Total Profit Penjualan (Sebelum Retur &amp; Ops)
               </p>
               <p
-                className={`text-2xl font-extrabold tracking-tight tabular-nums md:text-4xl ${grandTotal.profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                className={`text-2xl font-extrabold tracking-tight tabular-nums md:text-3xl ${grandTotal.profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
               >
                 {formatCurrency(grandTotal.profit)}
               </p>
@@ -291,7 +470,7 @@ export function ProfitReportTab({
             <div className="grid grid-cols-2 gap-3 md:flex md:gap-8">
               <div>
                 <p className="text-xs font-bold text-neutral-500 md:text-sm dark:text-neutral-400">
-                  Grand Total Penjualan
+                  Total Penjualan
                 </p>
                 <p className="text-base font-bold text-neutral-900 tabular-nums md:text-xl dark:text-white">
                   {formatCurrency(grandTotal.penjualan)}
@@ -311,12 +490,12 @@ export function ProfitReportTab({
           </div>
         </div>
 
+        {/* Trend Chart */}
         <div className="mb-6 overflow-hidden rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
           <h3 className="mb-4 text-lg font-bold text-neutral-800 dark:text-neutral-200">
             Tren Profit &amp; Penjualan
           </h3>
 
-          {/* Mobile Tabs */}
           <div className="mb-4 flex w-full rounded-xl bg-neutral-100/80 p-1 text-xs shadow-inner backdrop-blur md:hidden dark:bg-neutral-800/80">
             <button
               type="button"
@@ -348,24 +527,150 @@ export function ProfitReportTab({
           </div>
         </div>
 
+        {/* Category Profit + Low Margin Audit */}
+        {(categoryProfit.length > 0 || lowMarginItems.length > 0) && (
+          <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {categoryProfit.length > 0 && (
+              <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+                <h3 className="mb-3 text-base font-bold text-neutral-900 dark:text-white">
+                  Profit per Kategori
+                </h3>
+                <div className="space-y-2.5">
+                  {categoryProfit.slice(0, 8).map((cat) => {
+                    const widthPct = (Math.abs(cat.profit) / maxCatProfit) * 100;
+                    return (
+                      <div key={cat.category_name} className="space-y-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-semibold text-neutral-800 dark:text-neutral-200">
+                            {cat.category_name}
+                          </span>
+                          <span className="shrink-0 tabular-nums">
+                            <strong
+                              className={
+                                cat.profit >= 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }
+                            >
+                              {formatCurrency(cat.profit)}
+                            </strong>
+                            <span className="ml-1.5 text-neutral-500">
+                              ({cat.margin_pct.toFixed(1)}%)
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+                          <div
+                            className={`h-full rounded-full ${cat.profit >= 0 ? 'bg-emerald-500' : 'bg-rose-500'}`}
+                            style={{ width: `${Math.min(100, widthPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-neutral-900 dark:text-white">
+                  Audit Margin Rendah / Rugi (&lt; {lowMarginThreshold}%)
+                </h3>
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold text-neutral-600 tabular-nums dark:bg-neutral-800 dark:text-neutral-300">
+                  {lowMarginItems.length} SKU
+                </span>
+              </div>
+              {lowMarginItems.length === 0 ? (
+                <div className="flex h-40 items-center justify-center text-sm text-neutral-500">
+                  Tidak ada SKU dengan margin di bawah {lowMarginThreshold}% atau HPP Rp 0
+                </div>
+              ) : (
+                <div className="max-h-72 overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-neutral-50 text-[10px] text-neutral-500 uppercase dark:bg-neutral-800 dark:text-neutral-400">
+                      <tr>
+                        <th className="px-2.5 py-2">Produk</th>
+                        <th className="px-2 py-2 text-right">Qty</th>
+                        <th className="px-2 py-2 text-right">Profit</th>
+                        <th className="px-2 py-2 text-right">Margin</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                      {lowMarginItems.map((item) => {
+                        const searchKey = encodeURIComponent(item.barcode || item.nama_barang);
+                        return (
+                          <tr key={item.inventory_id}>
+                            <td className="max-w-[180px] px-2.5 py-2">
+                              <Link
+                                href={`/inventory?search=${searchKey}`}
+                                className="inline-flex max-w-full items-center gap-1 truncate font-medium text-neutral-900 hover:underline dark:text-white"
+                              >
+                                <span className="truncate">{item.nama_barang}</span>
+                                <IconExternalLink size={11} className="shrink-0 text-neutral-400" />
+                              </Link>
+                              {item.has_zero_cost && (
+                                <div className="mt-0.5 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                  <IconAlertTriangle size={10} />
+                                  HPP Belum Diisi
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-2 py-2 text-right tabular-nums">{item.total_qty}</td>
+                            <td
+                              className={`px-2 py-2 text-right font-semibold tabular-nums ${
+                                item.total_profit <= 0
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-neutral-700 dark:text-neutral-300'
+                              }`}
+                            >
+                              {formatCurrency(item.total_profit)}
+                            </td>
+                            <td className="px-2 py-2 text-right tabular-nums">
+                              {item.has_zero_cost ? (
+                                <span className="text-amber-700 dark:text-amber-300">N/A</span>
+                              ) : (
+                                <span
+                                  className={`rounded px-1.5 py-0.5 font-bold ${
+                                    item.margin_pct <= 0
+                                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+                                      : 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300'
+                                  }`}
+                                >
+                                  {item.margin_pct.toFixed(1)}%
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Daily Table */}
         <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
           <div className="hidden overflow-x-auto lg:block">
             <table className="w-full">
               <thead className="border-b border-neutral-200/50 bg-white/50 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50">
                 <tr>
-                  <th className="px-4 py-4 text-left text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-left text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Tanggal
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Total Modal (HPP)
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Total Penjualan
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Profit
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-4 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Margin %
                   </th>
                 </tr>
@@ -374,24 +679,24 @@ export function ProfitReportTab({
                 {profitSummary.map((item) => (
                   <tr
                     key={item.date}
-                    className="transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
+                    className="transition-colors hover:bg-neutral-50/70 dark:hover:bg-neutral-800/50"
                   >
-                    <td className="px-4 py-3.5 text-sm font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
+                    <td className="px-4 py-3 text-sm font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
                       {item.date}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
+                    <td className="px-4 py-3 text-right text-sm text-neutral-600 tabular-nums dark:text-neutral-400">
                       {formatCurrency(item.total_modal)}
                     </td>
-                    <td className="px-4 py-3.5 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
+                    <td className="px-4 py-3 text-right text-sm text-neutral-600 tabular-nums dark:text-neutral-400">
                       {formatCurrency(item.total_penjualan)}
                     </td>
                     <td
-                      className={`px-4 py-3.5 text-right font-bold tabular-nums ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                      className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                     >
                       {formatCurrency(item.total_profit)}
                     </td>
                     <td
-                      className={`px-4 py-3.5 text-right font-bold tabular-nums ${item.margin_percentage >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                      className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${item.margin_percentage >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                     >
                       {item.margin_percentage.toFixed(1)}%
                     </td>
@@ -400,22 +705,22 @@ export function ProfitReportTab({
               </tbody>
               <tfoot className="border-t border-neutral-200 bg-neutral-50 font-bold dark:border-neutral-800 dark:bg-neutral-900">
                 <tr>
-                  <td className="px-4 py-4 text-sm text-neutral-900 dark:text-neutral-100">
+                  <td className="px-4 py-3.5 text-sm text-neutral-900 dark:text-neutral-100">
                     Total Halaman Ini
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
+                  <td className="px-4 py-3.5 text-right text-sm text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalModal)}
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
+                  <td className="px-4 py-3.5 text-right text-sm text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalPenjualan)}
                   </td>
                   <td
-                    className={`px-4 py-4 text-right tabular-nums ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`px-4 py-3.5 text-right text-sm tabular-nums ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     {formatCurrency(pageTotalProfit)}
                   </td>
                   <td
-                    className={`px-4 py-4 text-right tabular-nums ${pageAvgMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`px-4 py-3.5 text-right text-sm tabular-nums ${pageAvgMargin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     {pageAvgMargin.toFixed(1)}%
                   </td>

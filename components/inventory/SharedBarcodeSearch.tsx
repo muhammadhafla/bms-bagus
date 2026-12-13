@@ -14,6 +14,7 @@ export interface SharedBarcodeSearchProps {
   placeholder?: string;
   icon?: 'scan' | 'barcode';
   filterPredicate?: (item: InventoryItem) => boolean;
+  initialQuery?: string;
 }
 
 export interface SharedBarcodeSearchRef {
@@ -29,8 +30,10 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
   placeholder = 'Cari atau scan barcode...',
   icon = 'scan',
   filterPredicate,
+  initialQuery,
 }, ref) => {
-  const [barcodeInput, setBarcodeInput] = useState('');
+  const [barcodeInput, setBarcodeInput] = useState(initialQuery || '');
+  const initialSearchRanRef = useRef(false);
   const [showAddDropdown, setShowAddDropdown] = useState(false);
   const [searchSelectedIndex, setSearchSelectedIndex] = useState<number>(-1);
   const [inventorySearchResults, setInventorySearchResults] = useState<
@@ -94,6 +97,13 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
     () => debounce((query: string) => handleSearchInventory(query), 300),
     [handleSearchInventory]
   );
+
+  useEffect(() => {
+    if (initialQuery && initialQuery.trim().length >= 2 && !initialSearchRanRef.current) {
+      initialSearchRanRef.current = true;
+      void handleSearchInventory(initialQuery.trim());
+    }
+  }, [initialQuery, handleSearchInventory]);
 
   const handleCreateNewFromInput = useCallback(() => {
     if (!allowCreateNew || !onCreateNew) return;

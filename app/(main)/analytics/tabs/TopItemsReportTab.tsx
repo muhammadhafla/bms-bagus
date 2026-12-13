@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { reportApi, TopSellingItem, downloadAnalyticsCsv } from '@/lib/api/reports';
 import { unwrapApiResult } from '@/lib/api/utils';
@@ -6,7 +7,13 @@ import { queryKeys } from '@/lib/queryKeys';
 import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui';
 import { toast } from 'sonner';
-import { IconChartBar, IconDownload } from '@tabler/icons-react';
+import {
+  IconChartBar,
+  IconDownload,
+  IconSearch,
+  IconAlertTriangle,
+  IconExternalLink,
+} from '@tabler/icons-react';
 import {
   BarChart,
   Bar,
@@ -20,13 +27,14 @@ import {
 import { ReportState } from '@/components/analytics/ReportState';
 import { ReportPagination } from '@/components/analytics/ReportPagination';
 import { AnalyticsTooltip } from '@/components/analytics/AnalyticsTooltip';
+import type { AnalyticsThresholds } from '@/lib/analytics/thresholds';
 
 interface TopItemsReportTabProps {
   startDate: string;
   endDate: string;
   categoryId: string;
   gudangId?: string;
-  topItemsSort: 'qty' | 'profit';
+  thresholds?: AnalyticsThresholds;
 }
 
 export function TopItemsReportTab({
@@ -34,15 +42,28 @@ export function TopItemsReportTab({
   endDate,
   categoryId,
   gudangId,
-  topItemsSort,
+  thresholds,
 }: TopItemsReportTabProps) {
-  const filterKey = `${startDate}|${endDate}|${categoryId}|${gudangId || ''}|${topItemsSort}`;
+  const [sortBy, setSortBy] = useState<'qty' | 'profit' | 'sales'>('qty');
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const filterKey = `${startDate}|${endDate}|${categoryId}|${gudangId || ''}|${sortBy}|${stockFilter}|${debouncedSearch}`;
   const [pagination, setPagination] = useState({ filterKey, page: 1 });
   const page = pagination.filterKey === filterKey ? pagination.page : 1;
   const setPage = (newPage: number) => setPagination({ filterKey, page: newPage });
 
   const [isExporting, setIsExporting] = useState(false);
   const ITEMS_PER_PAGE = 50;
+  const critDays = thresholds?.criticalStockDays ?? 7;
 
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.reports.topItems([
@@ -50,7 +71,9 @@ export function TopItemsReportTab({
       endDate,
       categoryId,
       gudangId || '',
-      topItemsSort,
+      sortBy,
+      stockFilter,
+      debouncedSearch,
       page,
     ]),
     queryFn: async () =>
@@ -61,7 +84,8 @@ export function TopItemsReportTab({
           categoryId || undefined,
           { page, limit: ITEMS_PER_PAGE },
           gudangId || undefined,
-          topItemsSort,
+          sortBy,
+          { search: debouncedSearch || undefined, stockFilter },
         ),
         error: null,
       }),
@@ -80,7 +104,9 @@ export function TopItemsReportTab({
       endDate,
       categoryId,
       gudangId || '',
-      topItemsSort,
+      sortBy,
+      stockFilter,
+      debouncedSearch,
       'chart-top10',
     ]),
     queryFn: async () =>
@@ -91,7 +117,8 @@ export function TopItemsReportTab({
           categoryId || undefined,
           { page: 1, limit: 10 },
           gudangId || undefined,
-          topItemsSort,
+          sortBy,
+          { search: debouncedSearch || undefined, stockFilter },
         ),
         error: null,
       }),
@@ -113,7 +140,9 @@ export function TopItemsReportTab({
         endDate: endDate || undefined,
         categoryId: categoryId || undefined,
         gudangId: gudangId || undefined,
-        sortBy: topItemsSort,
+        sortBy,
+        search: debouncedSearch || undefined,
+        stockFilter,
       });
       if (truncated) {
         toast.warning('Ekspor dibatasi maksimal 50.000 baris.');
@@ -164,7 +193,77 @@ export function TopItemsReportTab({
 
   return (
     <div className="space-y-4">
-      <div className="mb-4 flex justify-end">{exportButton}</div>
+      {/* Toolbar: Sort, Search, Stock Filter & Export */}
+      <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-3.5 md:flex-row md:items-center md:justify-between dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl bg-neutral-100 p-1 text-xs dark:bg-neutral-800">
+            {(
+              [
+                { id: 'qty', label: 'Qty' },
+                { id: 'profit', label: 'Profit' },
+                { id: 'sales', label: 'Omzet' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSortBy(opt.id)}
+                className={`rounded-lg px-2.5 py-1.5 font-medium transition-all ${
+                  sortBy === opt.id
+                    ? 'bg-white font-semibold text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex rounded-xl bg-neutral-100 p-1 text-xs dark:bg-neutral-800">
+            {(
+              [
+                { id: 'all', label: 'Semua Stok' },
+                { id: 'low', label: 'Tipis' },
+                { id: 'out', label: 'Habis' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setStockFilter(opt.id)}
+                className={`rounded-lg px-2.5 py-1.5 font-medium transition-all ${
+                  stockFilter === opt.id
+                    ? 'bg-white font-semibold text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 md:w-64">
+            <label htmlFor="top-items-search" className="sr-only">
+              Cari produk atau barcode
+            </label>
+            <IconSearch
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400"
+            />
+            <input
+              id="top-items-search"
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Cari produk / barcode..."
+              className="h-9 w-full rounded-lg border border-neutral-200 bg-neutral-50 pr-3 pl-9 text-xs text-neutral-900 focus:border-brand-500 focus:outline-none md:text-sm dark:border-neutral-700 dark:bg-neutral-800 dark:text-white"
+            />
+          </div>
+          {exportButton}
+        </div>
+      </div>
 
       <ReportState
         loading={isLoading}
@@ -174,7 +273,7 @@ export function TopItemsReportTab({
       >
         <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
           <h3 className="mb-4 text-lg font-bold text-neutral-800 dark:text-neutral-200">
-            Top 10 Produk ({topItemsSort === 'qty' ? 'Kuantitas' : 'Profit'})
+            Top 10 Produk ({sortBy === 'qty' ? 'Kuantitas' : sortBy === 'profit' ? 'Profit' : 'Omzet'})
           </h3>
           <div className="h-[300px] w-full min-w-0 md:h-[400px]">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={250}>
@@ -192,7 +291,7 @@ export function TopItemsReportTab({
                 <XAxis
                   type="number"
                   tickFormatter={(val) => {
-                    if (topItemsSort === 'qty') return String(val);
+                    if (sortBy === 'qty') return String(val);
                     if (val >= 1000000) return `Rp${(val / 1000000).toFixed(1)}jt`;
                     if (val >= 1000) return `Rp${(val / 1000).toFixed(0)}k`;
                     return `Rp${val}`;
@@ -227,10 +326,18 @@ export function TopItemsReportTab({
                   isAnimationActive={false}
                 />
                 <Legend wrapperStyle={{ paddingTop: '10px' }} />
-                {topItemsSort === 'qty' ? (
+                {sortBy === 'qty' ? (
                   <Bar
                     dataKey="total_qty"
                     name="Qty Terjual"
+                    fill="#3b82f6"
+                    radius={[0, 4, 4, 0]}
+                    maxBarSize={25}
+                  />
+                ) : sortBy === 'sales' ? (
+                  <Bar
+                    dataKey="total_sales"
+                    name="Total Penjualan"
                     fill="#3b82f6"
                     radius={[0, 4, 4, 0]}
                     maxBarSize={25}
@@ -263,32 +370,47 @@ export function TopItemsReportTab({
             <table className="w-full">
               <thead className="border-b border-neutral-200/50 bg-white/50 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50">
                 <tr>
-                  <th className="w-16 px-4 py-4 text-center text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="w-14 px-3 py-3.5 text-center text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Rank
                   </th>
-                  <th className="px-4 py-4 text-left text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                  <th className="px-3 py-3.5 text-left text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                     Produk
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Qty Terjual
+                  <th className="px-3 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Stok
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Total Penjualan
+                  <th className="px-3 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Qty
                   </th>
-                  <th className="px-4 py-4 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                    Total Profit
+                  <th className="px-3 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Penjualan
+                  </th>
+                  <th className="px-3 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Profit
+                  </th>
+                  <th className="px-3 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Margin
+                  </th>
+                  <th className="px-3 py-3.5 text-right text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Porsi
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                 {pagedTopItems.map((item: TopSellingItem, index: number) => {
                   const rank = (page - 1) * ITEMS_PER_PAGE + index + 1;
+                  const isCritical =
+                    (item.current_stock ?? 0) <= 0 ||
+                    (item.days_of_supply !== null &&
+                      item.days_of_supply !== undefined &&
+                      item.days_of_supply < critDays);
+                  const searchKey = encodeURIComponent(item.barcode || item.nama_barang);
                   return (
                     <tr
                       key={`${item.inventory_id}-${rank}`}
-                      className="transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
+                      className="transition-colors hover:bg-neutral-50/70 dark:hover:bg-neutral-800/50"
                     >
-                      <td className="px-4 py-3.5 text-center">
+                      <td className="px-3 py-3 text-center">
                         <span
                           className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
                             rank === 1
@@ -303,24 +425,58 @@ export function TopItemsReportTab({
                           {rank}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5">
-                        <div className="font-medium text-neutral-900 dark:text-neutral-100">
-                          {item.nama_barang}
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={`/inventory?search=${searchKey}`}
+                            className="font-medium text-neutral-900 hover:underline dark:text-neutral-100"
+                          >
+                            {item.nama_barang}
+                          </Link>
+                          <IconExternalLink size={12} className="text-neutral-400" />
                         </div>
-                        {item.kategori && item.kategori !== '-' && (
-                          <div className="mt-0.5 text-xs text-neutral-500">{item.kategori}</div>
-                        )}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+                          {item.kategori && item.kategori !== '-' && <span>{item.kategori}</span>}
+                          {item.has_zero_cost && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                              HPP Rp 0
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td className="text-brand-600 dark:text-brand-400 px-4 py-3.5 text-right font-bold tabular-nums">
+                      <td className="px-3 py-3 text-right tabular-nums">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold ${
+                            isCritical
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+                              : 'text-neutral-700 dark:text-neutral-300'
+                          }`}
+                          title={
+                            item.days_of_supply !== null && item.days_of_supply !== undefined
+                              ? `Estimasi habis ~${item.days_of_supply} hari`
+                              : undefined
+                          }
+                        >
+                          {isCritical && <IconAlertTriangle size={12} />}
+                          {item.current_stock ?? 0}
+                        </span>
+                      </td>
+                      <td className="text-brand-600 dark:text-brand-400 px-3 py-3 text-right text-sm font-bold tabular-nums">
                         {item.total_qty}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
+                      <td className="px-3 py-3 text-right text-sm font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
                         {formatCurrency(item.total_sales)}
                       </td>
                       <td
-                        className={`px-4 py-3.5 text-right font-bold tabular-nums ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                        className={`px-3 py-3 text-right text-sm font-bold tabular-nums ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                       >
                         {formatCurrency(item.total_profit)}
+                      </td>
+                      <td className="px-3 py-3 text-right text-xs font-semibold text-neutral-700 tabular-nums dark:text-neutral-300">
+                        {(item.margin_pct ?? 0).toFixed(1)}%
+                      </td>
+                      <td className="px-3 py-3 text-right text-xs text-neutral-500 tabular-nums dark:text-neutral-400">
+                        {(item.revenue_share_pct ?? 0).toFixed(1)}%
                       </td>
                     </tr>
                   );
@@ -329,22 +485,23 @@ export function TopItemsReportTab({
               <tfoot className="border-t border-neutral-200 bg-neutral-50 font-bold dark:border-neutral-800 dark:bg-neutral-900">
                 <tr>
                   <td
-                    colSpan={2}
-                    className="px-4 py-4 text-sm text-neutral-900 dark:text-neutral-100"
+                    colSpan={3}
+                    className="px-3 py-3.5 text-sm text-neutral-900 dark:text-neutral-100"
                   >
                     Total Halaman Ini
                   </td>
-                  <td className="text-brand-600 dark:text-brand-400 px-4 py-4 text-right tabular-nums">
+                  <td className="text-brand-600 dark:text-brand-400 px-3 py-3.5 text-right text-sm tabular-nums">
                     {pageTotalQty}
                   </td>
-                  <td className="px-4 py-4 text-right text-neutral-900 tabular-nums dark:text-neutral-100">
+                  <td className="px-3 py-3.5 text-right text-sm text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatCurrency(pageTotalSales)}
                   </td>
                   <td
-                    className={`px-4 py-4 text-right tabular-nums ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`px-3 py-3.5 text-right text-sm tabular-nums ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     {formatCurrency(pageTotalProfit)}
                   </td>
+                  <td colSpan={2} />
                 </tr>
               </tfoot>
             </table>
@@ -353,6 +510,11 @@ export function TopItemsReportTab({
           <div className="block divide-y divide-neutral-100 lg:hidden dark:divide-neutral-800">
             {pagedTopItems.map((item: TopSellingItem, index: number) => {
               const rank = (page - 1) * ITEMS_PER_PAGE + index + 1;
+              const isCritical =
+                (item.current_stock ?? 0) <= 0 ||
+                (item.days_of_supply !== null &&
+                  item.days_of_supply !== undefined &&
+                  item.days_of_supply < critDays);
               return (
                 <div key={`${item.inventory_id}-${rank}`} className="flex gap-2 p-3 md:gap-3 md:p-4">
                   <div className="pt-0.5">
@@ -371,34 +533,53 @@ export function TopItemsReportTab({
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm leading-tight font-medium text-neutral-900 md:text-base dark:text-neutral-100">
-                      {item.nama_barang}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="truncate text-sm leading-tight font-medium text-neutral-900 md:text-base dark:text-neutral-100">
+                        {item.nama_barang}
+                      </div>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                          isCritical
+                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+                            : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
+                        }`}
+                      >
+                        Stok: {item.current_stock ?? 0}
+                      </span>
                     </div>
-                    <div className="mt-2 grid grid-cols-3 gap-1.5 border-t border-neutral-100 pt-2 md:mt-3 md:gap-2 md:pt-3 dark:border-neutral-800">
+                    <div className="mt-2 grid grid-cols-4 gap-1.5 border-t border-neutral-100 pt-2 dark:border-neutral-800">
                       <div>
-                        <div className="text-[8px] font-semibold text-neutral-500 uppercase md:text-[10px]">
+                        <div className="text-[9px] font-semibold text-neutral-500 uppercase">
                           Qty
                         </div>
-                        <div className="text-brand-600 dark:text-brand-400 text-xs font-bold tabular-nums md:text-sm">
+                        <div className="text-brand-600 dark:text-brand-400 text-xs font-bold tabular-nums">
                           {item.total_qty}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[8px] font-semibold text-neutral-500 uppercase md:text-[10px]">
+                        <div className="text-[9px] font-semibold text-neutral-500 uppercase">
                           Penjualan
                         </div>
-                        <div className="text-[10px] font-medium tabular-nums md:text-sm">
+                        <div className="text-[11px] font-medium tabular-nums">
                           {formatCurrency(item.total_sales)}
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="text-[8px] font-semibold text-neutral-500 uppercase md:text-[10px]">
+                      <div>
+                        <div className="text-[9px] font-semibold text-neutral-500 uppercase">
                           Profit
                         </div>
                         <div
-                          className={`text-[10px] font-bold tabular-nums md:text-sm ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                          className={`text-[11px] font-bold tabular-nums ${item.total_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                         >
                           {formatCurrency(item.total_profit)}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[9px] font-semibold text-neutral-500 uppercase">
+                          Margin
+                        </div>
+                        <div className="text-[11px] font-semibold tabular-nums">
+                          {(item.margin_pct ?? 0).toFixed(1)}%
                         </div>
                       </div>
                     </div>
@@ -412,27 +593,23 @@ export function TopItemsReportTab({
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-sm md:gap-2">
                 <div>
-                  <span className="mb-0.5 block text-[8px] text-neutral-500 uppercase md:mb-1 md:text-[10px]">
-                    Qty
-                  </span>
+                  <span className="mb-0.5 block text-[9px] text-neutral-500 uppercase">Qty</span>
                   <div className="text-brand-600 dark:text-brand-400 text-xs font-bold tabular-nums md:text-sm">
                     {pageTotalQty}
                   </div>
                 </div>
                 <div>
-                  <span className="mb-0.5 block text-[8px] text-neutral-500 uppercase md:mb-1 md:text-[10px]">
+                  <span className="mb-0.5 block text-[9px] text-neutral-500 uppercase">
                     Penjualan
                   </span>
-                  <div className="text-[10px] font-medium tabular-nums md:text-sm">
+                  <div className="text-xs font-medium tabular-nums md:text-sm">
                     {formatCurrency(pageTotalSales)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="mb-0.5 block text-[8px] text-neutral-500 uppercase md:mb-1 md:text-[10px]">
-                    Profit
-                  </span>
+                  <span className="mb-0.5 block text-[9px] text-neutral-500 uppercase">Profit</span>
                   <div
-                    className={`text-[10px] font-bold tabular-nums md:text-sm ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                    className={`text-xs font-bold tabular-nums md:text-sm ${pageTotalProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
                   >
                     {formatCurrency(pageTotalProfit)}
                   </div>

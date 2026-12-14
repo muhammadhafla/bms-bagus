@@ -22,6 +22,7 @@ vi.mock('@/lib/api/stockOpname', () => ({
   stockOpnameApi: {
     getById: vi.fn(),
     getItems: vi.fn(),
+    getUncountedItems: vi.fn(),
     submitForApproval: vi.fn(),
     approve: vi.fn(),
     reject: vi.fn(),
@@ -30,6 +31,22 @@ vi.mock('@/lib/api/stockOpname', () => ({
     deleteItem: vi.fn(),
     bulkDeleteItems: vi.fn(),
   },
+}));
+
+vi.mock('@/components/inventory/UncountedOpnamePanel', () => ({
+  UncountedOpnamePanel: ({
+    mode,
+    opnameId,
+    gudangId,
+  }: {
+    mode: string;
+    opnameId?: string;
+    gudangId?: string;
+  }) => (
+    <div data-testid="uncounted-opname-panel">
+      Uncounted Panel ({mode} / {opnameId} / {gudangId})
+    </div>
+  ),
 }));
 
 vi.mock('@/lib/api/stockAdjustment', () => ({
@@ -127,6 +144,29 @@ vi.mock('@/components/ui', () => ({
   Badge: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   AmbientLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Tabs: ({
+    items,
+    activeId,
+    onChange,
+  }: {
+    items: Array<{ id: string; label: string }>;
+    activeId: string;
+    onChange: (id: string) => void;
+  }) => (
+    <div role="tablist">
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={activeId === item.id}
+          onClick={() => onChange(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  ),
 }));
 
 vi.mock('@/components/role', () => ({
@@ -151,6 +191,22 @@ describe('StockOpnameDetailPage', () => {
     });
     (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: [],
+      error: null,
+    });
+    (stockOpnameApi.getUncountedItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        summary: {
+          total_eligible: 10,
+          counted_count: 8,
+          uncounted_count: 2,
+          total_uncounted_qty: 5,
+          total_estimated_value: 50000,
+        },
+        filtered_total: 2,
+        items: [],
+        limit: 1,
+        offset: 0,
+      },
       error: null,
     });
   });
@@ -536,5 +592,29 @@ describe('StockOpnameDetailPage', () => {
     await screen.findAllByText('Barang Pending');
     expect(screen.queryAllByLabelText('Pilih semua barang')).toHaveLength(0);
     expect(screen.queryAllByLabelText('Pilih Barang Pending')).toHaveLength(0);
+  });
+
+  it('displays coverage summary and switches to Belum Diopname tab', async () => {
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft', gudang_id: 'gdg-1', opname_date: '2026-12-14' },
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    await waitFor(() => {
+      expect(stockOpnameApi.getUncountedItems).toHaveBeenCalledWith({
+        gudangId: 'gdg-1',
+        opnameId: 'opname-1',
+        limit: 1,
+        offset: 0,
+      });
+    });
+
+    const uncountedTab = await screen.findByRole('tab', { name: 'Belum Diopname (2)' });
+    expect(screen.getByText('8/10 terhitung')).toBeTruthy();
+
+    fireEvent.click(uncountedTab);
+    expect(await screen.findByTestId('uncounted-opname-panel')).toBeTruthy();
   });
 });

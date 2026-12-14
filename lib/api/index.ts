@@ -27,6 +27,14 @@ export {
   type StockOpname,
   type StockOpnameItem,
   type StockOpnameWithProfile,
+  type UncountedOpnameItem,
+  type UncountedOpnameSummary,
+  type UncountedOpnameResult,
+  type GetUncountedOpnameParams,
+  type BulkAddOpnameMode,
+  type BulkAddOpnameItemsParams,
+  type BulkAddOpnameItemsResult,
+  type CreateFollowUpOpnameParams,
 } from './stockOpname';
 export { stockAdjustmentApi, type StockAdjustment } from './stockAdjustment';
 export {

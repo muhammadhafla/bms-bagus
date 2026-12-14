@@ -448,4 +448,147 @@ describe('stockOpnameApi', () => {
       expect(inMock).toHaveBeenCalledWith('id', ['item-1', 'item-2']);
     });
   });
+
+  describe('uncounted audit & bulkAddItems & createFollowUpOpname', () => {
+    it('calls get_uncounted_opname_items RPC with normalized parameters', async () => {
+      const mockResponse = {
+        summary: {
+          total_eligible: 10,
+          counted_count: 8,
+          uncounted_count: 2,
+          total_uncounted_qty: 15,
+          total_estimated_value: 250000,
+        },
+        filtered_total: 2,
+        items: [],
+        limit: 50,
+        offset: 0,
+      };
+      rpcMock.mockResolvedValue({ data: mockResponse, error: null });
+
+      const res = await stockOpnameApi.getUncountedItems({
+        gudangId: 'gdg-1',
+        opnameId: 'op-1',
+        dateFrom: '2026-12-01',
+        dateTo: '2026-12-14',
+        excludeOtherSessions: true,
+        includeNegative: true,
+        includeDiscontinued: false,
+        excludeCreatedAfterDateTo: true,
+        search: '  kopi  ',
+      });
+
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual(mockResponse);
+      expect(rpcMock).toHaveBeenCalledWith('get_uncounted_opname_items', {
+        p_gudang_id: 'gdg-1',
+        p_opname_id: 'op-1',
+        p_date_from: '2026-12-01',
+        p_date_to: '2026-12-14',
+        p_exclude_other_sessions: true,
+        p_include_negative: true,
+        p_include_discontinued: false,
+        p_exclude_created_after_date_to: true,
+        p_kategori_id: undefined,
+        p_search: 'kopi',
+        p_limit: 50,
+        p_offset: 0,
+      });
+    });
+
+    it('calls bulk_add_opname_items RPC with mode, reason, and note', async () => {
+      rpcMock.mockResolvedValue({
+        data: { success: true, inserted_count: 2, skipped_count: 1 },
+        error: null,
+      });
+
+      const res = await stockOpnameApi.bulkAddItems({
+        opnameId: 'op-1',
+        inventoryIds: ['inv-1', 'inv-2', 'inv-3'],
+        mode: 'zero_physical',
+        reason: 'hilang',
+        note: 'Tidak ada di rak',
+      });
+
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual({ success: true, inserted_count: 2, skipped_count: 1 });
+      expect(rpcMock).toHaveBeenCalledWith('bulk_add_opname_items', {
+        p_opname_id: 'op-1',
+        p_inventory_ids: ['inv-1', 'inv-2', 'inv-3'],
+        p_mode: 'zero_physical',
+        p_reason: 'hilang',
+        p_note: 'Tidak ada di rak',
+      });
+    });
+
+    it('creates follow-up draft opname and bulk-adds items in createFollowUpOpname()', async () => {
+      const insertMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'op-followup', gudang_id: 'gdg-1', status: 'draft' },
+            error: null,
+          }),
+        }),
+      });
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname') {
+          return { insert: insertMock };
+        }
+        return {};
+      });
+      rpcMock.mockResolvedValue({
+        data: { success: true, inserted_count: 3, skipped_count: 0 },
+        error: null,
+      });
+
+      const res = await stockOpnameApi.createFollowUpOpname({
+        gudangId: 'gdg-1',
+        opnameDate: '2026-12-14',
+        note: 'Audit susulan',
+        inventoryIds: ['inv-1', 'inv-2', 'inv-3'],
+        mode: 'zero_physical',
+        reason: 'hilang',
+      });
+
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual({
+        opname: { id: 'op-followup', gudang_id: 'gdg-1', status: 'draft' },
+        inserted_count: 3,
+        skipped_count: 0,
+      });
+      expect(rpcMock).toHaveBeenCalledWith('bulk_add_opname_items', {
+        p_opname_id: 'op-followup',
+        p_inventory_ids: ['inv-1', 'inv-2', 'inv-3'],
+        p_mode: 'zero_physical',
+        p_reason: 'hilang',
+        p_note: undefined,
+      });
+    });
+
+    it('propagates error when create() fails in createFollowUpOpname()', async () => {
+      const insertMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: null,
+            error: new Error('Create failed'),
+          }),
+        }),
+      });
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname') {
+          return { insert: insertMock };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.createFollowUpOpname({
+        gudangId: 'gdg-1',
+        inventoryIds: ['inv-1'],
+      });
+
+      expect(res.data).toBeNull();
+      expect(res.error?.message).toBe('Create failed');
+      expect(rpcMock).not.toHaveBeenCalled();
+    });
+  });
 });

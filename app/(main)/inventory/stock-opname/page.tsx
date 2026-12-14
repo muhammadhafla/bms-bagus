@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { StockOpnameWithProfile, stockOpnameApi } from '@/lib/api';
+import { UncountedOpnamePanel } from '@/components/inventory/UncountedOpnamePanel';
 import { gudangApi } from '@/lib/api/warehouse';
 import { Gudang } from '@/types/warehouse';
 import {
@@ -23,7 +24,7 @@ import dynamic from 'next/dynamic';
 
 const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ssr: false });
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Breadcrumb, Button, Badge, AmbientLayout, ModernPagination, Modal, SelectInput, TextInput } from '@/components/ui';
+import { Breadcrumb, Button, Badge, AmbientLayout, ModernPagination, Modal, SelectInput, TextInput, Tabs } from '@/components/ui';
 import { toast } from 'sonner';
 import { API_ERROR_MESSAGES, UI_MESSAGES, STOCK_OPNAME_MESSAGES } from '@/lib/constants';
 import { formatDateWIB } from '@/lib/utils';
@@ -59,6 +60,7 @@ export default function StockOpnameListPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  const [activeTab, setActiveTab] = useState<'list' | 'audit'>('list');
   const ITEMS_PER_PAGE = 20;
 
   // Modal State
@@ -202,6 +204,16 @@ export default function StockOpnameListPage() {
     }));
   }, [gudangList]);
 
+  const defaultAuditGudangId = useMemo(() => {
+    return (
+      selectedGudangFilter ||
+      profile?.default_gudang_id ||
+      gudangList.find((g) => g.is_default)?.id ||
+      gudangList[0]?.id ||
+      ''
+    );
+  }, [selectedGudangFilter, profile?.default_gudang_id, gudangList]);
+
   return (
     <AmbientLayout>
       <PullToRefresh
@@ -238,17 +250,19 @@ export default function StockOpnameListPage() {
 
               <div className="flex flex-wrap items-center gap-3">
                 {/* Gudang Filter */}
-                <div className="w-full sm:w-64">
-                  <SelectInput
-                    value={selectedGudangFilter}
-                    onChange={(val) => {
-                      setSelectedGudangFilter(val);
-                      setPage(1);
-                    }}
-                    options={gudangFilterOptions}
-                    className="w-full"
-                  />
-                </div>
+                {activeTab === 'list' && (
+                  <div className="w-full sm:w-64">
+                    <SelectInput
+                      value={selectedGudangFilter}
+                      onChange={(val) => {
+                        setSelectedGudangFilter(val);
+                        setPage(1);
+                      }}
+                      options={gudangFilterOptions}
+                      className="w-full"
+                    />
+                  </div>
+                )}
 
                 <Button
                   onClick={handleOpenCreateModal}
@@ -261,9 +275,29 @@ export default function StockOpnameListPage() {
                 </Button>
               </div>
             </div>
+
+            <div className="mt-3">
+              <Tabs
+                activeId={activeTab}
+                onChange={(id) => setActiveTab(id as 'list' | 'audit')}
+                items={[
+                  { id: 'list', label: 'Riwayat Opname' },
+                  { id: 'audit', label: 'Audit Belum Diopname' },
+                ]}
+              />
+            </div>
           </div>
 
           {/* Content Area */}
+          {activeTab === 'audit' ? (
+            <div className="animate-fade-in-up mb-6 flex-1 overflow-y-auto pr-0.5">
+              <UncountedOpnamePanel
+                mode="audit"
+                gudangId={defaultAuditGudangId}
+                gudangList={gudangList}
+              />
+            </div>
+          ) : (
           <div
             className="shadow-elevated animate-fade-in-up mb-6 flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60"
             style={{ animationDelay: '100ms' }}
@@ -463,6 +497,7 @@ export default function StockOpnameListPage() {
               </>
             )}
           </div>
+          )}
         </div>
 
         {/* Modal Buat Opname Baru */}

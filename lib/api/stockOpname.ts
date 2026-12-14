@@ -60,6 +60,79 @@ export interface StockOpnameItemWithInventory extends StockOpnameItem {
   } | null;
 }
 
+export interface UncountedOpnameItem {
+  inventory_id: string;
+  kode_barcode: string;
+  nama_barang: string;
+  unit: string | null;
+  id_kategori: string | null;
+  kategori_nama: string | null;
+  rak_lokasi: string | null;
+  stok_sistem: number;
+  harga_beli_terakhir: number;
+  estimasi_nilai: number;
+  is_discontinued: boolean;
+  created_at: string | null;
+  stock_updated_at: string | null;
+}
+
+export interface UncountedOpnameSummary {
+  total_eligible: number;
+  counted_count: number;
+  uncounted_count: number;
+  total_uncounted_qty: number;
+  total_estimated_value: number;
+}
+
+export interface UncountedOpnameResult {
+  summary: UncountedOpnameSummary;
+  filtered_total: number;
+  items: UncountedOpnameItem[];
+  limit: number;
+  offset: number;
+}
+
+export interface GetUncountedOpnameParams {
+  gudangId: string;
+  opnameId?: string | null;
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  excludeOtherSessions?: boolean;
+  includeNegative?: boolean;
+  includeDiscontinued?: boolean;
+  excludeCreatedAfterDateTo?: boolean;
+  kategoriId?: string | null;
+  search?: string | null;
+  limit?: number;
+  offset?: number;
+}
+
+export type BulkAddOpnameMode = 'zero_physical' | 'match_system';
+
+export interface BulkAddOpnameItemsParams {
+  opnameId: string;
+  inventoryIds: string[];
+  mode?: BulkAddOpnameMode;
+  reason?: string | null;
+  note?: string | null;
+}
+
+export interface BulkAddOpnameItemsResult {
+  success: boolean;
+  inserted_count: number;
+  skipped_count: number;
+}
+
+export interface CreateFollowUpOpnameParams {
+  gudangId: string;
+  opnameDate?: string;
+  note?: string | null;
+  inventoryIds: string[];
+  mode?: BulkAddOpnameMode;
+  reason?: string | null;
+  itemNote?: string | null;
+}
+
 export const stockOpnameApi = {
   async getAll(options?: { gudangId?: string }) {
     const result = await safeQuery<StockOpname[]>(async () => {
@@ -618,6 +691,84 @@ export const stockOpnameApi = {
       },
       { isMutation: true },
     );
+  },
+
+  async getUncountedItems(params: GetUncountedOpnameParams) {
+    return safeQuery<UncountedOpnameResult>(async () => {
+      const result = await supabase.rpc('get_uncounted_opname_items', {
+        p_gudang_id: params.gudangId,
+        p_opname_id: params.opnameId ?? undefined,
+        p_date_from: params.dateFrom || undefined,
+        p_date_to: params.dateTo || undefined,
+        p_exclude_other_sessions: params.excludeOtherSessions ?? false,
+        p_include_negative: params.includeNegative ?? false,
+        p_include_discontinued: params.includeDiscontinued ?? false,
+        p_exclude_created_after_date_to: params.excludeCreatedAfterDateTo ?? false,
+        p_kategori_id: params.kategoriId || undefined,
+        p_search: params.search?.trim() || undefined,
+        p_limit: params.limit ?? 50,
+        p_offset: params.offset ?? 0,
+      });
+      return {
+        data: result.data as unknown as UncountedOpnameResult | null,
+        error: result.error as Error | null,
+      };
+    });
+  },
+
+  async bulkAddItems(params: BulkAddOpnameItemsParams) {
+    return safeQuery<BulkAddOpnameItemsResult>(
+      async () => {
+        const result = await supabase.rpc('bulk_add_opname_items', {
+          p_opname_id: params.opnameId,
+          p_inventory_ids: params.inventoryIds,
+          p_mode: params.mode ?? 'zero_physical',
+          p_reason: params.reason ?? 'hilang',
+          p_note: params.note ?? undefined,
+        });
+        return {
+          data: result.data as unknown as BulkAddOpnameItemsResult | null,
+          error: result.error as Error | null,
+        };
+      },
+      { isMutation: true },
+    );
+  },
+
+  async createFollowUpOpname(params: CreateFollowUpOpnameParams) {
+    const createRes = await this.create({
+      gudang_id: params.gudangId,
+      opname_date: params.opnameDate,
+      note: params.note || undefined,
+    });
+
+    if (createRes.error || !createRes.data) {
+      return { data: null, error: createRes.error || new Error('Gagal membuat draft opname susulan') };
+    }
+
+    const bulkRes = await this.bulkAddItems({
+      opnameId: createRes.data.id,
+      inventoryIds: params.inventoryIds,
+      mode: params.mode ?? 'zero_physical',
+      reason: params.reason ?? 'hilang',
+      note: params.itemNote ?? undefined,
+    });
+
+    if (bulkRes.error || !bulkRes.data) {
+      return {
+        data: null,
+        error: bulkRes.error || new Error('Draft dibuat, namun gagal menambahkan daftar barang'),
+      };
+    }
+
+    return {
+      data: {
+        opname: createRes.data,
+        inserted_count: bulkRes.data.inserted_count,
+        skipped_count: bulkRes.data.skipped_count,
+      },
+      error: null,
+    };
   },
 };
 

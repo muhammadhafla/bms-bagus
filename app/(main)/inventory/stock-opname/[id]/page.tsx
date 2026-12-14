@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { debounce, formatDateWIB, normalizeBarcode } from '@/lib/utils';
-import { StockOpname, StockOpnameItem, stockOpnameApi } from '@/lib/api/stockOpname';
+import { StockOpname, StockOpnameItem, UncountedOpnameSummary, stockOpnameApi } from '@/lib/api/stockOpname';
+import { UncountedOpnamePanel } from '@/components/inventory/UncountedOpnamePanel';
 import { stockAdjustmentApi } from '@/lib/api/stockAdjustment';
 import {
   IconArrowLeft,
@@ -29,7 +30,7 @@ import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrSc
 import { Portal } from '@/components/ui/Portal';
 import SelectInput from '@/components/ui/SelectInput';
 import TextareaInput from '@/components/ui/TextareaInput';
-import { Button, Breadcrumb, Badge, Card, AmbientLayout } from '@/components/ui';
+import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs } from '@/components/ui';
 import { AdminOnly, RoleGuard } from '@/components/role';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 
@@ -84,6 +85,8 @@ export default function StockOpnameDetailPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showConfirmBulkDelete, setShowConfirmBulkDelete] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [activeTab, setActiveTab] = useState<'items' | 'uncounted'>('items');
+  const [coverageSummary, setCoverageSummary] = useState<UncountedOpnameSummary | null>(null);
 
   const addToast = ({ type, message }: { type: 'success' | 'error' | 'info'; message: string }) => {
     if (type === 'success') toast.success(message);
@@ -110,6 +113,20 @@ export default function StockOpnameDetailPage() {
 
       if (!opnameResult.error && opnameResult.data) {
         setOpname(opnameResult.data);
+        if (opnameResult.data.gudang_id && typeof stockOpnameApi.getUncountedItems === 'function') {
+          void stockOpnameApi
+            .getUncountedItems({
+              gudangId: opnameResult.data.gudang_id,
+              opnameId,
+              limit: 1,
+              offset: 0,
+            })
+            .then((covRes) => {
+              if (!covRes.error && covRes.data?.summary) {
+                setCoverageSummary(covRes.data.summary);
+              }
+            });
+        }
       } else if (opnameResult.error) {
         console.error('Error fetching opname:', opnameResult.error);
       }
@@ -159,6 +176,20 @@ export default function StockOpnameDetailPage() {
         if (!active) return;
         if (!opnameResult.error && opnameResult.data) {
           setOpname(opnameResult.data);
+          if (opnameResult.data.gudang_id && typeof stockOpnameApi.getUncountedItems === 'function') {
+            void stockOpnameApi
+              .getUncountedItems({
+                gudangId: opnameResult.data.gudang_id,
+                opnameId,
+                limit: 1,
+                offset: 0,
+              })
+              .then((covRes) => {
+                if (active && !covRes.error && covRes.data?.summary) {
+                  setCoverageSummary(covRes.data.summary);
+                }
+              });
+          }
         } else if (opnameResult.error) {
           console.error('Error fetching opname:', opnameResult.error);
         }
@@ -732,7 +763,7 @@ export default function StockOpnameDetailPage() {
       </div>
 
       {/* Summary Cards */}
-      <div className="mb-6 grid w-full grid-cols-3 gap-2 lg:gap-4">
+      <div className="mb-6 grid w-full grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-4">
         <div className="lg:shadow-elevated flex flex-col justify-center rounded-xl border border-neutral-200/50 bg-neutral-50/80 p-3 text-center lg:rounded-2xl lg:border-white/40 lg:bg-white/70 lg:p-4 lg:text-left lg:backdrop-blur-xl dark:border-neutral-700/50 dark:bg-neutral-800/80 lg:dark:border-white/10 lg:dark:bg-neutral-900/60">
           <div className="text-[10px] leading-tight font-medium text-neutral-500 lg:text-sm dark:text-neutral-400">
             Total Item
@@ -757,6 +788,23 @@ export default function StockOpnameDetailPage() {
             {items.filter((i) => i.difference < 0).reduce((sum, i) => sum + i.difference, 0)}
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('uncounted')}
+          className="bg-warning-50/80 dark:bg-warning-900/20 border-warning-100 dark:border-warning-800 lg:shadow-elevated flex flex-col justify-center rounded-xl border p-3 text-center transition-colors hover:bg-warning-100/70 lg:rounded-2xl lg:border-white/40 lg:bg-white/70 lg:p-4 lg:text-left lg:backdrop-blur-xl lg:hover:bg-white/90 lg:dark:border-white/10 lg:dark:bg-neutral-900/60"
+        >
+          <div className="text-warning-700 dark:text-warning-400 text-[10px] leading-tight font-medium lg:text-sm">
+            Belum Diopname
+          </div>
+          <div className="text-warning-700 dark:text-warning-400 mt-0.5 text-sm font-bold lg:mt-1 lg:text-2xl">
+            {coverageSummary ? coverageSummary.uncounted_count : '-'}
+          </div>
+          {coverageSummary && (
+            <div className="mt-0.5 text-[10px] text-neutral-500 lg:text-xs dark:text-neutral-400">
+              {coverageSummary.counted_count}/{coverageSummary.total_eligible} terhitung
+            </div>
+          )}
+        </button>
       </div>
 
       {/* Mobile Sticky Action Bar */}
@@ -843,6 +891,36 @@ export default function StockOpnameDetailPage() {
         </div>
       </div>
 
+      <div className="mb-4">
+        <Tabs
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id as 'items' | 'uncounted')}
+          items={[
+            { id: 'items', label: `Daftar Opname (${items.length})` },
+            {
+              id: 'uncounted',
+              label: coverageSummary
+                ? `Belum Diopname (${coverageSummary.uncounted_count})`
+                : 'Belum Diopname',
+            },
+          ]}
+        />
+      </div>
+
+      {activeTab === 'uncounted' ? (
+        <div className="mb-6">
+          <UncountedOpnamePanel
+            mode="session"
+            opnameId={opnameId}
+            gudangId={opname?.gudang_id || undefined}
+            opnameDate={opname?.opname_date}
+            isDraft={isDraft}
+            onItemsAdded={() => fetchData({ silent: true })}
+            onSummaryChange={setCoverageSummary}
+          />
+        </div>
+      ) : (
+        <>
       {isDraft && (
         <div className="sticky top-[72px] z-40 mb-6 flex flex-col gap-3 rounded-2xl border border-white/40 bg-white/70 p-2 shadow-sm backdrop-blur-xl lg:flex-row lg:gap-4 dark:border-white/10 dark:bg-neutral-900/60">
           <div className="relative max-w-xl flex-1">
@@ -1300,6 +1378,8 @@ export default function StockOpnameDetailPage() {
           </>
         )}
       </div>
+        </>
+      )}
 
       <div className="pb-32 lg:pb-0" />
 

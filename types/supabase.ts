@@ -3545,6 +3545,16 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      bulk_add_opname_items: {
+        Args: {
+          p_inventory_ids: string[]
+          p_mode?: string
+          p_note?: string
+          p_opname_id: string
+          p_reason?: string
+        }
+        Returns: Json
+      }
       bulk_approve_lembur: { Args: { p_ids: string[] }; Returns: number }
       bulk_review_pulang_awal: {
         Args: { p_ids: string[]; p_keputusan: string }
@@ -3707,6 +3717,10 @@ export type Database = {
           items_per_ticket: number
         }[]
       }
+      get_analytics_branches_v1: {
+        Args: { p_end_date?: string; p_start_date?: string }
+        Returns: Json
+      }
       get_analytics_busiest_hours: {
         Args: { p_end_date?: string; p_start_date?: string }
         Returns: {
@@ -3731,6 +3745,22 @@ export type Database = {
         }
         Returns: Json
       }
+      get_analytics_heatmap_v1: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_start_date?: string
+        }
+        Returns: Json
+      }
+      get_analytics_members_v1: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_start_date?: string
+        }
+        Returns: Json
+      }
       get_analytics_payment_methods: {
         Args: { p_end_date?: string; p_start_date?: string }
         Returns: {
@@ -3748,6 +3778,14 @@ export type Database = {
           total_profit: number
           total_sold: number
         }[]
+      }
+      get_analytics_promos_v1: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_start_date?: string
+        }
+        Returns: Json
       }
       get_analytics_returns: {
         Args: { p_end_date?: string; p_start_date?: string }
@@ -3796,26 +3834,17 @@ export type Database = {
           total_sold: number
         }[]
       }
+      get_analytics_suppliers_v1: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_start_date?: string
+        }
+        Returns: Json
+      }
       get_auth_user_default_gudang: {
         Args: Record<PropertyKey, never>
         Returns: string
-      }
-      get_available_return_items: {
-        Args: { p_supplier_id: string }
-        Returns: {
-          barcode: string
-          diskon: number
-          harga_beli: number
-          inventory_id: string
-          nama_barang: string
-          nomor_nota: string
-          pembelian_id: string
-          pembelian_item_id: string
-          qty_original: number
-          qty_remaining: number
-          qty_returned: number
-          tanggal_pembelian: string
-        }[]
       }
       get_available_return_credits: {
         Args: {
@@ -3834,6 +3863,23 @@ export type Database = {
           return_id: string
           sisa_nominal: number
           tanggal: string
+        }[]
+      }
+      get_available_return_items: {
+        Args: { p_supplier_id: string }
+        Returns: {
+          barcode: string
+          diskon: number
+          harga_beli: number
+          inventory_id: string
+          nama_barang: string
+          nomor_nota: string
+          pembelian_id: string
+          pembelian_item_id: string
+          qty_original: number
+          qty_remaining: number
+          qty_returned: number
+          tanggal_pembelian: string
         }[]
       }
       get_dashboard_stats: {
@@ -3913,6 +3959,10 @@ export type Database = {
           total_value: number
         }[]
       }
+      get_inventory_valuation_summary_v2: {
+        Args: { p_category_id?: string; p_gudang_id?: string }
+        Returns: Json
+      }
       get_inventory_value_paginated: {
         Args: { p_gudang_id?: string; p_limit?: number; p_page?: number }
         Returns: {
@@ -3923,6 +3973,30 @@ export type Database = {
           kategori: string
           nama_barang: string
           stok: number
+          total_value: number
+        }[]
+      }
+      get_inventory_value_v2: {
+        Args: {
+          p_category_id?: string
+          p_gudang_id?: string
+          p_limit?: number
+          p_page?: number
+          p_search?: string
+          p_sort_by?: string
+        }
+        Returns: {
+          barcode: string
+          harga_beli: number
+          harga_jual: number
+          has_zero_cost: boolean
+          id: string
+          kategori: string
+          nama_barang: string
+          potential_profit: number
+          stok: number
+          total_count: number
+          total_retail_value: number
           total_value: number
         }[]
       }
@@ -4029,6 +4103,15 @@ export type Database = {
           returned_qty: number
         }[]
       }
+      get_profit_reconciliation_v1: {
+        Args: {
+          p_category_id?: string
+          p_end_date?: string
+          p_gudang_id?: string
+          p_start_date?: string
+        }
+        Returns: Json
+      }
       get_profit_report: {
         Args: {
           p_category_id?: string
@@ -4114,6 +4197,40 @@ export type Database = {
           tipe: string
         }[]
       }
+      get_stock_mutations_summary_v1: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_search?: string
+          p_start_date?: string
+          p_tipe?: string
+        }
+        Returns: Json
+      }
+      get_stock_mutations_v2: {
+        Args: {
+          p_end_date?: string
+          p_gudang_id?: string
+          p_limit?: number
+          p_page?: number
+          p_search?: string
+          p_start_date?: string
+          p_tipe?: string
+        }
+        Returns: {
+          barcode: string
+          created_at: string
+          direction: string
+          gudang_nama: string
+          id: string
+          inventory_id: string
+          nama_barang: string
+          qty: number
+          qty_mutation: number
+          referensi: string
+          tipe: string
+        }[]
+      }
       get_system_config: {
         Args: { p_default?: string; p_key: string }
         Returns: string
@@ -4158,6 +4275,54 @@ export type Database = {
           total_qty: number
           total_sales: number
         }[]
+      }
+      get_top_selling_items_v3: {
+        Args: {
+          p_category_id?: string
+          p_end_date?: string
+          p_gudang_id?: string
+          p_limit?: number
+          p_page?: number
+          p_search?: string
+          p_sort_by?: string
+          p_start_date?: string
+          p_stock_filter?: string
+        }
+        Returns: {
+          barcode: string
+          current_stock: number
+          days_of_supply: number
+          grand_total_profit: number
+          grand_total_qty: number
+          grand_total_sales: number
+          has_zero_cost: boolean
+          inventory_id: string
+          kategori: string
+          margin_pct: number
+          nama_barang: string
+          revenue_share_pct: number
+          total_count: number
+          total_profit: number
+          total_qty: number
+          total_sales: number
+        }[]
+      }
+      get_uncounted_opname_items: {
+        Args: {
+          p_date_from?: string
+          p_date_to?: string
+          p_exclude_created_after_date_to?: boolean
+          p_exclude_other_sessions?: boolean
+          p_gudang_id: string
+          p_include_discontinued?: boolean
+          p_include_negative?: boolean
+          p_kategori_id?: string
+          p_limit?: number
+          p_offset?: number
+          p_opname_id?: string
+          p_search?: string
+        }
+        Returns: Json
       }
       get_warehouse_stock_summary: {
         Args: Record<PropertyKey, never>
@@ -4925,3 +5090,4 @@ export const Constants = {
     },
   },
 } as const
+

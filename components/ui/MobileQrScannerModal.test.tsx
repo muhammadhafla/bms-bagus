@@ -87,6 +87,7 @@ describe('MobileQrScannerModal', () => {
 
   let rafCallbacks: Array<(ts: number) => void> = [];
   let trackStopMock: ReturnType<typeof vi.fn>;
+  let applyConstraintsMock: ReturnType<typeof vi.fn>;
   let detectMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -99,6 +100,7 @@ describe('MobileQrScannerModal', () => {
     html5GetCamerasMock.mockResolvedValue([{ id: 'cam-1', label: 'Back Camera' }]);
 
     trackStopMock = vi.fn();
+    applyConstraintsMock = vi.fn().mockResolvedValue(undefined);
     detectMock = vi.fn().mockResolvedValue([]);
 
     Object.defineProperty(HTMLVideoElement.prototype, 'play', {
@@ -136,8 +138,9 @@ describe('MobileQrScannerModal', () => {
           getVideoTracks: () => [
             {
               stop: trackStopMock,
+              applyConstraints: applyConstraintsMock,
               getSettings: () => ({ deviceId: 'cam-1' }),
-              getCapabilities: () => ({ torch: true }),
+              getCapabilities: () => ({ torch: true, zoom: { min: 1, max: 4 } }),
             },
           ],
         }),
@@ -290,6 +293,63 @@ describe('MobileQrScannerModal', () => {
     });
     // Duplicate shouldn't increment scan count
     expect(screen.getByTestId('scanner-scan-count')).toHaveTextContent('1 terpindai');
+    expect(screen.getByTestId('recent-scans-tray')).toHaveTextContent('Item A masuk');
+    expect(screen.getByTestId('recent-scans-tray')).toHaveTextContent('×1');
+  });
+
+  it('toggles quick zoom 1x/2x when supported by native track capabilities', async () => {
+    installMockBarcodeDetector(['qr_code']);
+
+    render(<MobileQrScannerModal onClose={vi.fn()} onScan={vi.fn()} />);
+
+    const zoomBtn = await screen.findByRole('button', { name: /Ubah zoom kamera/i });
+    expect(zoomBtn).toHaveTextContent('1×');
+
+    fireEvent.click(zoomBtn);
+
+    await waitFor(() => {
+      expect(applyConstraintsMock).toHaveBeenCalledWith({
+        advanced: [{ zoom: 2 }],
+      });
+      expect(zoomBtn).toHaveTextContent('2×');
+    });
+  });
+
+  it('triggers onManualInput from Ketik Manual and from not_found banner Cari action', async () => {
+    delete (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector;
+    const onManualInput = vi.fn();
+    const onScan = vi
+      .fn()
+      .mockResolvedValue({ status: 'not_found', message: 'QR "UNKNOWN-99" tidak ditemukan' });
+
+    render(
+      <MobileQrScannerModal
+        onClose={vi.fn()}
+        onScan={onScan}
+        onManualInput={onManualInput}
+        defaultMode="continuous"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(html5SuccessCallbackRef.current).not.toBeNull();
+    });
+
+    await act(async () => {
+      html5SuccessCallbackRef.current?.('UNKNOWN-99');
+    });
+
+    const cariBtn = await screen.findByRole('button', { name: /Cari/i });
+    fireEvent.click(cariBtn);
+
+    await waitFor(() => {
+      expect(onManualInput).toHaveBeenCalledWith('UNKNOWN-99');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Ketik Manual/i }));
+    await waitFor(() => {
+      expect(onManualInput).toHaveBeenCalledWith(undefined);
+    });
   });
 
   it('stops camera stream on visibilitychange hidden and unmount', async () => {

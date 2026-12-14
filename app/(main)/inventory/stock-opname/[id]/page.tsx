@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
+import { SharedBarcodeSearch, SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
 import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 import { Portal } from '@/components/ui/Portal';
 import SelectInput from '@/components/ui/SelectInput';
@@ -86,7 +86,7 @@ export default function StockOpnameDetailPage() {
     else if (type === 'error') toast.error(message);
     else toast.info(message);
   };
-  const addSearchRef = useRef<HTMLInputElement>(null);
+  const addSearchRef = useRef<SharedBarcodeSearchRef>(null);
   const addingInventoryIdsRef = useRef<Set<string>>(new Set());
 
   const fetchData = useCallback(
@@ -678,6 +678,7 @@ export default function StockOpnameDetailPage() {
         <div className="sticky top-[72px] z-40 mb-6 flex flex-col gap-3 rounded-2xl border border-white/40 bg-white/70 p-2 shadow-sm backdrop-blur-xl lg:flex-row lg:gap-4 dark:border-white/10 dark:bg-neutral-900/60">
           <div className="relative max-w-xl flex-1">
             <SharedBarcodeSearch
+              ref={addSearchRef}
               onItemSelected={addItemToOpname}
               allowCreateNew={false}
               filterPredicate={(inventoryItem: import('@/types/inventory').InventoryItem) => !items.map((i) => i.inventory_id).includes(inventoryItem.id)}
@@ -740,7 +741,13 @@ export default function StockOpnameDetailPage() {
             </p>
             {isDraft && (
               <Button
-                onClick={() => addSearchRef.current?.focus()}
+                onClick={() => {
+                  if (addSearchRef.current?.openCameraScanner) {
+                    addSearchRef.current.openCameraScanner();
+                  } else {
+                    addSearchRef.current?.focus();
+                  }
+                }}
                 className="shadow-brand h-12 rounded-xl px-6"
               >
                 <IconBarcode size={20} className="mr-2" />

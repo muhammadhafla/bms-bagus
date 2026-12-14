@@ -8,12 +8,18 @@ import {
   IconCamera,
   IconCameraRotate,
   IconCheck,
+  IconChevronDown,
+  IconChevronUp,
+  IconKeyboard,
   IconQrcode,
   IconRepeat,
   IconScan,
+  IconSearch,
   IconX,
+  IconZoomIn,
 } from '@tabler/icons-react';
 import { Button } from '@/components/ui/Button/Button';
+import { Portal } from '@/components/ui/Portal';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useHaptic } from '@/hooks/useHaptic';
 import { playScanErrorBeep, playScanSuccessBeep } from '@/lib/utils/scannerBeep';
@@ -40,12 +46,19 @@ export interface MobileQrScannerModalProps {
     decodedText: string,
     mode: ScannerMode,
   ) => Promise<ScanResultFeedback | void> | ScanResultFeedback | void;
+  onManualInput?: (prefillCode?: string) => void;
   title?: string;
   subtitle?: string;
   defaultMode?: ScannerMode;
   allowModeToggle?: boolean;
   formats?: CameraScanFormat[];
   cooldownMs?: number;
+}
+
+interface RecentScanItem {
+  code: string;
+  message: string;
+  count: number;
 }
 
 interface NativeDetectedBarcode {
@@ -114,9 +127,22 @@ function isPermissionDeniedError(err: unknown): boolean {
   );
 }
 
+function extractZoomRange(caps: unknown): { min: number; max: number } | null {
+  if (!caps || typeof caps !== 'object' || !('zoom' in caps)) return null;
+  const zoom = (caps as { zoom?: unknown }).zoom;
+  if (!zoom || typeof zoom !== 'object') return null;
+  const { min, max } = zoom as { min?: unknown; max?: unknown };
+  if (typeof max !== 'number' || max < 1.5) return null;
+  return {
+    min: typeof min === 'number' && min > 0 ? min : 1,
+    max,
+  };
+}
+
 export function MobileQrScannerModal({
   onClose,
   onScan,
+  onManualInput,
   title = 'Pindai QR Code',
   subtitle = 'Arahkan kamera ke QR Code pada label',
   defaultMode = 'single',
@@ -135,15 +161,21 @@ export function MobileQrScannerModal({
   const [selectedCameraId, setSelectedCameraId] = useState<string>('');
   const [hasTorch, setHasTorch] = useState(false);
   const [isTorchOn, setIsTorchOn] = useState(false);
+  const [zoomRange, setZoomRange] = useState<{ min: number; max: number } | null>(null);
+  const [isZoomed, setIsZoomed] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [activeEngine, setActiveEngine] = useState<'native' | 'html5' | null>(null);
   const [scanCount, setScanCount] = useState(0);
   const [lastFeedback, setLastFeedback] = useState<ScanResultFeedback | null>(null);
+  const [lastRawCode, setLastRawCode] = useState<string | null>(null);
+  const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
 
   const modeRef = useRef<ScannerMode>(defaultMode);
   const onScanRef = useRef(onScan);
   const onCloseRef = useRef(onClose);
+  const onManualInputRef = useRef(onManualInput);
   const hapticRef = useRef(haptic);
   const formatsRef = useRef(formats);
 
@@ -161,6 +193,7 @@ export function MobileQrScannerModal({
 
   onScanRef.current = onScan;
   onCloseRef.current = onClose;
+  onManualInputRef.current = onManualInput;
   hapticRef.current = haptic;
   formatsRef.current = formats;
 
@@ -216,6 +249,8 @@ export function MobileQrScannerModal({
       if (isMountedRef.current) {
         setIsTorchOn(false);
         setHasTorch(false);
+        setZoomRange(null);
+        setIsZoomed(false);
       }
     }
   }, []);
@@ -249,11 +284,24 @@ export function MobileQrScannerModal({
           hapticRef.current.success();
           playScanSuccessBeep();
           setScanCount((prev) => prev + 1);
+          setRecentScans((prev) => {
+            const existing = prev.find((item) => item.code === code);
+            if (existing) {
+              const updated: RecentScanItem = {
+                code,
+                message: feedback.message,
+                count: existing.count + 1,
+              };
+              return [updated, ...prev.filter((item) => item.code !== code)].slice(0, 5);
+            }
+            return [{ code, message: feedback.message, count: 1 }, ...prev].slice(0, 5);
+          });
         } else {
           hapticRef.current.heavy();
           playScanErrorBeep();
         }
 
+        setLastRawCode(code);
         setLastFeedback(feedback);
 
         if (feedbackTimerRef.current) {
@@ -271,12 +319,14 @@ export function MobileQrScannerModal({
         feedbackTimerRef.current = setTimeout(() => {
           if (isMountedRef.current) {
             setLastFeedback(null);
+            setLastRawCode(null);
           }
         }, 2600);
       } catch (err) {
         if (!isMountedRef.current) return;
         hapticRef.current.heavy();
         playScanErrorBeep();
+        setLastRawCode(code);
         setLastFeedback({
           status: 'error',
           message: err instanceof Error ? err.message : 'Gagal memproses hasil scan.',
@@ -381,11 +431,15 @@ export function MobileQrScannerModal({
 
       try {
         const caps = scanner.getRunningTrackCapabilities?.();
-        if (isMountedRef.current && caps && 'torch' in caps) {
-          setHasTorch(true);
+        if (isMountedRef.current) {
+          setHasTorch(Boolean(caps && 'torch' in caps));
+          setZoomRange(extractZoomRange(caps));
         }
       } catch {
-        if (isMountedRef.current) setHasTorch(false);
+        if (isMountedRef.current) {
+          setHasTorch(false);
+          setZoomRange(null);
+        }
       }
     },
     [handleDecodedText, readerId, stopScanner],
@@ -480,10 +534,13 @@ export function MobileQrScannerModal({
             setSelectedCameraId(settings.deviceId);
           }
           const caps = videoTrack.getCapabilities?.() as
-            | (MediaTrackCapabilities & { torch?: boolean })
+            | (MediaTrackCapabilities & { torch?: boolean; zoom?: unknown })
             | undefined;
-          if (caps && 'torch' in caps && isMountedRef.current) {
-            setHasTorch(Boolean(caps.torch));
+          if (caps && isMountedRef.current) {
+            if ('torch' in caps) {
+              setHasTorch(Boolean(caps.torch));
+            }
+            setZoomRange(extractZoomRange(caps));
           }
         } catch {
           // ignore capability read failure
@@ -614,30 +671,64 @@ export function MobileQrScannerModal({
     [startHtml5Scanner, startNativeScanner, stopScanner],
   );
 
-  const toggleTorch = async () => {
-    if (!hasTorch) return;
-    const nextState = !isTorchOn;
-    try {
+  const applyVideoConstraint = useCallback(
+    async (constraint: Record<string, unknown>): Promise<boolean> => {
       if (activeEngine === 'native' && mediaStreamRef.current) {
         const track = mediaStreamRef.current.getVideoTracks()[0];
         if (track?.applyConstraints) {
           await track.applyConstraints({
-            advanced: [
-              { torch: nextState } as unknown as MediaTrackConstraintSet,
-            ],
+            advanced: [constraint as unknown as MediaTrackConstraintSet],
           });
-          setIsTorchOn(nextState);
+          return true;
         }
       } else if (html5ScannerRef.current?.applyVideoConstraints) {
         await html5ScannerRef.current.applyVideoConstraints({
-          advanced: [{ torch: nextState } as unknown as MediaTrackConstraintSet],
+          advanced: [constraint as unknown as MediaTrackConstraintSet],
         });
+        return true;
+      }
+      return false;
+    },
+    [activeEngine],
+  );
+
+  const toggleTorch = async () => {
+    if (!hasTorch) return;
+    const nextState = !isTorchOn;
+    try {
+      const applied = await applyVideoConstraint({ torch: nextState });
+      if (applied) {
         setIsTorchOn(nextState);
       }
     } catch (err) {
       console.warn('Torch toggle failed:', err);
     }
   };
+
+  const toggleZoom = async () => {
+    if (!zoomRange) return;
+    const nextZoomed = !isZoomed;
+    const targetZoom = nextZoomed ? Math.min(2, zoomRange.max) : zoomRange.min;
+    try {
+      const applied = await applyVideoConstraint({ zoom: targetZoom });
+      if (applied) {
+        setIsZoomed(nextZoomed);
+      }
+    } catch (err) {
+      console.warn('Zoom toggle failed:', err);
+    }
+  };
+
+  const handleManualInput = useCallback(
+    (prefillCode?: string) => {
+      if (!onManualInputRef.current) return;
+      runSeqRef.current += 1;
+      void stopScanner().finally(() => {
+        onManualInputRef.current?.(prefillCode);
+      });
+    },
+    [stopScanner],
+  );
 
   const switchCamera = () => {
     if (cameras.length <= 1) return;
@@ -701,229 +792,326 @@ export function MobileQrScannerModal({
   })();
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mobile-qr-scanner-title"
-      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm sm:p-4"
-    >
-      <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900 text-white shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-neutral-800 px-4 py-3.5 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="bg-brand-600/20 text-brand-400 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
-              <IconQrcode size={20} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2
-                  id="mobile-qr-scanner-title"
-                  className="truncate text-sm font-bold text-white"
-                >
-                  {title}
-                </h2>
-                {mode === 'continuous' && scanCount > 0 && (
-                  <span
-                    data-testid="scanner-scan-count"
-                    className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-300 tabular-nums"
+    <Portal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-qr-scanner-title"
+        className="animate-fade-in fixed inset-0 z-[100] flex flex-col bg-neutral-950 sm:items-center sm:justify-center sm:bg-black/85 sm:p-4 sm:backdrop-blur-sm"
+      >
+        <div className="relative flex h-full w-full flex-col overflow-hidden bg-neutral-950 text-white sm:h-auto sm:max-h-[90vh] sm:max-w-md sm:rounded-3xl sm:border sm:border-neutral-800 sm:bg-neutral-900 sm:shadow-2xl">
+          {/* Header */}
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-800/90 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 sm:px-5 sm:pt-3.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="bg-brand-600/20 text-brand-400 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+                <IconQrcode size={20} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2
+                    id="mobile-qr-scanner-title"
+                    className="truncate text-sm font-bold text-white"
                   >
-                    {scanCount} terpindai
-                  </span>
+                    {title}
+                  </h2>
+                  {mode === 'continuous' && scanCount > 0 && (
+                    <span
+                      data-testid="scanner-scan-count"
+                      className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-300 tabular-nums"
+                    >
+                      {scanCount} terpindai
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-xs text-neutral-400">{subtitle}</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleClose}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20 active:scale-95"
+              aria-label="Tutup pemindai kamera"
+            >
+              <IconX size={20} />
+            </button>
+          </div>
+
+          {/* Mode Toggle Bar */}
+          {allowModeToggle && (
+            <div className="shrink-0 border-b border-neutral-800/80 bg-neutral-950/90 px-4 py-2.5 sm:px-5">
+              <div
+                role="group"
+                aria-label="Pilih mode scan"
+                className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/5 p-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('single')}
+                  aria-pressed={mode === 'single'}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    mode === 'single'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'text-neutral-300 hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <IconScan size={15} className="shrink-0" />
+                  <span>Sekali Scan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('continuous')}
+                  aria-pressed={mode === 'continuous'}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    mode === 'continuous'
+                      ? 'bg-brand-600 text-white shadow-sm'
+                      : 'text-neutral-300 hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <IconRepeat size={15} className="shrink-0" />
+                  <span>Scan Beruntun</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Camera Viewport */}
+          <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-black sm:min-h-[340px] sm:flex-none">
+            {cameraError ? (
+              <div className="flex flex-col items-center justify-center p-6 text-center">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/20 text-rose-400">
+                  <IconAlertCircle size={28} />
+                </div>
+                <p className="mb-1 text-sm font-semibold text-rose-200">
+                  Gagal Mengakses Kamera
+                </p>
+                <p className="mb-4 max-w-xs text-xs text-neutral-400">{cameraError}</p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    void startScanner(selectedCameraId || undefined);
+                  }}
+                  leftIcon={<IconCamera size={14} />}
+                >
+                  Coba Akses Lagi
+                </Button>
+              </div>
+            ) : (
+              <>
+                {/* Native BarcodeDetector video surface */}
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  autoPlay
+                  className={`h-full w-full object-cover sm:h-[340px] ${
+                    activeEngine === 'html5' ? 'hidden' : 'block'
+                  }`}
+                />
+
+                {/* Lazy html5-qrcode fallback mount */}
+                <div
+                  id={readerId}
+                  className={`w-full ${
+                    activeEngine === 'html5' ? 'h-full min-h-[340px]' : 'hidden'
+                  }`}
+                />
+
+                {/* Viewfinder Reticle Overlay */}
+                {!isInitializing && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div
+                      className={`border-brand-400/85 relative rounded-2xl border-2 shadow-[0_0_0_9999px_rgba(0,0,0,0.48)] ${
+                        isQrOnly ? 'h-56 w-56 sm:h-60 sm:w-60' : 'h-44 w-64'
+                      }`}
+                    >
+                      <div className="bg-brand-400 absolute inset-x-2 top-0 h-0.5 animate-pulse shadow-[0_0_8px_#38bdf8] transition-all" />
+                      <div className="absolute -top-1 -left-1 h-4 w-4 rounded-tl border-t-2 border-l-2 border-white" />
+                      <div className="absolute -top-1 -right-1 h-4 w-4 rounded-tr border-t-2 border-r-2 border-white" />
+                      <div className="absolute -bottom-1 -left-1 h-4 w-4 rounded-bl border-b-2 border-l-2 border-white" />
+                      <div className="absolute -right-1 -bottom-1 h-4 w-4 rounded-br border-r-2 border-b-2 border-white" />
+                    </div>
+                  </div>
+                )}
+
+                {/* Live Feedback Banner (Top of viewport so it never collides with bottom floating pills) */}
+                {lastFeedback && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={`absolute inset-x-4 top-4 z-10 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold shadow-lg backdrop-blur-md ${
+                      lastFeedback.status === 'not_found' && onManualInput && lastRawCode
+                        ? 'pointer-events-auto'
+                        : 'pointer-events-none'
+                    } ${feedbackBannerClasses}`}
+                  >
+                    {lastFeedback.status === 'success' ? (
+                      <IconCheck size={16} className="shrink-0" />
+                    ) : (
+                      <IconAlertCircle size={16} className="shrink-0" />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">{lastFeedback.message}</span>
+                    {lastFeedback.status === 'not_found' &&
+                      onManualInput &&
+                      lastRawCode && (
+                        <button
+                          type="button"
+                          onClick={() => handleManualInput(lastRawCode)}
+                          className="flex shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-white/25 active:scale-95"
+                        >
+                          <IconSearch size={12} />
+                          <span>Cari</span>
+                        </button>
+                      )}
+                  </div>
+                )}
+
+                {/* Floating Camera Controls (Switch Camera, Torch, Quick Zoom) */}
+                {!isInitializing && (cameras.length > 1 || hasTorch || zoomRange) && (
+                  <div className="absolute inset-x-4 bottom-4 z-10 flex flex-wrap items-center justify-center gap-2">
+                    {cameras.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={switchCamera}
+                        className="flex items-center gap-1.5 rounded-full border border-white/20 bg-black/65 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/80 active:scale-95"
+                      >
+                        <IconCameraRotate size={16} className="shrink-0" />
+                        <span>Ganti Kamera</span>
+                      </button>
+                    )}
+
+                    {hasTorch && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void toggleTorch();
+                        }}
+                        className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold backdrop-blur-md transition-colors active:scale-95 ${
+                          isTorchOn
+                            ? 'border-amber-400 bg-amber-500 text-neutral-950 hover:bg-amber-400'
+                            : 'border-white/20 bg-black/65 text-white hover:bg-black/80'
+                        }`}
+                      >
+                        {isTorchOn ? (
+                          <IconBoltOff size={16} className="shrink-0" />
+                        ) : (
+                          <IconBolt size={16} className="shrink-0" />
+                        )}
+                        <span>{isTorchOn ? 'Matikan Senter' : 'Nyalakan Senter'}</span>
+                      </button>
+                    )}
+
+                    {zoomRange && (
+                      <button
+                        type="button"
+                        aria-label="Ubah zoom kamera"
+                        aria-pressed={isZoomed}
+                        onClick={() => {
+                          void toggleZoom();
+                        }}
+                        className={`flex items-center gap-1 rounded-full border px-3.5 py-2 text-xs font-semibold tabular-nums backdrop-blur-md transition-colors active:scale-95 ${
+                          isZoomed
+                            ? 'border-brand-400 bg-brand-600 text-white hover:bg-brand-500'
+                            : 'border-white/20 bg-black/65 text-white hover:bg-black/80'
+                        }`}
+                      >
+                        <IconZoomIn size={16} className="shrink-0" />
+                        <span>{isZoomed ? '2×' : '1×'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Loading Indicator */}
+                {isInitializing && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/75">
+                    <div className="border-brand-500 h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
+                    <span className="mt-3 text-xs font-medium text-neutral-300">
+                      Menyiapkan kamera...
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Continuous Mode Mini Recent-Scans Tray */}
+          {mode === 'continuous' && recentScans.length > 0 && (
+            <div
+              data-testid="recent-scans-tray"
+              className="shrink-0 border-t border-neutral-800/80 bg-neutral-900/95 px-4 py-2 sm:px-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold tracking-wide text-neutral-400 uppercase">
+                  Terbaru Terpindai
+                </span>
+                {recentScans.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowHistory((prev) => !prev)}
+                    className="flex items-center gap-1 text-[11px] font-medium text-neutral-300 hover:text-white"
+                  >
+                    <span>{showHistory ? 'Ringkas' : `Lihat semua (${recentScans.length})`}</span>
+                    {showHistory ? <IconChevronDown size={13} /> : <IconChevronUp size={13} />}
+                  </button>
                 )}
               </div>
-              <p className="truncate text-[11px] text-neutral-400">{subtitle}</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            className="shrink-0 rounded-xl p-1.5 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white"
-            aria-label="Tutup pemindai kamera"
-          >
-            <IconX size={20} />
-          </button>
-        </div>
-
-        {/* Mode Toggle Bar */}
-        {allowModeToggle && (
-          <div className="flex items-center justify-between gap-2 border-b border-neutral-800/80 bg-neutral-950/60 px-4 py-2">
-            <span className="text-[11px] font-medium text-neutral-400">Mode Scan:</span>
-            <div
-              role="group"
-              aria-label="Pilih mode scan"
-              className="inline-flex rounded-xl border border-neutral-800 bg-neutral-900 p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => handleModeChange('single')}
-                aria-pressed={mode === 'single'}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  mode === 'single'
-                    ? 'bg-brand-600 text-white shadow-sm'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                <IconScan size={13} />
-                <span>Sekali Scan</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeChange('continuous')}
-                aria-pressed={mode === 'continuous'}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  mode === 'continuous'
-                    ? 'bg-brand-600 text-white shadow-sm'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                <IconRepeat size={13} />
-                <span>Scan Beruntun</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Camera Viewport */}
-        <div className="relative flex min-h-[320px] flex-col items-center justify-center overflow-hidden bg-black">
-          {cameraError ? (
-            <div className="flex flex-col items-center justify-center p-6 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/20 text-rose-400">
-                <IconAlertCircle size={28} />
-              </div>
-              <p className="mb-1 text-sm font-semibold text-rose-200">
-                Gagal Mengakses Kamera
-              </p>
-              <p className="mb-4 max-w-xs text-xs text-neutral-400">{cameraError}</p>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  void startScanner(selectedCameraId || undefined);
-                }}
-                leftIcon={<IconCamera size={14} />}
-              >
-                Coba Akses Lagi
-              </Button>
-            </div>
-          ) : (
-            <>
-              {/* Native BarcodeDetector video surface */}
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                autoPlay
-                className={`h-[320px] w-full object-cover ${
-                  activeEngine === 'html5' ? 'hidden' : 'block'
-                }`}
-              />
-
-              {/* Lazy html5-qrcode fallback mount */}
-              <div
-                id={readerId}
-                className={`w-full ${
-                  activeEngine === 'html5' ? 'min-h-[320px]' : 'hidden'
-                }`}
-              />
-
-              {/* Viewfinder Reticle Overlay */}
-              {!isInitializing && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div className="mt-1 space-y-1">
+                {(showHistory ? recentScans : recentScans.slice(0, 1)).map((item) => (
                   <div
-                    className={`border-brand-400/80 relative rounded-2xl border-2 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] ${
-                      isQrOnly ? 'h-56 w-56' : 'h-44 w-64'
-                    }`}
+                    key={item.code}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2.5 py-1 text-xs"
                   >
-                    <div className="bg-brand-400 absolute inset-x-2 top-0 h-0.5 animate-pulse shadow-[0_0_8px_#38bdf8] transition-all" />
-                    <div className="absolute -top-1 -left-1 h-4 w-4 rounded-tl border-t-2 border-l-2 border-white" />
-                    <div className="absolute -top-1 -right-1 h-4 w-4 rounded-tr border-t-2 border-r-2 border-white" />
-                    <div className="absolute -bottom-1 -left-1 h-4 w-4 rounded-bl border-b-2 border-l-2 border-white" />
-                    <div className="absolute -right-1 -bottom-1 h-4 w-4 rounded-br border-r-2 border-b-2 border-white" />
+                    <span className="truncate font-medium text-neutral-100">
+                      {item.message}
+                    </span>
+                    <span className="shrink-0 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-bold text-emerald-300 tabular-nums">
+                      ×{item.count}
+                    </span>
                   </div>
-                </div>
-              )}
-
-              {/* Live Feedback Banner */}
-              {lastFeedback && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className={`pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur-md ${feedbackBannerClasses}`}
-                >
-                  {lastFeedback.status === 'success' ? (
-                    <IconCheck size={16} className="shrink-0" />
-                  ) : (
-                    <IconAlertCircle size={16} className="shrink-0" />
-                  )}
-                  <span className="truncate">{lastFeedback.message}</span>
-                </div>
-              )}
-
-              {/* Loading Indicator */}
-              {isInitializing && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/75">
-                  <div className="border-brand-500 h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
-                  <span className="mt-3 text-xs font-medium text-neutral-300">
-                    Menyiapkan kamera...
-                  </span>
-                </div>
-              )}
-            </>
+                ))}
+              </div>
+            </div>
           )}
-        </div>
 
-        {/* Footer Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800 bg-neutral-900/90 px-4 py-3 sm:px-5 sm:py-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {cameras.length > 1 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={switchCamera}
-                leftIcon={<IconCameraRotate size={15} />}
-                className="border-neutral-700 bg-neutral-800 text-xs whitespace-nowrap text-neutral-200 hover:bg-neutral-700"
-              >
-                Ganti Kamera
-              </Button>
-            )}
+          {/* Footer Action */}
+          <div className="shrink-0 border-t border-neutral-800/90 bg-neutral-950 px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:bg-neutral-900/95 sm:px-5 sm:pb-3.5">
+            <div className="flex items-center gap-2.5">
+              {onManualInput && (
+                <button
+                  type="button"
+                  onClick={() => handleManualInput()}
+                  className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/20 active:scale-[0.99]"
+                >
+                  <IconKeyboard size={17} className="shrink-0" />
+                  <span>Ketik Manual</span>
+                </button>
+              )}
 
-            {hasTorch && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  void toggleTorch();
-                }}
-                leftIcon={
-                  isTorchOn ? <IconBoltOff size={15} /> : <IconBolt size={15} />
-                }
-                className={`text-xs whitespace-nowrap ${
-                  isTorchOn
-                    ? 'bg-amber-500 text-neutral-950 hover:bg-amber-400'
-                    : 'border-neutral-700 bg-neutral-800 text-neutral-200 hover:bg-neutral-700'
-                }`}
-              >
-                {isTorchOn ? 'Matikan Senter' : 'Nyalakan Senter'}
-              </Button>
-            )}
+              {mode === 'continuous' ? (
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={handleClose}
+                  className="flex-1 justify-center text-sm font-semibold"
+                >
+                  {scanCount > 0 ? `Selesai (${scanCount})` : 'Selesai'}
+                </Button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="flex-1 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/25 active:scale-[0.99]"
+                >
+                  Batal
+                </button>
+              )}
+            </div>
           </div>
-
-          <Button
-            variant={mode === 'continuous' ? 'primary' : 'subtle'}
-            size="sm"
-            onClick={handleClose}
-            className={
-              mode === 'continuous'
-                ? 'ml-auto text-xs font-semibold whitespace-nowrap'
-                : 'ml-auto border-neutral-700 bg-neutral-800/80 text-xs whitespace-nowrap text-neutral-300 hover:bg-neutral-800 hover:text-white'
-            }
-          >
-            {mode === 'continuous' ? 'Selesai' : 'Batal'}
-          </Button>
         </div>
       </div>
-    </div>
+    </Portal>
   );
 }
 

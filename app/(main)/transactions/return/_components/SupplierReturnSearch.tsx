@@ -66,6 +66,14 @@ export const SupplierReturnSearch = React.forwardRef<
       setHighlightedIndex(-1);
     },
     focus: focusInput,
+    openCameraScanner: () => {
+      if (showCameraButton && !disabled) {
+        unlockScannerAudio();
+        setIsScannerOpen(true);
+      } else {
+        focusInput();
+      }
+    },
   }));
 
   useEffect(() => {
@@ -383,6 +391,14 @@ export const SupplierReturnSearch = React.forwardRef<
         <MobileQrScannerModal
           onClose={() => setIsScannerOpen(false)}
           onScan={handleCameraScan}
+          onManualInput={(prefillCode) => {
+            setIsScannerOpen(false);
+            if (prefillCode) {
+              setQuery(prefillCode);
+              setIsOpen(true);
+            }
+            focusInput();
+          }}
           title={mobileCameraScan?.title}
           subtitle={mobileCameraScan?.subtitle}
           defaultMode={mobileCameraScan?.defaultMode}

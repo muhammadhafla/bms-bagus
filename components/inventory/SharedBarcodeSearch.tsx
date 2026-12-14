@@ -45,6 +45,7 @@ export interface SharedBarcodeSearchProps {
 export interface SharedBarcodeSearchRef {
   clearInput: () => void;
   focus: () => void;
+  openCameraScanner?: () => void;
 }
 
 export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, SharedBarcodeSearchProps>(({
@@ -86,6 +87,14 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
       setSearchSelectedIndex(-1);
     },
     focus: focusInput,
+    openCameraScanner: () => {
+      if (showCameraButton && !disabled && !loading) {
+        unlockScannerAudio();
+        setIsScannerOpen(true);
+      } else {
+        focusInput();
+      }
+    },
   }));
 
   // Expose focus to parent if needed, but for now we auto-focus on mount
@@ -420,6 +429,14 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
         <MobileQrScannerModal
           onClose={() => setIsScannerOpen(false)}
           onScan={handleCameraScan}
+          onManualInput={(prefillCode) => {
+            setIsScannerOpen(false);
+            if (prefillCode) {
+              setBarcodeInput(prefillCode);
+              void handleSearchInventory(prefillCode);
+            }
+            focusInput();
+          }}
           title={mobileCameraScan?.title}
           subtitle={mobileCameraScan?.subtitle}
           defaultMode={mobileCameraScan?.defaultMode}

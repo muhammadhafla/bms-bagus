@@ -23,6 +23,7 @@ import { Gudang } from '@/types/warehouse';
 import { Supplier } from '@/lib/api/supplier';
 import { InventoryItem } from '@/types/inventory';
 import { SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
+import type { ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 
 export const RETURN_DRAFT_STORAGE_KEY = 'draft_retur_pembelian_v2';
 
@@ -435,7 +436,7 @@ export function useReturnCart() {
   }, []);
 
   const handleItemSelectedFromSearch = useCallback(
-    async (item: InventoryItem) => {
+    async (item: InventoryItem): Promise<ScanResultFeedback | void> => {
       setError(null);
 
       if (selectedSupplier) {
@@ -443,12 +444,18 @@ export function useReturnCart() {
         if (existsInSupplier) {
           addItemToCart(item.id, 1);
           searchRef.current?.clearInput();
+          return {
+            status: 'success',
+            message: `${item.nama_barang} (+1)`,
+          };
         } else {
-          setError(
-            `Barang "${item.nama_barang}" tidak memiliki riwayat pembelian dari ${selectedSupplier.nama}.`,
-          );
+          const msg = `Barang "${item.nama_barang}" tidak memiliki riwayat pembelian dari ${selectedSupplier.nama}.`;
+          setError(msg);
+          return {
+            status: 'error',
+            message: msg,
+          };
         }
-        return;
       }
 
       try {
@@ -460,9 +467,12 @@ export function useReturnCart() {
 
         const sups = res.data || [];
         if (sups.length === 0) {
-          setError(
-            `Barang "${item.nama_barang}" tidak memiliki riwayat pembelian atau sisa kuota retur telah habis.`,
-          );
+          const msg = `Barang "${item.nama_barang}" tidak memiliki riwayat pembelian atau sisa kuota retur telah habis.`;
+          setError(msg);
+          return {
+            status: 'not_found',
+            message: msg,
+          };
         } else if (sups.length === 1) {
           const onlySup = sups[0];
           const matchedSup: Supplier = suppliers.find((s) => s.id === onlySup.supplier_id) ?? {
@@ -480,13 +490,27 @@ export function useReturnCart() {
           });
           searchRef.current?.clearInput();
           toast.success(`Supplier diset ke ${matchedSup.nama} dan barang ditambahkan.`);
+          return {
+            status: 'success',
+            message: `Supplier: ${matchedSup.nama}`,
+          };
         } else {
           setPendingScanItem(item);
           setSupplierOptions(sups);
           setSupplierModalOpen(true);
+          return {
+            status: 'success',
+            message: `Pilih supplier untuk ${item.nama_barang}`,
+          };
         }
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Gagal mencari data supplier untuk barang ini.');
+        const msg =
+          err instanceof Error ? err.message : 'Gagal mencari data supplier untuk barang ini.';
+        setError(msg);
+        return {
+          status: 'error',
+          message: msg,
+        };
       }
     },
     [selectedSupplier, suppliers, effectiveGudangId, addItemToCart, loadSupplierItems],

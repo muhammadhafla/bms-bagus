@@ -20,6 +20,7 @@ import { Supplier } from '@/lib/api/supplier';
 import { InventoryItem } from '@/types/inventory';
 import { getLocalDateString } from '@/lib/utils';
 import { SupplierReturnSearch } from './SupplierReturnSearch';
+import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 
 interface ReturnHeaderControlsProps {
   onBack: () => void;
@@ -35,8 +36,14 @@ interface ReturnHeaderControlsProps {
   error: string | null;
   onDismissError: () => void;
   searchRef: React.RefObject<SharedBarcodeSearchRef | null>;
-  onItemSelected: (item: InventoryItem) => void;
-  onSelectAggregatedItem: (item: AggregatedReturnItem) => void;
+  onItemSelected: (
+    item: InventoryItem,
+    meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+  ) => Promise<ScanResultFeedback | void> | ScanResultFeedback | void;
+  onSelectAggregatedItem: (
+    item: AggregatedReturnItem,
+    meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+  ) => void;
   onSearchError: (msg: string) => void;
   aggregatedItems: AggregatedReturnItem[];
   loadingItems: boolean;
@@ -179,6 +186,13 @@ export function ReturnHeaderControls({
               onSelectItem={onSelectAggregatedItem}
               onError={onSearchError}
               disabled={loadingItems}
+              mobileCameraScan={{
+                enabled: true,
+                defaultMode: 'continuous',
+                allowModeToggle: true,
+                title: 'Scan QR Retur',
+                subtitle: `Supplier: ${selectedSupplier.nama}`,
+              }}
             />
           ) : (
             <SharedBarcodeSearch
@@ -186,6 +200,13 @@ export function ReturnHeaderControls({
               onItemSelected={onItemSelected}
               placeholder="Scan barcode atau ketik nama barang (Auto-detect supplier)..."
               icon="scan"
+              mobileCameraScan={{
+                enabled: true,
+                defaultMode: 'single',
+                allowModeToggle: false,
+                title: 'Scan QR Retur Pembelian',
+                subtitle: 'Auto-deteksi supplier dari QR barang',
+              }}
             />
           )}
         </div>

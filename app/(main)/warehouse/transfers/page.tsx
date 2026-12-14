@@ -7,6 +7,7 @@ import { AmbientLayout, PageLoadingSpinner, Spinner } from '@/components/ui';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
 import { useWarehouseTransfers } from './_hooks/useWarehouseTransfers';
 import { renderTransferStatusBadge } from './_components/TransferStatusBadge';
 import { TransferHeaderSection } from './_components/TransferHeaderSection';
@@ -35,6 +36,7 @@ export default function WarehouseTransfersPage() {
 
 function WarehouseTransfersContent() {
   const isMobile = useMediaQuery('(max-width: 1023px)');
+  const isMobileScanner = useIsMobileScannerDevice();
   const limit = isMobile ? 20 : 50;
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -156,11 +158,13 @@ function WarehouseTransfersContent() {
           />
         )}
 
-        <SuratJalanCameraScannerModal
-          isOpen={state.isCameraScannerOpen}
-          onClose={() => state.setIsCameraScannerOpen(false)}
-          onScanSuccess={state.handleBarcodeScanned}
-        />
+        {isMobileScanner && state.isCameraScannerOpen && (
+          <SuratJalanCameraScannerModal
+            isOpen={state.isCameraScannerOpen}
+            onClose={() => state.setIsCameraScannerOpen(false)}
+            onScanSuccess={state.handleBarcodeScanned}
+          />
+        )}
       </div>
     </AmbientLayout>
   );

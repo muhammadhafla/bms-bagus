@@ -120,9 +120,12 @@ describe('stockOpnameApi', () => {
     });
 
     it('updates status to pending when all differences have reasons', async () => {
-      const updateSingleMock = vi.fn().mockResolvedValue({
+      const updateMaybeSingleMock = vi.fn().mockResolvedValue({
         data: { id: 'op-1', status: 'pending' },
         error: null,
+      });
+      const statusEqMock = vi.fn().mockReturnValue({
+        select: () => ({ maybeSingle: updateMaybeSingleMock }),
       });
       fromMock.mockImplementation((table: string) => {
         if (table === 'stock_opname_items') {
@@ -139,7 +142,7 @@ describe('stockOpnameApi', () => {
           return {
             update: () => ({
               eq: () => ({
-                select: () => ({ single: updateSingleMock }),
+                eq: statusEqMock,
               }),
             }),
           };
@@ -150,6 +153,44 @@ describe('stockOpnameApi', () => {
       const res = await stockOpnameApi.submitForApproval('op-1');
       expect(res.error).toBeNull();
       expect(res.data).toEqual({ id: 'op-1', status: 'pending' });
+      expect(statusEqMock).toHaveBeenCalledWith('status', 'draft');
+    });
+
+    it('returns error when opname status is no longer draft', async () => {
+      const updateMaybeSingleMock = vi.fn().mockResolvedValue({
+        data: null,
+        error: null,
+      });
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname_items') {
+          return {
+            select: () => ({
+              eq: vi.fn().mockResolvedValue({
+                data: [{ difference: 0, reason: null }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        if (table === 'stock_opname') {
+          return {
+            update: () => ({
+              eq: () => ({
+                eq: () => ({
+                  select: () => ({ maybeSingle: updateMaybeSingleMock }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.submitForApproval('op-1');
+      expect(res.data).toBeNull();
+      expect(res.error?.message).toBe(
+        'Stock opname sudah disubmit atau bukan berstatus draft lagi. Silakan muat ulang halaman.',
+      );
     });
   });
 
@@ -244,6 +285,82 @@ describe('stockOpnameApi', () => {
           physical_stock: 15,
         }),
       );
+    });
+
+    it('fetches existing item and sets alreadyExists on unique violation (23505)', async () => {
+      const invData = {
+        id: 'inv-dup',
+        nama_barang: 'Gula Pasir',
+        stok: 20,
+        kode_barcode: '123',
+        unit: 'kg',
+      };
+      const existingRow = {
+        id: 'item-existing',
+        stock_opname_id: 'op-1',
+        inventory_id: 'inv-dup',
+        system_stock: 20,
+        physical_stock: 18,
+        difference: -2,
+        adjusted: false,
+        reason: null,
+        note: null,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+      };
+
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname') {
+          return {
+            select: () => ({
+              eq: () => ({
+                single: vi.fn().mockResolvedValue({ data: { gudang_id: null }, error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === 'inventory') {
+          return {
+            select: () => ({
+              eq: () => ({
+                single: vi.fn().mockResolvedValue({ data: invData, error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === 'stock_opname_items') {
+          return {
+            insert: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: null,
+                  error: {
+                    code: '23505',
+                    message:
+                      'duplicate key value violates unique constraint "stock_opname_items_opname_inventory_unique"',
+                  },
+                }),
+              }),
+            }),
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: existingRow, error: null }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.addItem('op-1', 'inv-dup');
+      expect(res.error).toBeNull();
+      expect(res).toEqual({
+        data: { ...existingRow, inventory: invData },
+        error: null,
+        alreadyExists: true,
+      });
     });
   });
 });

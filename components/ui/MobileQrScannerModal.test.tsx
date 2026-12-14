@@ -1,0 +1,328 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const {
+  html5StartMock,
+  html5StopMock,
+  html5ClearMock,
+  html5GetCamerasMock,
+  html5ConstructorSpy,
+  html5SuccessCallbackRef,
+} = vi.hoisted(() => ({
+  html5StartMock: vi.fn(),
+  html5StopMock: vi.fn(),
+  html5ClearMock: vi.fn(),
+  html5GetCamerasMock: vi.fn(),
+  html5ConstructorSpy: vi.fn(),
+  html5SuccessCallbackRef: { current: null as ((text: string) => void) | null },
+}));
+
+vi.mock('html5-qrcode', () => {
+  class MockHtml5Qrcode {
+    isScanning = true;
+    constructor(elementId: string, config?: unknown) {
+      html5ConstructorSpy(elementId, config);
+    }
+    start(
+      cameraIdOrConfig: unknown,
+      config: unknown,
+      onSuccess: (decodedText: string) => void,
+    ) {
+      html5SuccessCallbackRef.current = onSuccess;
+      return html5StartMock(cameraIdOrConfig, config, onSuccess);
+    }
+    stop() {
+      this.isScanning = false;
+      return html5StopMock();
+    }
+    clear() {
+      return html5ClearMock();
+    }
+    getRunningTrackCapabilities() {
+      return {};
+    }
+    static getCameras() {
+      return html5GetCamerasMock();
+    }
+  }
+
+  return {
+    Html5Qrcode: MockHtml5Qrcode,
+    Html5QrcodeSupportedFormats: {
+      QR_CODE: 0,
+      CODE_128: 1,
+      EAN_13: 2,
+      EAN_8: 3,
+      UPC_A: 4,
+      UPC_E: 5,
+      CODE_39: 6,
+    },
+  };
+});
+
+vi.mock('@/hooks/useHaptic', () => ({
+  useHaptic: () => ({
+    light: vi.fn(),
+    medium: vi.fn(),
+    heavy: vi.fn(),
+    success: vi.fn(),
+  }),
+}));
+
+vi.mock('@/lib/utils/scannerBeep', () => ({
+  unlockScannerAudio: vi.fn(),
+  playScanSuccessBeep: vi.fn(),
+  playScanErrorBeep: vi.fn(),
+}));
+
+import { MobileQrScannerModal } from './MobileQrScannerModal';
+
+describe('MobileQrScannerModal', () => {
+  const originalBarcodeDetector = (window as unknown as { BarcodeDetector?: unknown })
+    .BarcodeDetector;
+  const originalMediaDevices = navigator.mediaDevices;
+  const originalRaf = window.requestAnimationFrame;
+  const originalCancelRaf = window.cancelAnimationFrame;
+
+  let rafCallbacks: Array<(ts: number) => void> = [];
+  let trackStopMock: ReturnType<typeof vi.fn>;
+  let detectMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rafCallbacks = [];
+    html5SuccessCallbackRef.current = null;
+    html5StartMock.mockResolvedValue(undefined);
+    html5StopMock.mockResolvedValue(undefined);
+    html5ClearMock.mockResolvedValue(undefined);
+    html5GetCamerasMock.mockResolvedValue([{ id: 'cam-1', label: 'Back Camera' }]);
+
+    trackStopMock = vi.fn();
+    detectMock = vi.fn().mockResolvedValue([]);
+
+    Object.defineProperty(HTMLVideoElement.prototype, 'play', {
+      configurable: true,
+      value: vi.fn().mockResolvedValue(undefined),
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, 'pause', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, 'readyState', {
+      configurable: true,
+      get: () => 4,
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+      configurable: true,
+      get: () => 1280,
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+      configurable: true,
+      get: () => 720,
+    });
+
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: trackStopMock }],
+          getVideoTracks: () => [
+            {
+              stop: trackStopMock,
+              getSettings: () => ({ deviceId: 'cam-1' }),
+              getCapabilities: () => ({ torch: true }),
+            },
+          ],
+        }),
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: 'videoinput', deviceId: 'cam-1', label: 'Rear' },
+          { kind: 'videoinput', deviceId: 'cam-2', label: 'Front' },
+        ]),
+      },
+    });
+  });
+
+  afterEach(() => {
+    (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector =
+      originalBarcodeDetector;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: originalMediaDevices,
+    });
+    window.requestAnimationFrame = originalRaf;
+    window.cancelAnimationFrame = originalCancelRaf;
+  });
+
+  function installMockBarcodeDetector(supportedFormats = ['qr_code']) {
+    class MockBarcodeDetector {
+      static getSupportedFormats = vi.fn().mockResolvedValue(supportedFormats);
+      detect = detectMock;
+    }
+    (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector =
+      MockBarcodeDetector;
+  }
+
+  it('uses native BarcodeDetector, filters out-of-ROI barcodes, and accepts in-ROI barcode in single mode', async () => {
+    installMockBarcodeDetector(['qr_code']);
+    const onClose = vi.fn();
+    const onScan = vi.fn().mockResolvedValue({ status: 'success', message: 'OK' });
+
+    render(<MobileQrScannerModal onClose={onClose} onScan={onScan} defaultMode="single" />);
+
+    await waitFor(() => {
+      expect(rafCallbacks.length).toBeGreaterThan(0);
+    });
+
+    // First frame: barcode is outside the viewfinder ROI (top-left corner cx=0.05, cy=0.05)
+    detectMock.mockResolvedValueOnce([
+      {
+        rawValue: 'QR-OUTSIDE',
+        boundingBox: { x: 20, y: 10, width: 80, height: 80 },
+      },
+    ]);
+
+    await act(async () => {
+      const cb = rafCallbacks.shift();
+      cb?.(100);
+      await Promise.resolve();
+    });
+
+    expect(onScan).not.toHaveBeenCalled();
+
+    // Second frame: barcode center is inside viewfinder ROI (cx=0.5, cy=0.5)
+    detectMock.mockResolvedValueOnce([
+      {
+        rawValue: 'QR-INSIDE',
+        boundingBox: { x: 590, y: 310, width: 100, height: 100 },
+      },
+    ]);
+
+    await act(async () => {
+      const cb = rafCallbacks.shift();
+      cb?.(200);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(onScan).toHaveBeenCalledWith('QR-INSIDE', 'single');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(trackStopMock).toHaveBeenCalled();
+    expect(html5ConstructorSpy).not.toHaveBeenCalled();
+  });
+
+  it('falls back to html5-qrcode when BarcodeDetector is unavailable or unsupported', async () => {
+    installMockBarcodeDetector([]); // empty supported formats triggers fallback
+    const onClose = vi.fn();
+    const onScan = vi.fn();
+
+    render(<MobileQrScannerModal onClose={onClose} onScan={onScan} />);
+
+    await waitFor(() => {
+      expect(html5ConstructorSpy).toHaveBeenCalled();
+      expect(html5StartMock).toHaveBeenCalled();
+    });
+
+    const [, config] = html5ConstructorSpy.mock.calls[0];
+    expect(config).toMatchObject({
+      formatsToSupport: [0], // QR_CODE
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    });
+  });
+
+  it('supports mode toggle, continuous cooldown deduplication, and status banner', async () => {
+    delete (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector;
+    const onClose = vi.fn();
+    const onScan = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'success', message: 'Item A masuk' })
+      .mockResolvedValueOnce({ status: 'duplicate', message: 'Item B duplikat' });
+
+    render(
+      <MobileQrScannerModal
+        onClose={onClose}
+        onScan={onScan}
+        defaultMode="single"
+        allowModeToggle={true}
+        cooldownMs={2000}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(html5SuccessCallbackRef.current).not.toBeNull();
+    });
+
+    // Switch to continuous mode without restarting camera
+    fireEvent.click(screen.getByRole('button', { name: /Scan Beruntun/i }));
+    expect(html5StartMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      html5SuccessCallbackRef.current?.('QR-A');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Item A masuk');
+      expect(screen.getByTestId('scanner-scan-count')).toHaveTextContent('1 terpindai');
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Same QR within cooldown window should be ignored
+    await act(async () => {
+      html5SuccessCallbackRef.current?.('QR-A');
+    });
+    expect(onScan).toHaveBeenCalledTimes(1);
+
+    // Different QR should still be processed
+    await act(async () => {
+      html5SuccessCallbackRef.current?.('QR-B');
+    });
+
+    await waitFor(() => {
+      expect(onScan).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('status')).toHaveTextContent('Item B duplikat');
+    });
+    // Duplicate shouldn't increment scan count
+    expect(screen.getByTestId('scanner-scan-count')).toHaveTextContent('1 terpindai');
+  });
+
+  it('stops camera stream on visibilitychange hidden and unmount', async () => {
+    installMockBarcodeDetector(['qr_code']);
+    const onClose = vi.fn();
+
+    const { unmount } = render(
+      <MobileQrScannerModal onClose={onClose} onScan={vi.fn()} />,
+    );
+
+    await waitFor(() => {
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalled();
+    });
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(trackStopMock).toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    unmount();
+  });
+});

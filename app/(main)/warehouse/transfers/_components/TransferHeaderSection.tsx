@@ -19,6 +19,8 @@ import { Tabs } from '@/components/ui/Tabs';
 import { Gudang } from '@/types/warehouse';
 import { TRANSFER_STATUS_CONFIG } from './TransferStatusBadge';
 import { TransferTabStatus } from '../_hooks/useWarehouseTransfers';
+import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
+import { unlockScannerAudio } from '@/lib/utils/scannerBeep';
 
 interface TransferHeaderSectionProps {
   onNewTransfer: () => void;
@@ -65,6 +67,8 @@ export function TransferHeaderSection({
   onOpenFilter,
   onResetFilters,
 }: TransferHeaderSectionProps) {
+  const isMobileScanner = useIsMobileScannerDevice();
+
   return (
     <>
       <div className="mb-1 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -114,7 +118,9 @@ export function TransferHeaderSection({
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              className="h-10 w-full rounded-xl border border-neutral-200/60 bg-white pl-9 pr-24 text-sm shadow-sm transition-all focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:h-[46px] sm:pr-28 sm:text-base dark:border-neutral-800/60 dark:bg-neutral-900"
+              className={`focus:border-brand-500 focus:ring-brand-500/20 h-10 w-full rounded-xl border border-neutral-200/60 bg-white pl-9 text-sm shadow-sm transition-all focus:ring-2 focus:outline-none sm:h-[46px] sm:text-base dark:border-neutral-800/60 dark:bg-neutral-900 ${
+                isMobileScanner ? 'pr-24 sm:pr-28' : 'pr-10'
+              }`}
             />
 
             <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
@@ -132,16 +138,24 @@ export function TransferHeaderSection({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={onOpenScanner}
-                title="Pindai barcode surat jalan via kamera"
-                aria-label="Pindai barcode surat jalan via kamera"
-                className="flex items-center gap-1 rounded-lg border border-brand-200/80 bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700 transition-all hover:bg-brand-100 active:scale-95 sm:px-2.5 sm:py-1.5 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300"
-              >
-                <IconScan size={16} className="text-brand-600 dark:text-brand-400" />
-                <span>Scan</span>
-              </button>
+              {isMobileScanner && (
+                <button
+                  type="button"
+                  onPointerDown={() => {
+                    void import('@/components/warehouse/SuratJalanCameraScannerModal');
+                  }}
+                  onClick={() => {
+                    unlockScannerAudio();
+                    onOpenScanner();
+                  }}
+                  title="Pindai barcode surat jalan via kamera"
+                  aria-label="Pindai barcode surat jalan via kamera"
+                  className="flex items-center gap-1 rounded-lg border border-brand-200/80 bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700 transition-all hover:bg-brand-100 active:scale-95 sm:px-2.5 sm:py-1.5 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300"
+                >
+                  <IconScan size={16} className="text-brand-600 dark:text-brand-400" />
+                  <span>Scan</span>
+                </button>
+              )}
             </div>
           </div>
 

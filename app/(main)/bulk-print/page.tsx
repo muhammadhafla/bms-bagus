@@ -26,6 +26,7 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { ItemCart } from './ItemCart';
 import { useTableNavigation } from '@/components/inventory/useTableNavigation';
 import { SharedBarcodeSearch, SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
+import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 
 export default function BulkPrintPage() {
@@ -124,10 +125,16 @@ export default function BulkPrintPage() {
   });
 
   const handleAddResolvedItem = useCallback(
-    (item: InventoryItem & { barcode?: string }) => {
+    (
+      item: InventoryItem & { barcode?: string },
+      meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+    ): ScanResultFeedback | void => {
       if (item.is_discontinued) {
         toast.error('Barang ini sudah tidak aktif (discontinue) sehingga tidak dapat dicetak.');
-        return;
+        return {
+          status: 'error',
+          message: `${item.nama_barang} sudah discontinue`,
+        };
       }
 
       const activePromoDiskon = activePromosMap?.[item.id];
@@ -147,7 +154,13 @@ export default function BulkPrintPage() {
         },
         1,
       ); // default qty is 1
-      focusInput();
+      if (!(meta?.source === 'camera' && meta.mode === 'continuous')) {
+        focusInput();
+      }
+      return {
+        status: 'success',
+        message: `${item.nama_barang} ditambahkan ke antrean`,
+      };
     },
     [addItem, focusInput, activePromosMap],
   );
@@ -314,6 +327,13 @@ export default function BulkPrintPage() {
                 allowCreateNew={false} // Users shouldn't create new items during bulk print
                 disabled={submitting}
                 icon="barcode"
+                mobileCameraScan={{
+                  enabled: true,
+                  defaultMode: 'continuous',
+                  allowModeToggle: true,
+                  title: 'Scan QR Cetak Label',
+                  subtitle: 'Arahkan kamera ke QR Code barang',
+                }}
               />
             </div>
           </div>

@@ -1,17 +1,41 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect, useMemo, useId } from 'react';
-import { IconScan, IconX } from '@tabler/icons-react';
+import dynamic from 'next/dynamic';
+import { IconScan, IconX, IconCamera } from '@tabler/icons-react';
 import { AggregatedReturnItem } from '@/lib/api/return';
 import { formatCurrency, normalizeBarcode } from '@/lib/utils';
 import type { SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
+import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
+import { unlockScannerAudio } from '@/lib/utils/scannerBeep';
+import type {
+  ScannerMode,
+  ScanResultFeedback,
+} from '@/components/ui/MobileQrScannerModal';
+
+const MobileQrScannerModal = dynamic(
+  () => import('@/components/ui/MobileQrScannerModal'),
+  { ssr: false },
+);
+
+export interface SupplierMobileCameraScanConfig {
+  enabled: boolean;
+  defaultMode?: ScannerMode;
+  allowModeToggle?: boolean;
+  title?: string;
+  subtitle?: string;
+}
 
 interface SupplierReturnSearchProps {
   items: AggregatedReturnItem[];
   supplierNama: string;
-  onSelectItem: (item: AggregatedReturnItem) => void;
+  onSelectItem: (
+    item: AggregatedReturnItem,
+    meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+  ) => void;
   onError?: (msg: string) => void;
   disabled?: boolean;
+  mobileCameraScan?: SupplierMobileCameraScanConfig;
 }
 
 const MAX_DROPDOWN_ITEMS = 50;
@@ -19,10 +43,14 @@ const MAX_DROPDOWN_ITEMS = 50;
 export const SupplierReturnSearch = React.forwardRef<
   SharedBarcodeSearchRef,
   SupplierReturnSearchProps
->(({ items, supplierNama, onSelectItem, onError, disabled = false }, ref) => {
+>(({ items, supplierNama, onSelectItem, onError, disabled = false, mobileCameraScan }, ref) => {
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  const isMobileScanner = useIsMobileScannerDevice();
+  const showCameraButton = Boolean(mobileCameraScan?.enabled && isMobileScanner);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
@@ -71,20 +99,71 @@ export const SupplierReturnSearch = React.forwardRef<
   }, [items, query]);
 
   const handlePick = useCallback(
-    (item: AggregatedReturnItem) => {
+    (
+      item: AggregatedReturnItem,
+      meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+    ) => {
       if (item.max_retur_allowed <= 0) {
         onError?.(
           `Stok fisik "${item.nama_barang}" di gudang ini habis (0 pcs), sisa nota beli ${item.total_qty_remaining} pcs.`,
         );
         return;
       }
-      onSelectItem(item);
+      onSelectItem(item, meta);
       setQuery('');
       setIsOpen(false);
       setHighlightedIndex(-1);
-      focusInput();
+      if (!(meta?.source === 'camera' && meta.mode === 'continuous')) {
+        focusInput();
+      }
     },
     [onSelectItem, onError, focusInput],
+  );
+
+  const handleCameraScan = useCallback(
+    (decodedText: string, mode: ScannerMode): ScanResultFeedback => {
+      if (disabled) {
+        return { status: 'error', message: 'Memuat katalog supplier...' };
+      }
+
+      const trimmed = decodedText.trim();
+      if (!trimmed) {
+        return { status: 'not_found', message: 'QR Code tidak valid.' };
+      }
+
+      const normalized = normalizeBarcode(trimmed).toLowerCase();
+      const exactBarcode = items.find(
+        (it) => it.barcode && normalizeBarcode(it.barcode).toLowerCase() === normalized,
+      );
+
+      if (!exactBarcode) {
+        return {
+          status: 'not_found',
+          message: `Barang "${trimmed}" tidak ada di riwayat ${supplierNama}`,
+        };
+      }
+
+      if (exactBarcode.max_retur_allowed <= 0) {
+        return {
+          status: 'error',
+          message: `Stok retur "${exactBarcode.nama_barang}" habis (0 pcs)`,
+        };
+      }
+
+      if (exactBarcode.return_qty >= exactBarcode.max_retur_allowed) {
+        return {
+          status: 'duplicate',
+          message: `Kuota retur "${exactBarcode.nama_barang}" sudah maksimal (${exactBarcode.max_retur_allowed} pcs)`,
+        };
+      }
+
+      handlePick(exactBarcode, { source: 'camera', mode });
+      return {
+        status: 'success',
+        message: `${exactBarcode.nama_barang} (+1)`,
+      };
+    },
+    [disabled, handlePick, items, supplierNama],
   );
 
   const handleSubmit = useCallback(
@@ -177,7 +256,9 @@ export const SupplierReturnSearch = React.forwardRef<
             setHighlightedIndex((prev) => Math.max(prev - 1, -1));
           }
         }}
-        className="focus:ring-brand-500 w-full rounded-xl border border-neutral-200 bg-white py-3.5 pr-20 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900"
+        className={`focus:ring-brand-500 w-full rounded-xl border border-neutral-200 bg-white py-3.5 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900 ${
+          showCameraButton ? 'pr-28' : 'pr-20'
+        }`}
       />
 
       <div className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1.5">
@@ -199,6 +280,25 @@ export const SupplierReturnSearch = React.forwardRef<
         <kbd className="hidden rounded-md border border-neutral-200 bg-neutral-100 px-1.5 py-0.5 text-[10px] font-bold text-neutral-500 sm:inline-block dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400">
           F2
         </kbd>
+        {showCameraButton && (
+          <button
+            type="button"
+            disabled={disabled}
+            onMouseDown={(e) => e.preventDefault()}
+            onPointerDown={() => {
+              void import('@/components/ui/MobileQrScannerModal');
+            }}
+            onClick={() => {
+              unlockScannerAudio();
+              setIsScannerOpen(true);
+            }}
+            title="Pindai QR dengan kamera"
+            aria-label="Pindai QR dengan kamera"
+            className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 flex h-8 w-8 items-center justify-center rounded-lg border transition-all active:scale-95 disabled:opacity-50"
+          >
+            <IconCamera size={17} />
+          </button>
+        )}
       </div>
 
       {isOpen && !disabled && (
@@ -278,6 +378,16 @@ export const SupplierReturnSearch = React.forwardRef<
             </>
           )}
         </div>
+      )}
+      {showCameraButton && isScannerOpen && (
+        <MobileQrScannerModal
+          onClose={() => setIsScannerOpen(false)}
+          onScan={handleCameraScan}
+          title={mobileCameraScan?.title}
+          subtitle={mobileCameraScan?.subtitle}
+          defaultMode={mobileCameraScan?.defaultMode}
+          allowModeToggle={mobileCameraScan?.allowModeToggle}
+        />
       )}
     </form>
   );

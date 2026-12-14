@@ -376,7 +376,7 @@ export const stockOpnameApi = {
       }
     }
 
-    return safeQuery<StockOpname>(
+    const submitResult = await safeQuery<StockOpname | null>(
       async () => {
         const result = await supabase
           .from('stock_opname')
@@ -385,12 +385,24 @@ export const stockOpnameApi = {
             updated_at: new Date().toISOString(),
           })
           .eq('id', opnameId)
+          .eq('status', 'draft')
           .select()
-          .single();
+          .maybeSingle();
         return { data: result.data, error: result.error as Error | null };
       },
       { isMutation: true },
     );
+
+    if (!submitResult.error && !submitResult.data) {
+      return {
+        data: null,
+        error: new Error(
+          'Stock opname sudah disubmit atau bukan berstatus draft lagi. Silakan muat ulang halaman.',
+        ),
+      };
+    }
+
+    return submitResult;
   },
 
   async approve(opnameId: string) {
@@ -492,6 +504,7 @@ export const stockOpnameApi = {
       }
     }
 
+    let isDuplicateViolation = false;
     const insertResult = await safeQuery<StockOpnameItem>(
       async () => {
         const result = await supabase
@@ -506,10 +519,44 @@ export const stockOpnameApi = {
           })
           .select()
           .single();
+        const pgCode = (result.error as { code?: string } | null)?.code;
+        const errMsg = result.error?.message || '';
+        if (
+          pgCode === '23505' ||
+          errMsg.includes('stock_opname_items_opname_inventory_unique') ||
+          errMsg.toLowerCase().includes('duplicate key')
+        ) {
+          isDuplicateViolation = true;
+        }
         return { data: result.data, error: result.error as Error | null };
       },
       { isMutation: true },
     );
+
+    if (isDuplicateViolation) {
+      const existingResult = await safeQuery<StockOpnameItem | null>(async () => {
+        const result = await supabase
+          .from('stock_opname_items')
+          .select('*')
+          .eq('stock_opname_id', opnameId)
+          .eq('inventory_id', invResult.data.id)
+          .maybeSingle();
+        return { data: result.data, error: result.error as Error | null };
+      });
+
+      if (!existingResult.error && existingResult.data) {
+        return {
+          data: { ...existingResult.data, inventory: invResult.data },
+          error: null,
+          alreadyExists: true,
+        };
+      }
+
+      return {
+        data: null,
+        error: { message: 'Barang sudah ada di daftar opname ini. Silakan muat ulang daftar.' },
+      };
+    }
 
     if (insertResult.error || !insertResult.data) {
       return insertResult;
@@ -518,6 +565,7 @@ export const stockOpnameApi = {
     return {
       data: { ...insertResult.data, inventory: invResult.data },
       error: null,
+      alreadyExists: false,
     };
   },
 

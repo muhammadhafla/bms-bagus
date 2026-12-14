@@ -24,6 +24,7 @@ import {
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
+import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 import { Portal } from '@/components/ui/Portal';
 import SelectInput from '@/components/ui/SelectInput';
 import TextareaInput from '@/components/ui/TextareaInput';
@@ -71,11 +72,13 @@ export default function StockOpnameDetailPage() {
   const [loading, setLoading] = useState(true);
   const { submitting: saving, runWithLock } = useSubmitLock();
   const [processing, setProcessing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [saveProgress, setSaveProgress] = useState({ current: 0, total: 0 });
   const [rejectNote, setRejectNote] = useState('');
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [showConfirmDiscard, setShowConfirmDiscard] = useState(false);
+  const [showConfirmRefresh, setShowConfirmRefresh] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
 
   const addToast = ({ type, message }: { type: 'success' | 'error' | 'info'; message: string }) => {
@@ -84,28 +87,63 @@ export default function StockOpnameDetailPage() {
     else toast.info(message);
   };
   const addSearchRef = useRef<HTMLInputElement>(null);
+  const addingInventoryIdsRef = useRef<Set<string>>(new Set());
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    const [opnameResult, itemsResult] = await Promise.all([
-      stockOpnameApi.getById(opnameId),
-      stockOpnameApi.getItems(opnameId),
-    ]);
+  const fetchData = useCallback(
+    async (options?: { silent?: boolean; notify?: boolean }) => {
+      if (options?.silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-    if (!opnameResult.error && opnameResult.data) {
-      setOpname(opnameResult.data);
-    } else if (opnameResult.error) {
-      console.error('Error fetching opname:', opnameResult.error);
+      const [opnameResult, itemsResult] = await Promise.all([
+        stockOpnameApi.getById(opnameId),
+        stockOpnameApi.getItems(opnameId),
+      ]);
+
+      if (!opnameResult.error && opnameResult.data) {
+        setOpname(opnameResult.data);
+      } else if (opnameResult.error) {
+        console.error('Error fetching opname:', opnameResult.error);
+      }
+      if (!itemsResult.error && itemsResult.data) {
+        setItems(itemsResult.data);
+        setOriginalItems(JSON.parse(JSON.stringify(itemsResult.data)));
+        setHasChanges(false);
+      } else if (itemsResult.error) {
+        console.error('Error fetching items:', itemsResult.error);
+      }
+
+      if (options?.notify) {
+        if (opnameResult.error || itemsResult.error) {
+          addToast({ type: 'error', message: 'Gagal memuat ulang data opname' });
+        } else {
+          addToast({ type: 'info', message: 'Data opname diperbarui' });
+        }
+      }
+
+      if (options?.silent) {
+        setRefreshing(false);
+      } else {
+        setLoading(false);
+      }
+    },
+    [opnameId],
+  );
+
+  const handleRefreshClick = () => {
+    if (hasChanges) {
+      setShowConfirmRefresh(true);
+    } else {
+      void fetchData({ silent: true, notify: true });
     }
-    if (!itemsResult.error && itemsResult.data) {
-      setItems(itemsResult.data);
-      setOriginalItems(JSON.parse(JSON.stringify(itemsResult.data)));
-      setHasChanges(false);
-    } else if (itemsResult.error) {
-      console.error('Error fetching items:', itemsResult.error);
-    }
-    setLoading(false);
-  }, [opnameId]);
+  };
+
+  const confirmRefresh = () => {
+    setShowConfirmRefresh(false);
+    void fetchData({ silent: true, notify: true });
+  };
 
   useEffect(() => {
     let active = true;
@@ -132,6 +170,10 @@ export default function StockOpnameDetailPage() {
     };
   }, [opnameId]);
 
+  const hasItemChanged = (item: UIStockOpnameItem, orig: UIStockOpnameItem | undefined) => {
+    return JSON.stringify(item) !== JSON.stringify(orig);
+  };
+
   const updateItem = (itemId: string, field: string, value: string | number | null) => {
     if (opname?.status !== 'draft') return;
     setItems((prev) => {
@@ -149,15 +191,15 @@ export default function StockOpnameDetailPage() {
         return updated;
       });
 
-      setHasChanges(JSON.stringify(newItems) !== JSON.stringify(originalItems));
+      const originalById = new Map(originalItems.map((orig) => [orig.id, orig]));
+      setHasChanges(newItems.some((it) => hasItemChanged(it, originalById.get(it.id))));
       return newItems;
     });
   };
 
   const performSaveChanges = async () => {
-    const changedItems = items.filter((item, index) => {
-      return JSON.stringify(item) !== JSON.stringify(originalItems[index]);
-    });
+    const originalById = new Map(originalItems.map((orig) => [orig.id, orig]));
+    const changedItems = items.filter((item) => hasItemChanged(item, originalById.get(item.id)));
 
     if (changedItems.length === 0) {
       return true;
@@ -219,29 +261,70 @@ export default function StockOpnameDetailPage() {
 
   // Manual search logic was replaced by SharedBarcodeSearch
 
-  const addItemToOpname = async (inventory: import('@/types/inventory').InventoryItem) => {
+  const focusItemPhysicalInput = (itemId: string) => {
+    setTimeout(() => {
+      const mobileInput = document.getElementById(`input-phys-qty-${itemId}`);
+      const deskInput = document.getElementById(`input-phys-qty-desk-${itemId}`);
+      const inputToFocus = deskInput && window.innerWidth >= 1024 ? deskInput : mobileInput;
+
+      if (inputToFocus) {
+        inputToFocus.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        inputToFocus.focus();
+        (inputToFocus as HTMLInputElement).select();
+      }
+    }, 100);
+  };
+
+  const addItemToOpname = async (
+    inventory: import('@/types/inventory').InventoryItem,
+    meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+  ): Promise<ScanResultFeedback | void> => {
     // The search component handles resetting its own state internally
+    if (addingInventoryIdsRef.current.has(inventory.id)) {
+      return;
+    }
+    addingInventoryIdsRef.current.add(inventory.id);
 
-    const result = await stockOpnameApi.addItem(opnameId, inventory.id);
-    if (!result.error && result.data) {
-      const newItem = result.data as StockOpnameItem;
-      setItems((prev) => [newItem, ...prev]);
-      setOriginalItems((prev) => [newItem, ...prev]);
-      addToast({ type: 'success', message: `${inventory.nama_barang} ditambahkan` });
+    try {
+      const result = await stockOpnameApi.addItem(opnameId, inventory.id);
+      if (!result.error && result.data) {
+        const newItem = result.data as StockOpnameItem;
+        setItems((prev) => (prev.some((i) => i.id === newItem.id) ? prev : [newItem, ...prev]));
+        setOriginalItems((prev) =>
+          prev.some((i) => i.id === newItem.id) ? prev : [newItem, ...prev],
+        );
 
-      // Auto focus ke input kuantitas barang yang baru ditambahkan
-      setTimeout(() => {
-        const mobileInput = document.getElementById(`input-phys-qty-${newItem.id}`);
-        const deskInput = document.getElementById(`input-phys-qty-desk-${newItem.id}`);
-        const inputToFocus = deskInput && window.innerWidth >= 1024 ? deskInput : mobileInput;
-
-        if (inputToFocus) {
-          inputToFocus.focus();
-          (inputToFocus as HTMLInputElement).select();
+        // Auto focus ke input kuantitas barang yang baru ditambahkan (lewati saat scan kamera beruntun)
+        if (!(meta?.source === 'camera' && meta.mode === 'continuous')) {
+          focusItemPhysicalInput(newItem.id);
         }
-      }, 100);
-    } else {
-      addToast({ type: 'error', message: result.error?.message || 'Gagal menambahkan barang' });
+
+        if (result.alreadyExists) {
+          setSearchFilter('');
+          const duplicateMsg = `${inventory.nama_barang} sudah ada di daftar opname`;
+          addToast({ type: 'info', message: duplicateMsg });
+          return {
+            status: 'duplicate',
+            message: duplicateMsg,
+          };
+        }
+
+        const successMsg = `${inventory.nama_barang} ditambahkan`;
+        addToast({ type: 'success', message: successMsg });
+        return {
+          status: 'success',
+          message: successMsg,
+        };
+      } else {
+        const errMsg = result.error?.message || 'Gagal menambahkan barang';
+        addToast({ type: 'error', message: errMsg });
+        return {
+          status: 'error',
+          message: errMsg,
+        };
+      }
+    } finally {
+      addingInventoryIdsRef.current.delete(inventory.id);
     }
   };
 
@@ -408,6 +491,14 @@ export default function StockOpnameDetailPage() {
             <IconArrowLeft size={20} />
             <span>Kembali</span>
           </Button>
+          <Button
+            variant="secondary"
+            onClick={handleRefreshClick}
+            disabled={refreshing || saving || processing}
+          >
+            <IconRefresh size={20} className={refreshing ? 'animate-spin' : ''} />
+            <span>{refreshing ? 'Memuat...' : 'Muat Ulang'}</span>
+          </Button>
 
           {isDraft && (
             <>
@@ -508,6 +599,15 @@ export default function StockOpnameDetailPage() {
         >
           <IconArrowLeft size={18} />
         </Button>
+        <Button
+          variant="secondary"
+          className="h-10 rounded-xl !px-3"
+          onClick={handleRefreshClick}
+          disabled={refreshing || saving || processing}
+          aria-label="Muat Ulang"
+        >
+          <IconRefresh size={18} className={refreshing ? 'animate-spin' : ''} />
+        </Button>
         <div className="flex flex-1 justify-end gap-2">
           {isDraft && (
             <>
@@ -584,6 +684,14 @@ export default function StockOpnameDetailPage() {
               disabled={saving}
               placeholder="Scan barcode atau cari barang..."
               icon="barcode"
+              mobileCameraScan={{
+                enabled: true,
+                defaultMode: 'single',
+                allowModeToggle: true,
+                title: 'Scan QR Stock Opname',
+                subtitle: 'Arahkan kamera ke QR Code barang',
+                duplicateMessage: 'Barang sudah ada di daftar opname',
+              }}
             />
           </div>
 
@@ -947,6 +1055,16 @@ export default function StockOpnameDetailPage() {
         cancelLabel="Tidak, Tetap"
         onConfirm={discardChanges}
         onCancel={() => setShowConfirmDiscard(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={showConfirmRefresh}
+        title="Muat Ulang Data"
+        message="Ada perubahan yang belum disimpan. Muat ulang akan membatalkan perubahan lokal Anda. Lanjutkan?"
+        confirmLabel="Ya, Muat Ulang"
+        cancelLabel="Batal"
+        onConfirm={confirmRefresh}
+        onCancel={() => setShowConfirmRefresh(false)}
       />
 
       {showRejectModal && (

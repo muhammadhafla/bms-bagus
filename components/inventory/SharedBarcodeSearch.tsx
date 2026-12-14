@@ -1,13 +1,37 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { IconScan, IconPlus, IconBarcode } from '@tabler/icons-react';
+import dynamic from 'next/dynamic';
+import { IconScan, IconPlus, IconBarcode, IconCamera } from '@tabler/icons-react';
 import { inventoryApi } from '@/lib/api';
 import { InventoryItem } from '@/types/inventory';
 import { debounce, normalizeBarcode } from '@/lib/utils';
+import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
+import { unlockScannerAudio } from '@/lib/utils/scannerBeep';
+import type {
+  ScannerMode,
+  ScanResultFeedback,
+} from '@/components/ui/MobileQrScannerModal';
+
+const MobileQrScannerModal = dynamic(
+  () => import('@/components/ui/MobileQrScannerModal'),
+  { ssr: false },
+);
+
+export interface MobileCameraScanConfig {
+  enabled: boolean;
+  defaultMode?: ScannerMode;
+  allowModeToggle?: boolean;
+  title?: string;
+  subtitle?: string;
+  duplicateMessage?: string;
+}
 
 export interface SharedBarcodeSearchProps {
-  onItemSelected: (item: InventoryItem & { similarity?: number }) => void;
+  onItemSelected: (
+    item: InventoryItem & { similarity?: number },
+    meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+  ) => Promise<ScanResultFeedback | void> | ScanResultFeedback | void;
   allowCreateNew?: boolean;
   onCreateNew?: (barcode: string) => void;
   disabled?: boolean;
@@ -15,6 +39,7 @@ export interface SharedBarcodeSearchProps {
   icon?: 'scan' | 'barcode';
   filterPredicate?: (item: InventoryItem) => boolean;
   initialQuery?: string;
+  mobileCameraScan?: MobileCameraScanConfig;
 }
 
 export interface SharedBarcodeSearchRef {
@@ -31,6 +56,7 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
   icon = 'scan',
   filterPredicate,
   initialQuery,
+  mobileCameraScan,
 }, ref) => {
   const [barcodeInput, setBarcodeInput] = useState(initialQuery || '');
   const initialSearchRanRef = useRef(false);
@@ -40,6 +66,10 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
     Array<InventoryItem & { similarity: number }>
   >([]);
   const [loading, setLoading] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  const isMobileScanner = useIsMobileScannerDevice();
+  const showCameraButton = Boolean(mobileCameraScan?.enabled && isMobileScanner);
 
   const searchSeqRef = useRef(0);
   const isProcessingBarcodeRef = useRef(false);
@@ -163,6 +193,79 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
     [loading, disabled, allowCreateNew, onCreateNew, onItemSelected, focusInput, filterPredicate]
   );
 
+  const handleCameraScan = useCallback(
+    async (decodedText: string, mode: ScannerMode): Promise<ScanResultFeedback> => {
+      if (disabled) {
+        return { status: 'error', message: 'Pencarian sedang dinonaktifkan.' };
+      }
+
+      const normalized = normalizeBarcode(decodedText);
+      if (!normalized) {
+        return { status: 'not_found', message: 'QR Code tidak valid.' };
+      }
+
+      try {
+        let matchedItem: (InventoryItem & { similarity?: number }) | null = null;
+
+        const exactResult = await inventoryApi.getByExactBarcode(normalized);
+        if (exactResult.data) {
+          matchedItem = exactResult.data;
+        } else {
+          const fuzzyResult = await inventoryApi.fuzzySearch(normalized, []);
+          const exactMatch = fuzzyResult.data?.find((item) => item.similarity === 100);
+          if (exactMatch) {
+            matchedItem = exactMatch;
+          }
+        }
+
+        if (matchedItem) {
+          if (filterPredicate && !filterPredicate(matchedItem)) {
+            return {
+              status: 'duplicate',
+              message:
+                mobileCameraScan?.duplicateMessage ||
+                `${matchedItem.nama_barang} sudah ada di daftar`,
+            };
+          }
+
+          const feedback = await onItemSelected(matchedItem, {
+            source: 'camera',
+            mode,
+          });
+          setBarcodeInput('');
+          setShowAddDropdown(false);
+          return (
+            feedback ?? {
+              status: 'success',
+              message: `${matchedItem.nama_barang} ditambahkan`,
+            }
+          );
+        }
+
+        if (allowCreateNew && onCreateNew) {
+          onCreateNew(normalized);
+          return { status: 'success', message: `Barcode baru: ${normalized}` };
+        }
+
+        return {
+          status: 'not_found',
+          message: `QR "${normalized}" tidak ditemukan`,
+        };
+      } catch (err) {
+        console.error('Error searching scanned QR:', err);
+        return { status: 'error', message: 'Gagal memeriksa data barang.' };
+      }
+    },
+    [
+      allowCreateNew,
+      disabled,
+      filterPredicate,
+      mobileCameraScan?.duplicateMessage,
+      onCreateNew,
+      onItemSelected,
+    ],
+  );
+
   return (
     <form
       onSubmit={(e) => {
@@ -226,9 +329,29 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
         }}
         autoComplete="off"
         disabled={loading || disabled}
-        className="focus:ring-brand-500 w-full rounded-xl border border-neutral-200 bg-white py-3.5 pr-4 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900"
+        className={`focus:ring-brand-500 w-full rounded-xl border border-neutral-200 bg-white py-3.5 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900 ${
+          showCameraButton ? 'pr-13' : 'pr-4'
+        }`}
         autoFocus
       />
+      {showCameraButton && (
+        <button
+          type="button"
+          disabled={loading || disabled}
+          onPointerDown={() => {
+            void import('@/components/ui/MobileQrScannerModal');
+          }}
+          onClick={() => {
+            unlockScannerAudio();
+            setIsScannerOpen(true);
+          }}
+          title="Pindai QR dengan kamera"
+          aria-label="Pindai QR dengan kamera"
+          className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 absolute top-1/2 right-2.5 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg border transition-all active:scale-95 disabled:opacity-50"
+        >
+          <IconCamera size={18} />
+        </button>
+      )}
       {showAddDropdown && barcodeInput.length >= 2 && (
         <div className="absolute z-20 mt-2 max-h-[40vh] w-full scroll-pb-16 overflow-auto rounded-xl border border-neutral-200 bg-white shadow-xl md:max-h-80 dark:border-neutral-700 dark:bg-neutral-900">
           {inventorySearchResults.map((inventory, idx) => (
@@ -292,6 +415,16 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
             </div>
           )}
         </div>
+      )}
+      {showCameraButton && isScannerOpen && (
+        <MobileQrScannerModal
+          onClose={() => setIsScannerOpen(false)}
+          onScan={handleCameraScan}
+          title={mobileCameraScan?.title}
+          subtitle={mobileCameraScan?.subtitle}
+          defaultMode={mobileCameraScan?.defaultMode}
+          allowModeToggle={mobileCameraScan?.allowModeToggle}
+        />
       )}
     </form>
   );

@@ -40,7 +40,32 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
 }));
 
 vi.mock('@/components/inventory/SharedBarcodeSearch', () => ({
-  SharedBarcodeSearch: () => <div data-testid="barcode-search" />,
+  SharedBarcodeSearch: ({
+    onItemSelected,
+  }: {
+    onItemSelected?: (item: {
+      id: string;
+      nama_barang: string;
+      kode_barcode: string;
+      unit: string;
+    }) => void;
+  }) => (
+    <div data-testid="barcode-search">
+      <button
+        type="button"
+        onClick={() =>
+          onItemSelected?.({
+            id: 'inv-dup',
+            nama_barang: 'Gula Pasir',
+            kode_barcode: '123',
+            unit: 'kg',
+          })
+        }
+      >
+        Pilih Barang Duplikat
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('@/components/ui/Portal', () => ({
@@ -169,5 +194,74 @@ describe('StockOpnameDetailPage', () => {
     expect(modalConfirmBtn).toBeDisabled();
     expect(alertSpy).not.toHaveBeenCalled();
     alertSpy.mockRestore();
+  });
+
+  it('shows info toast and avoids duplicating existing item when addItem returns alreadyExists', async () => {
+    const existingItem = {
+      id: 'item-existing',
+      stock_opname_id: 'opname-1',
+      inventory_id: 'inv-dup',
+      system_stock: 10,
+      physical_stock: 9,
+      difference: -1,
+      reason: 'rusak',
+      note: null,
+      adjusted: false,
+      created_at: '2026-12-14T00:00:00Z',
+      updated_at: '2026-12-14T00:00:00Z',
+      inventory: {
+        nama_barang: 'Gula Pasir',
+        kode_barcode: '123',
+        unit: 'kg',
+      },
+    };
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: [existingItem],
+      error: null,
+    });
+    (stockOpnameApi.addItem as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: existingItem,
+      error: null,
+      alreadyExists: true,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const selectBtn = await screen.findByRole('button', { name: 'Pilih Barang Duplikat' });
+    await act(async () => {
+      fireEvent.click(selectBtn);
+    });
+
+    await waitFor(() => {
+      expect(toast.info).toHaveBeenCalledWith('Gula Pasir sudah ada di daftar opname');
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+    // Should still render only the single existing row (mobile + desktop each render 1 label = 2 total)
+    expect(screen.getAllByText('Gula Pasir')).toHaveLength(2);
+  });
+
+  it('refetches opname and items when clicking Muat Ulang', async () => {
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const refreshBtn = await screen.findByRole('button', { name: 'Muat Ulang' });
+    await act(async () => {
+      fireEvent.click(refreshBtn);
+    });
+
+    await waitFor(() => {
+      expect(stockOpnameApi.getById).toHaveBeenCalledTimes(2);
+      expect(stockOpnameApi.getItems).toHaveBeenCalledTimes(2);
+      expect(toast.info).toHaveBeenCalledWith('Data opname diperbarui');
+    });
   });
 });

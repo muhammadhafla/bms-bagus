@@ -418,4 +418,34 @@ describe('stockOpnameApi', () => {
       );
     });
   });
+
+  describe('bulkDeleteItems', () => {
+    it('returns early with deleted_count 0 when itemIds is empty', async () => {
+      const res = await stockOpnameApi.bulkDeleteItems('op-1', []);
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual({ deleted_count: 0 });
+      expect(fromMock).not.toHaveBeenCalled();
+    });
+
+    it('deletes selected items scoped by stock_opname_id and id list', async () => {
+      const inMock = vi.fn().mockResolvedValue({ data: null, error: null });
+      const eqMock = vi.fn().mockReturnValue({ in: inMock });
+      const deleteMock = vi.fn().mockReturnValue({ eq: eqMock });
+
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'stock_opname_items') {
+          return { delete: deleteMock };
+        }
+        return {};
+      });
+
+      const res = await stockOpnameApi.bulkDeleteItems('op-1', ['item-1', 'item-2']);
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual({ deleted_count: 2 });
+      expect(fromMock).toHaveBeenCalledWith('stock_opname_items');
+      expect(deleteMock).toHaveBeenCalledTimes(1);
+      expect(eqMock).toHaveBeenCalledWith('stock_opname_id', 'op-1');
+      expect(inMock).toHaveBeenCalledWith('id', ['item-1', 'item-2']);
+    });
+  });
 });

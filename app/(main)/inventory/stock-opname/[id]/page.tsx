@@ -23,6 +23,7 @@ import {
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { StockOpnameBulkActionBar } from '@/components/inventory/StockOpnameBulkActionBar';
 import { SharedBarcodeSearch, SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
 import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 import { Portal } from '@/components/ui/Portal';
@@ -80,6 +81,9 @@ export default function StockOpnameDetailPage() {
   const [showConfirmDiscard, setShowConfirmDiscard] = useState(false);
   const [showConfirmRefresh, setShowConfirmRefresh] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showConfirmBulkDelete, setShowConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const addToast = ({ type, message }: { type: 'success' | 'error' | 'info'; message: string }) => {
     if (type === 'success') toast.success(message);
@@ -88,6 +92,8 @@ export default function StockOpnameDetailPage() {
   };
   const addSearchRef = useRef<SharedBarcodeSearchRef>(null);
   const addingInventoryIdsRef = useRef<Set<string>>(new Set());
+  const selectAllDesktopRef = useRef<HTMLInputElement>(null);
+  const selectAllMobileRef = useRef<HTMLInputElement>(null);
 
   const fetchData = useCallback(
     async (options?: { silent?: boolean; notify?: boolean }) => {
@@ -111,6 +117,7 @@ export default function StockOpnameDetailPage() {
         setItems(itemsResult.data);
         setOriginalItems(JSON.parse(JSON.stringify(itemsResult.data)));
         setHasChanges(false);
+        setSelectedIds(new Set());
       } else if (itemsResult.error) {
         console.error('Error fetching items:', itemsResult.error);
       }
@@ -159,6 +166,7 @@ export default function StockOpnameDetailPage() {
           setItems(itemsResult.data);
           setOriginalItems(JSON.parse(JSON.stringify(itemsResult.data)));
           setHasChanges(false);
+          setSelectedIds(new Set());
         } else if (itemsResult.error) {
           console.error('Error fetching items:', itemsResult.error);
         }
@@ -255,6 +263,7 @@ export default function StockOpnameDetailPage() {
   const discardChanges = () => {
     setItems(JSON.parse(JSON.stringify(originalItems)));
     setHasChanges(false);
+    setSelectedIds(new Set());
     setShowConfirmDiscard(false);
     addToast({ type: 'info', message: 'Perubahan dibatalkan' });
   };
@@ -347,6 +356,12 @@ export default function StockOpnameDetailPage() {
       const filtered = prev.filter((i) => i.id !== itemId);
       return filtered;
     });
+    setSelectedIds((prev) => {
+      if (!prev.has(itemId)) return prev;
+      const next = new Set(prev);
+      next.delete(itemId);
+      return next;
+    });
   };
 
   const handleSubmit = async () => {
@@ -405,6 +420,164 @@ export default function StockOpnameDetailPage() {
     });
   };
 
+  const isDraft = opname?.status === 'draft';
+  const isPending = opname?.status === 'pending';
+  const isEditable = isDraft;
+
+  const filteredItems = useMemo(() => {
+    if (!searchFilter) return items;
+    const search = searchFilter.toLowerCase();
+    return items.filter(
+      (item) =>
+        item.inventory?.nama_barang?.toLowerCase().includes(search) ||
+        item.inventory?.kode_barcode?.toLowerCase().includes(search),
+    );
+  }, [items, searchFilter]);
+
+  const selectedVisibleCount = useMemo(
+    () => filteredItems.filter((i) => selectedIds.has(i.id)).length,
+    [filteredItems, selectedIds],
+  );
+  const allVisibleSelected =
+    filteredItems.length > 0 && selectedVisibleCount === filteredItems.length;
+  const someVisibleSelected =
+    selectedVisibleCount > 0 && selectedVisibleCount < filteredItems.length;
+
+  useEffect(() => {
+    if (selectAllDesktopRef.current) {
+      selectAllDesktopRef.current.indeterminate = someVisibleSelected;
+    }
+    if (selectAllMobileRef.current) {
+      selectAllMobileRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
+
+  const eligibleReasonCount = useMemo(
+    () => items.filter((i) => selectedIds.has(i.id) && i.difference !== 0).length,
+    [items, selectedIds],
+  );
+
+  const toggleSelectItem = (itemId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = filteredItems.map((i) => i.id);
+    if (visibleIds.length === 0) return;
+
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const selectInvalidItems = () => {
+    const invalidIds = items.filter((i) => i.difference !== 0 && !i.reason).map((i) => i.id);
+    if (invalidIds.length === 0) return;
+
+    if (searchFilter) {
+      const visibleSet = new Set(filteredItems.map((i) => i.id));
+      const hasHiddenInvalid = invalidIds.some((id) => !visibleSet.has(id));
+      if (hasHiddenInvalid) {
+        setSearchFilter('');
+      }
+    }
+
+    setSelectedIds(new Set(invalidIds));
+  };
+
+  const handleBulkApplyReason = (reason: string) => {
+    if (!isEditable || !reason || selectedIds.size === 0) return;
+
+    const selectedItems = items.filter((i) => selectedIds.has(i.id));
+    const appliedCount = selectedItems.filter((i) => i.difference !== 0).length;
+    const skippedCount = selectedItems.length - appliedCount;
+
+    if (appliedCount === 0) {
+      addToast({ type: 'info', message: 'Tidak ada item terpilih yang memiliki selisih' });
+      clearSelection();
+      return;
+    }
+
+    setItems((prev) => {
+      const nextItems = prev.map((item) => {
+        if (!selectedIds.has(item.id) || item.difference === 0) return item;
+        return { ...item, reason };
+      });
+      const originalById = new Map(originalItems.map((orig) => [orig.id, orig]));
+      setHasChanges(nextItems.some((it) => hasItemChanged(it, originalById.get(it.id))));
+      return nextItems;
+    });
+
+    clearSelection();
+
+    if (skippedCount > 0) {
+      addToast({
+        type: 'success',
+        message: `Alasan diterapkan ke ${appliedCount} barang (${skippedCount} barang tanpa selisih dilewati)`,
+      });
+    } else {
+      addToast({
+        type: 'success',
+        message: `Alasan diterapkan ke ${appliedCount} barang`,
+      });
+    }
+  };
+
+  const confirmBulkDelete = async () => {
+    const idsToDelete = Array.from(selectedIds);
+    if (idsToDelete.length === 0) {
+      setShowConfirmBulkDelete(false);
+      return;
+    }
+
+    setBulkDeleting(true);
+    try {
+      const res = await stockOpnameApi.bulkDeleteItems(opnameId, idsToDelete);
+      if (res.error) {
+        addToast({
+          type: 'error',
+          message: res.error.message || 'Gagal menghapus barang terpilih',
+        });
+        return;
+      }
+
+      const deletedSet = new Set(idsToDelete);
+      const nextItems = items.filter((i) => !deletedSet.has(i.id));
+      const nextOriginalItems = originalItems.filter((i) => !deletedSet.has(i.id));
+      const originalById = new Map(nextOriginalItems.map((orig) => [orig.id, orig]));
+
+      setItems(nextItems);
+      setOriginalItems(nextOriginalItems);
+      setHasChanges(nextItems.some((it) => hasItemChanged(it, originalById.get(it.id))));
+      setSelectedIds(new Set());
+      setShowConfirmBulkDelete(false);
+      addToast({
+        type: 'success',
+        message: `${idsToDelete.length} barang berhasil dihapus dari daftar opname`,
+      });
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   if (loading) {
     return (
       <AmbientLayout>
@@ -431,19 +604,6 @@ export default function StockOpnameDetailPage() {
       </AmbientLayout>
     );
   }
-
-  const isDraft = opname?.status === 'draft';
-  const isPending = opname?.status === 'pending';
-  const isEditable = isDraft;
-
-  const filteredItems = items.filter((item) => {
-    if (!searchFilter) return true;
-    const search = searchFilter.toLowerCase();
-    return (
-      item.inventory?.nama_barang?.toLowerCase().includes(search) ||
-      item.inventory?.kode_barcode?.toLowerCase().includes(search)
-    );
-  });
 
   const hasInvalidItems = items.some((item) => item.difference !== 0 && !item.reason);
   const invalidItemCount = items.filter((item) => item.difference !== 0 && !item.reason).length;
@@ -725,12 +885,36 @@ export default function StockOpnameDetailPage() {
       )}
 
       {hasInvalidItems && (
-        <div className="bg-danger-50 dark:bg-danger-900/20 border-danger-200 dark:border-danger-800 mb-4 rounded-lg border p-4">
+        <div className="bg-danger-50 dark:bg-danger-900/20 border-danger-200 dark:border-danger-800 mb-4 flex flex-col gap-2 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-danger-700 dark:text-danger-300 font-medium">
             ⚠️ Ada {invalidItemCount} item yang belum diisi alasan selisih. Mohon isi alasan sebelum
             submit.
           </p>
+          {isEditable && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={selectInvalidItems}
+              className="border-danger-300 text-danger-700 hover:bg-danger-100/70 dark:border-danger-700 dark:text-danger-300 dark:hover:bg-danger-900/40 shrink-0 self-start sm:self-auto"
+            >
+              Pilih item tanpa alasan
+            </Button>
+          )}
         </div>
+      )}
+
+      {isEditable && items.length > 0 && (
+        <StockOpnameBulkActionBar
+          selectedCount={selectedIds.size}
+          eligibleReasonCount={eligibleReasonCount}
+          reasonOptions={reasonOptions}
+          disabled={saving}
+          deleting={bulkDeleting}
+          onApplyReason={handleBulkApplyReason}
+          onRequestDelete={() => setShowConfirmBulkDelete(true)}
+          onClearSelection={clearSelection}
+        />
       )}
 
       <div className="mb-6">
@@ -767,16 +951,48 @@ export default function StockOpnameDetailPage() {
         ) : (
           <>
             <div className="block space-y-4 lg:hidden">
+              {isEditable && filteredItems.length > 0 && (
+                <div className="flex items-center justify-between rounded-xl border border-white/40 bg-white/70 px-3.5 py-2.5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-neutral-700 dark:text-neutral-200">
+                    <input
+                      ref={selectAllMobileRef}
+                      type="checkbox"
+                      aria-label="Pilih semua barang"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
+                      className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
+                    />
+                    <span>Pilih Semua ({filteredItems.length})</span>
+                  </label>
+                  {selectedIds.size > 0 && (
+                    <span className="text-brand-600 dark:text-brand-400 text-xs font-semibold">
+                      {selectedIds.size} dipilih
+                    </span>
+                  )}
+                </div>
+              )}
               {filteredItems.map((item) => {
                 const isValid = item.difference === 0 || item.reason;
+                const isSelected = selectedIds.has(item.id);
                 return (
                   <div
                     key={item.id}
-                    className={`shadow-elevated space-y-3 rounded-2xl p-4 backdrop-blur-xl ${!isValid ? 'bg-danger-50/80 dark:bg-danger-900/40 border-danger-200 dark:border-danger-800 border' : 'border border-white/40 bg-white/70 dark:border-white/10 dark:bg-neutral-900/60'}`}
+                    className={`shadow-elevated space-y-3 rounded-2xl p-4 backdrop-blur-xl transition-colors ${!isValid ? 'bg-danger-50/80 dark:bg-danger-900/40 border-danger-200 dark:border-danger-800 border' : 'border border-white/40 bg-white/70 dark:border-white/10 dark:bg-neutral-900/60'} ${isSelected ? 'ring-brand-400/70 bg-brand-50/30 dark:bg-brand-950/20 ring-1' : ''}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="font-semibold text-neutral-900 dark:text-neutral-100">
-                        {item.inventory?.nama_barang || item.inventory_id}
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        {isEditable && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Pilih ${item.inventory?.nama_barang || item.inventory_id}`}
+                            checked={isSelected}
+                            onChange={() => toggleSelectItem(item.id)}
+                            className="text-brand-600 focus:ring-brand-500 mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
+                          />
+                        )}
+                        <div className="font-semibold text-neutral-900 dark:text-neutral-100">
+                          {item.inventory?.nama_barang || item.inventory_id}
+                        </div>
                       </div>
                       {isEditable && (
                         <button
@@ -928,6 +1144,18 @@ export default function StockOpnameDetailPage() {
               <table className="w-full min-w-[600px]">
                 <thead>
                   <tr className="border-b border-neutral-200/50 bg-white/50 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50">
+                    {isEditable && (
+                      <th className="w-10 px-4 py-4 text-left">
+                        <input
+                          ref={selectAllDesktopRef}
+                          type="checkbox"
+                          aria-label="Pilih semua barang"
+                          checked={allVisibleSelected}
+                          onChange={toggleSelectAllVisible}
+                          className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
+                        />
+                      </th>
+                    )}
                     <th className="px-4 py-4 text-left text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                       Barang
                     </th>
@@ -954,11 +1182,23 @@ export default function StockOpnameDetailPage() {
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {filteredItems.map((item) => {
                     const isValid = item.difference === 0 || item.reason;
+                    const isSelected = selectedIds.has(item.id);
                     return (
                       <tr
                         key={item.id}
-                        className={`${!isValid ? 'bg-danger-50/50 dark:bg-danger-900/10' : ''} transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
+                        className={`${!isValid ? 'bg-danger-50/50 dark:bg-danger-900/10' : ''} ${isSelected ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''} transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
                       >
+                        {isEditable && (
+                          <td className="px-4 py-3">
+                            <input
+                              type="checkbox"
+                              aria-label={`Pilih ${item.inventory?.nama_barang || item.inventory_id}`}
+                              checked={isSelected}
+                              onChange={() => toggleSelectItem(item.id)}
+                              className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
+                            />
+                          </td>
+                        )}
                         <td className="px-4 py-3 text-sm font-medium text-neutral-900 dark:text-neutral-100">
                           {item.inventory?.nama_barang || item.inventory_id}
                         </td>
@@ -1081,6 +1321,18 @@ export default function StockOpnameDetailPage() {
         cancelLabel="Batal"
         onConfirm={confirmRefresh}
         onCancel={() => setShowConfirmRefresh(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={showConfirmBulkDelete}
+        title="Hapus Barang Terpilih"
+        message={`Yakin ingin menghapus ${selectedIds.size} barang terpilih dari daftar opname? Tindakan ini tidak dapat dibatalkan.`}
+        confirmLabel={bulkDeleting ? 'Menghapus...' : 'Ya, Hapus'}
+        cancelLabel="Batal"
+        danger
+        isLoading={bulkDeleting}
+        onConfirm={confirmBulkDelete}
+        onCancel={() => !bulkDeleting && setShowConfirmBulkDelete(false)}
       />
 
       {showRejectModal && (

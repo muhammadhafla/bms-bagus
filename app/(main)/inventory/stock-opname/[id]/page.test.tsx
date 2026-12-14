@@ -28,6 +28,7 @@ vi.mock('@/lib/api/stockOpname', () => ({
     bulkUpdateItems: vi.fn(),
     addItem: vi.fn(),
     deleteItem: vi.fn(),
+    bulkDeleteItems: vi.fn(),
   },
 }));
 
@@ -36,7 +37,35 @@ vi.mock('@/lib/api/stockAdjustment', () => ({
 }));
 
 vi.mock('@/components/ui/ConfirmDialog', () => ({
-  ConfirmDialog: () => null,
+  ConfirmDialog: ({
+    isOpen,
+    title,
+    message,
+    confirmLabel = 'Konfirmasi',
+    cancelLabel = 'Batal',
+    onConfirm,
+    onCancel,
+  }: {
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  }) =>
+    isOpen ? (
+      <div role="dialog" aria-label={title}>
+        <h3>{title}</h3>
+        <p>{message}</p>
+        <button type="button" onClick={onCancel}>
+          {cancelLabel}
+        </button>
+        <button type="button" onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    ) : null,
 }));
 
 vi.mock('@/components/inventory/SharedBarcodeSearch', () => ({
@@ -263,5 +292,249 @@ describe('StockOpnameDetailPage', () => {
       expect(stockOpnameApi.getItems).toHaveBeenCalledTimes(2);
       expect(toast.info).toHaveBeenCalledWith('Data opname diperbarui');
     });
+  });
+
+  it('applies bulk reason only to selected items with difference != 0, marks hasChanges, and clears selection', async () => {
+    const draftItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 8,
+        difference: -2,
+        reason: 'salah_input',
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Kopi Sachet', kode_barcode: '001', unit: 'pcs' },
+      },
+      {
+        id: 'item-2',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-2',
+        system_stock: 5,
+        physical_stock: 5,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Teh Celup', kode_barcode: '002', unit: 'box' },
+      },
+      {
+        id: 'item-3',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-3',
+        system_stock: 12,
+        physical_stock: 10,
+        difference: -2,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Susu Kaleng', kode_barcode: '003', unit: 'kaleng' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: draftItems,
+      error: null,
+    });
+    (stockOpnameApi.bulkUpdateItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { success: true, updated_count: 2 },
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const [selectItem1] = await screen.findAllByLabelText('Pilih Kopi Sachet');
+    const [selectItem2] = screen.getAllByLabelText('Pilih Teh Celup');
+    const [selectItem3] = screen.getAllByLabelText('Pilih Susu Kaleng');
+
+    fireEvent.click(selectItem1);
+    fireEvent.click(selectItem2);
+    fireEvent.click(selectItem3);
+
+    const bulkReasonSelect = screen.getByLabelText('Pilih alasan selisih massal');
+    fireEvent.change(bulkReasonSelect, { target: { value: 'rusak' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
+
+    expect(toast.success).toHaveBeenCalledWith(
+      'Alasan diterapkan ke 2 barang (1 barang tanpa selisih dilewati)',
+    );
+    expect(screen.queryByRole('region', { name: 'Aksi massal item stock opname' })).toBeNull();
+
+    const [saveBtn] = screen.getAllByRole('button', { name: 'Simpan' });
+    await act(async () => {
+      fireEvent.click(saveBtn);
+    });
+
+    expect(stockOpnameApi.bulkUpdateItems).toHaveBeenCalledWith('opname-1', [
+      expect.objectContaining({ id: 'item-1', reason: 'rusak' }),
+      expect.objectContaining({ id: 'item-3', reason: 'rusak' }),
+    ]);
+  });
+
+  it('selects only invalid items when clicking Pilih item tanpa alasan', async () => {
+    const draftItems = [
+      {
+        id: 'item-valid',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 8,
+        difference: -2,
+        reason: 'rusak',
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Item Valid', kode_barcode: '001', unit: 'pcs' },
+      },
+      {
+        id: 'item-invalid',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-2',
+        system_stock: 10,
+        physical_stock: 7,
+        difference: -3,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Item Tanpa Alasan', kode_barcode: '002', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: draftItems,
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const quickSelectBtn = await screen.findByRole('button', { name: 'Pilih item tanpa alasan' });
+    fireEvent.click(quickSelectBtn);
+
+    const [validCheckbox] = screen.getAllByLabelText('Pilih Item Valid') as HTMLInputElement[];
+    const [invalidCheckbox] = screen.getAllByLabelText(
+      'Pilih Item Tanpa Alasan',
+    ) as HTMLInputElement[];
+
+    expect(validCheckbox.checked).toBe(false);
+    expect(invalidCheckbox.checked).toBe(true);
+    expect(screen.getByRole('region', { name: 'Aksi massal item stock opname' })).toBeTruthy();
+  });
+
+  it('deletes selected items via ConfirmDialog and clears selection', async () => {
+    const draftItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 10,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Barang Satu', kode_barcode: '001', unit: 'pcs' },
+      },
+      {
+        id: 'item-2',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-2',
+        system_stock: 5,
+        physical_stock: 5,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Barang Dua', kode_barcode: '002', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: draftItems,
+      error: null,
+    });
+    (stockOpnameApi.bulkDeleteItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { deleted_count: 1 },
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const [checkbox1] = await screen.findAllByLabelText('Pilih Barang Satu');
+    fireEvent.click(checkbox1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));
+    expect(screen.getByRole('dialog', { name: 'Hapus Barang Terpilih' })).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ya, Hapus' }));
+    });
+
+    await waitFor(() => {
+      expect(stockOpnameApi.bulkDeleteItems).toHaveBeenCalledWith('opname-1', ['item-1']);
+    });
+
+    expect(screen.queryAllByText('Barang Satu')).toHaveLength(0);
+    expect(screen.getAllByText('Barang Dua')).toHaveLength(2);
+    expect(screen.queryByRole('region', { name: 'Aksi massal item stock opname' })).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith('1 barang berhasil dihapus dari daftar opname');
+  });
+
+  it('hides bulk selection checkboxes when status is not draft', async () => {
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'pending' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: [
+        {
+          id: 'item-1',
+          stock_opname_id: 'opname-1',
+          inventory_id: 'inv-1',
+          system_stock: 10,
+          physical_stock: 9,
+          difference: -1,
+          reason: 'rusak',
+          note: null,
+          adjusted: false,
+          created_at: '2026-12-14T00:00:00Z',
+          updated_at: '2026-12-14T00:00:00Z',
+          inventory: { nama_barang: 'Barang Pending', kode_barcode: '001', unit: 'pcs' },
+        },
+      ],
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    await screen.findAllByText('Barang Pending');
+    expect(screen.queryAllByLabelText('Pilih semua barang')).toHaveLength(0);
+    expect(screen.queryAllByLabelText('Pilih Barang Pending')).toHaveLength(0);
   });
 });

@@ -598,5 +598,26 @@ export const stockOpnameApi = {
       { isMutation: true },
     );
   },
+
+  async bulkDeleteItems(opnameId: string, itemIds: string[]) {
+    if (itemIds.length === 0) {
+      return { data: { deleted_count: 0 }, error: null };
+    }
+
+    return safeQuery<{ deleted_count: number }>(
+      async () => {
+        const result = await supabase
+          .from('stock_opname_items')
+          .delete()
+          .eq('stock_opname_id', opnameId)
+          .in('id', itemIds);
+        return {
+          data: result.error ? null : { deleted_count: itemIds.length },
+          error: result.error as Error | null,
+        };
+      },
+      { isMutation: true },
+    );
+  },
 };
 

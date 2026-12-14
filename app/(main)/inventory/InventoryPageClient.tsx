@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { InventoryItem } from '@/types/inventory';
 import { inventoryApi, kategoriApi } from '@/lib/api';
-import { debounce } from '@/lib/utils';
+import { debounce, normalizeBarcode } from '@/lib/utils';
 import {
   Button,
   DataTable,
@@ -24,6 +24,7 @@ import {
   IconUpload,
   IconX,
   IconArrowDown,
+  IconCamera,
 } from '@tabler/icons-react';
 import { ResponsivePanel } from '@/components/ui/ResponsivePanel';
 const InventoryTable = dynamic(
@@ -49,6 +50,13 @@ import { useKategoris } from '@/lib/hooks/useKategoris';
 import { queryKeys } from '@/lib/queryKeys';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
+import { unlockScannerAudio } from '@/lib/utils/scannerBeep';
+
+const MobileQrScannerModal = dynamic(
+  () => import('@/components/ui/MobileQrScannerModal'),
+  { ssr: false },
+);
 
 
 export default function InventoryPageClient() {
@@ -67,10 +75,12 @@ export default function InventoryPageClient() {
   const urlLimitParam = Number(searchParams.get('limit'));
   const [limit, setLimit] = useState(urlLimitParam > 0 ? Math.min(100, urlLimitParam) : 25);
   const isMobile = useMediaQuery('(max-width: 768px)');
+  const isMobileScanner = useIsMobileScannerDevice();
   const ITEMS_PER_PAGE = limit;
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
@@ -348,21 +358,42 @@ export default function InventoryPageClient() {
                     aria-label="Cari nama atau barcode"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 w-full rounded-xl border border-neutral-200/60 bg-white py-2 pr-9 pl-9 text-sm shadow-sm transition-all focus:outline-none sm:py-3 sm:text-base dark:border-neutral-800/60 dark:bg-neutral-900"
+                    className={`focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 w-full rounded-xl border border-neutral-200/60 bg-white py-2 pl-9 text-sm shadow-sm transition-all focus:outline-none sm:py-3 sm:text-base dark:border-neutral-800/60 dark:bg-neutral-900 ${
+                      isMobileScanner ? 'pr-20' : 'pr-9'
+                    }`}
                   />
-                  {search && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearch('');
-                        searchInputRef.current?.focus();
-                      }}
-                      aria-label="Hapus pencarian"
-                      className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                    >
-                      <IconX size={16} />
-                    </button>
-                  )}
+                  <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
+                    {search && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch('');
+                          searchInputRef.current?.focus();
+                        }}
+                        aria-label="Hapus pencarian"
+                        className="rounded-lg p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                      >
+                        <IconX size={16} />
+                      </button>
+                    )}
+                    {isMobileScanner && (
+                      <button
+                        type="button"
+                        onPointerDown={() => {
+                          void import('@/components/ui/MobileQrScannerModal');
+                        }}
+                        onClick={() => {
+                          unlockScannerAudio();
+                          setIsScannerOpen(true);
+                        }}
+                        title="Pindai QR dengan kamera"
+                        aria-label="Pindai QR dengan kamera"
+                        className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 flex h-8 w-8 items-center justify-center rounded-lg border transition-all active:scale-95"
+                      >
+                        <IconCamera size={17} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <FilterButton
@@ -633,6 +664,35 @@ export default function InventoryPageClient() {
               refetch();
             }}
           />
+
+          {isMobileScanner && isScannerOpen && (
+            <MobileQrScannerModal
+              onClose={() => setIsScannerOpen(false)}
+              onScan={(decodedText) => {
+                const normalized = normalizeBarcode(decodedText) || decodedText.trim();
+                setSearch(normalized);
+                setDebouncedSearch(normalized);
+                setPage(1);
+                return {
+                  status: 'success',
+                  message: `Mencari: ${normalized}`,
+                };
+              }}
+              onManualInput={(prefillCode) => {
+                setIsScannerOpen(false);
+                if (prefillCode) {
+                  setSearch(prefillCode);
+                  setDebouncedSearch(prefillCode);
+                  setPage(1);
+                }
+                setTimeout(() => searchInputRef.current?.focus(), 0);
+              }}
+              title="Scan QR Katalog"
+              subtitle="Arahkan kamera ke QR Code barang untuk mencari"
+              defaultMode="single"
+              allowModeToggle={false}
+            />
+          )}
         </AmbientLayout>
   );
 

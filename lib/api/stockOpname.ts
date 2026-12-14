@@ -483,7 +483,7 @@ export const stockOpnameApi = {
     });
 
     if (!invResult.data) {
-      return { data: null, error: new Error('Inventory not found') };
+      return { data: null, error: new Error('Inventory not found'), alreadyExists: false };
     }
 
     let currentStock = invResult.data.stok || 0;
@@ -555,11 +555,12 @@ export const stockOpnameApi = {
       return {
         data: null,
         error: { message: 'Barang sudah ada di daftar opname ini. Silakan muat ulang daftar.' },
+        alreadyExists: false,
       };
     }
 
     if (insertResult.error || !insertResult.data) {
-      return insertResult;
+      return { ...insertResult, alreadyExists: false };
     }
 
     return {

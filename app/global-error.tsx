@@ -43,14 +43,20 @@ export default function GlobalError({
   }, [error]);
 
   useEffect(() => {
+    let savedTheme: string | null = null;
     try {
-      const savedTheme = localStorage.getItem('theme');
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const shouldBeDark = savedTheme === 'dark' || (savedTheme !== 'light' && prefersDark);
-      document.documentElement.classList.toggle('dark', shouldBeDark);
+      savedTheme = localStorage.getItem('theme');
     } catch {
       // Abaikan bila storage diblokir
     }
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const savedOverride = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : null;
+    const resolvedTheme = savedOverride ?? (prefersDark ? 'dark' : 'light');
+    document.documentElement.classList.remove('light', 'dark');
+    document.documentElement.classList.add(resolvedTheme);
+    document
+      .querySelector('meta[name="color-scheme"]')
+      ?.setAttribute('content', savedOverride ?? 'light dark');
   }, []);
 
   const title = isOnline ? 'Terjadi Kesalahan Sistem' : 'Koneksi Internet Terputus';
@@ -83,6 +89,9 @@ export default function GlobalError({
 
   return (
     <html lang="id">
+      <head>
+        <meta name="color-scheme" content="light dark" />
+      </head>
       <body className="flex min-h-screen items-center justify-center bg-neutral-50 p-4 text-neutral-900 antialiased sm:p-6 dark:bg-neutral-950 dark:text-neutral-100">
         <div
           role="alert"

@@ -144,7 +144,7 @@ export function ProfitReportTab({
   const chartData = useMemo(() => {
     const source =
       totalCount > ITEMS_PER_PAGE && fullChartRes?.data ? fullChartRes.data : profitSummary;
-    return [...source].reverse();
+    return source.toReversed();
   }, [totalCount, fullChartRes?.data, profitSummary]);
 
   const handleExportCSV = async () => {

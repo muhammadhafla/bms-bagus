@@ -93,7 +93,7 @@ export const SupplierReturnSearch = React.forwardRef<
         })
       : items;
 
-    const sorted = [...filtered].sort((a, b) => {
+    const sorted = filtered.toSorted((a, b) => {
       const aAvail = a.max_retur_allowed > 0 ? 1 : 0;
       const bAvail = b.max_retur_allowed > 0 ? 1 : 0;
       if (aAvail !== bAvail) return bAvail - aAvail;

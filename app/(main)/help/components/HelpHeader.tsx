@@ -129,9 +129,13 @@ export function HelpHeader({
             type="button"
             onClick={toggleTheme}
             className="flex h-8 w-8 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-            aria-label="Ganti Tema Warna"
+            aria-label={theme === 'dark' ? 'Aktifkan Mode Terang' : 'Aktifkan Mode Gelap'}
           >
-            {theme === 'dark' ? <IconSun size={15} /> : <IconMoon size={15} />}
+            {theme === 'dark' ? (
+              <IconSun size={15} aria-hidden="true" />
+            ) : (
+              <IconMoon size={15} aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>

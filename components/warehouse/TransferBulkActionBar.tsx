@@ -171,6 +171,7 @@ export function TransferBulkActionBar({
                   value={qtyInput}
                   onChange={handleQtyInputChange}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       handleApplyQty();
@@ -214,6 +215,7 @@ export function TransferBulkActionBar({
                 value={catatanInput}
                 onChange={(e) => setCatatanInput(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     handleApplyCatatan();

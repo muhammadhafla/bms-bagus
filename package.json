@@ -82,10 +82,10 @@
     "source-map-js": "^1.2.4"
   },
   "browserslist": [
-    "chrome >= 100",
-    "firefox >= 100",
-    "safari >= 15",
-    "edge >= 100",
+    "chrome >= 117",
+    "firefox >= 119",
+    "safari >= 17.4",
+    "edge >= 117",
     "not IE 11",
     "not dead"
   ],

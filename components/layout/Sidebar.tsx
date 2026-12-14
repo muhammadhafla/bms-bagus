@@ -544,6 +544,7 @@ export function Sidebar() {
               </Link>
 
               <button
+                type="button"
                 onClick={() => {
                   toggleTheme();
                   setUserMenuOpen(false);
@@ -551,9 +552,9 @@ export function Sidebar() {
                 className="flex w-full items-center gap-3 px-3 py-2 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
               >
                 {theme === 'dark' ? (
-                  <IconSun className="h-4 w-4" />
+                  <IconSun className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <IconMoon className="h-4 w-4" />
+                  <IconMoon className="h-4 w-4" aria-hidden="true" />
                 )}
                 <span>{theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}</span>
               </button>

@@ -66,6 +66,7 @@ export const TextareaInput = forwardRef<HTMLTextAreaElement, TextareaInputProps>
         {error && (
           <p
             id={`${inputId}-error`}
+            role="alert"
             className="text-accent-rose-600 dark:text-accent-rose-400 animate-fade-in-up pl-1 text-sm"
           >
             {error}

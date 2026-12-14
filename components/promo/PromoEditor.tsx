@@ -519,6 +519,7 @@ export default function PromoEditor({ id }: { id?: string }) {
                               <div
                                 className="ml-auto w-36"
                                 onKeyDown={(e) => {
+                                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                   if (e.key === 'Enter') handleEditSubmit();
                                   if (e.key === 'Escape') {
                                     setEditMode(null);
@@ -617,6 +618,7 @@ export default function PromoEditor({ id }: { id?: string }) {
                             {isEditing ? (
                               <div
                                 onKeyDown={(e) => {
+                                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                   if (e.key === 'Enter') handleEditSubmit();
                                   if (e.key === 'Escape') {
                                     setEditMode(null);

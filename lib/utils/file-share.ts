@@ -24,11 +24,17 @@ export const downloadOrShareFile = async (
     const blob = await response.blob();
     const blobUrl = URL.createObjectURL(blob);
 
-    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const isTouchDevice =
+      typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     let shared = false;
 
-    // Attempt Web Share API (mostly on mobile)
-    if (isMobile && navigator.canShare) {
+    // Attempt Web Share API on touch devices via feature detection
+    if (
+      isTouchDevice &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.canShare === 'function' &&
+      typeof navigator.share === 'function'
+    ) {
       const file = new File([blob], filename, { type: mimeType });
       if (navigator.canShare({ files: [file] })) {
         toast.dismiss(toastId);

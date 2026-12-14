@@ -242,7 +242,6 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
           value={value || ''}
           required={required}
           disabled={disabled}
-          aria-invalid={!!error}
         />
 
         <div className="group relative w-full">
@@ -261,6 +260,16 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
             aria-expanded={isOpen}
             aria-controls={isOpen ? `${inputId}-listbox` : undefined}
             aria-labelledby={label ? `${inputId}-label` : undefined}
+            aria-invalid={!!error}
+            aria-activedescendant={
+              !showSearch &&
+              isOpen &&
+              isDesktop &&
+              highlightedIndex >= 0 &&
+              highlightedIndex < filteredOptions.length
+                ? `${inputId}-option-${highlightedIndex}`
+                : undefined
+            }
             aria-describedby={
               error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
             }
@@ -391,6 +400,15 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder={searchPlaceholder}
+                      aria-label={searchPlaceholder}
+                      aria-activedescendant={
+                        isOpen &&
+                        isDesktop &&
+                        highlightedIndex >= 0 &&
+                        highlightedIndex < filteredOptions.length
+                          ? `${inputId}-option-${highlightedIndex}`
+                          : undefined
+                      }
                       className="w-full rounded-xl bg-neutral-100/80 py-2 pl-9 pr-8 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-white focus:ring-2 focus:ring-brand-500 dark:bg-neutral-800/70 dark:text-neutral-100 dark:focus:bg-neutral-950"
                     />
                     {search && (
@@ -412,12 +430,16 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
                 id={`${inputId}-listbox`}
                 ref={listRef}
                 role="listbox"
+                aria-labelledby={label ? `${inputId}-label` : undefined}
                 className="max-h-60 overflow-y-auto space-y-0.5 overscroll-contain"
               >
                 {/* Reset / Empty Option (if available or optional without search) */}
                 {(!required || emptyOption) && !search && (
                   <button
+                    id={`${inputId}-option-empty`}
                     type="button"
+                    role="option"
+                    aria-selected={!value}
                     onClick={() => handleSelect('')}
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs sm:text-sm transition-colors ${
                       !value
@@ -441,7 +463,10 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
                     return (
                       <button
                         key={opt.value}
+                        id={`${inputId}-option-${index}`}
                         type="button"
+                        role="option"
+                        aria-selected={isSelected}
                         disabled={opt.disabled}
                         onClick={() => handleSelect(opt.value)}
                         className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs sm:text-sm transition-all ${
@@ -648,6 +673,7 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
         {error && (
           <p
             id={`${inputId}-error`}
+            role="alert"
             className="text-accent-rose-600 dark:text-accent-rose-400 animate-fade-in-up pl-1 text-xs"
           >
             {error}

@@ -41,6 +41,8 @@ const nextConfig: NextConfig = {
       default-src 'self';
       base-uri 'none';
       object-src 'none';
+      frame-ancestors 'none';
+      form-action 'self';
       ${scriptSrc}
       style-src 'self' 'unsafe-inline';
       img-src 'self' data: https:;
@@ -76,6 +78,14 @@ const nextConfig: NextConfig = {
           {
             key: 'Permissions-Policy',
             value: 'camera=(self), microphone=(), geolocation=(self)',
+          },
+          {
+            key: 'Cross-Origin-Opener-Policy',
+            value: 'same-origin-allow-popups',
+          },
+          {
+            key: 'Cross-Origin-Resource-Policy',
+            value: 'same-origin',
           },
         ],
       },

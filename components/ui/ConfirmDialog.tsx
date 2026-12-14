@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId } from 'react';
 import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
 import { Button } from './Button';
 import { Portal } from './Portal';
@@ -31,6 +31,8 @@ export function ConfirmDialog({
   danger = false,
   isLoading = false,
 }: ConfirmDialogProps) {
+  const titleId = useId();
+  const descId = useId();
   const focusTrapRef = useFocusTrap(isOpen);
   const haptic = useHaptic();
   useBodyScrollLock(isOpen);
@@ -59,7 +61,8 @@ export function ConfirmDialog({
         className="fixed inset-0 z-[200] flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="dialog-title"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
       >
         <div
           className="animate-fade-in absolute inset-0 bg-black/50"
@@ -95,12 +98,15 @@ export function ConfirmDialog({
               </div>
               <div className="flex-1 pt-1">
                 <h3
-                  id="dialog-title"
+                  id={titleId}
                   className="text-lg leading-tight font-bold text-neutral-900 dark:text-white"
                 >
                   {title}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">
+                <p
+                  id={descId}
+                  className="mt-2 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
+                >
                   {message}
                 </p>
               </div>

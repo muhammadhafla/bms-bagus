@@ -95,6 +95,7 @@ export function PurchasingBulkActionBar({
               <div
                 className="w-28"
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     handleApply();

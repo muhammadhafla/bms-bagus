@@ -31,6 +31,8 @@ export interface DataTableProps<T> {
   emptyState?: React.ReactNode;
   className?: string;
   mobileRender?: (item: T) => React.ReactNode;
+  caption?: string;
+  ariaLabel?: string;
 }
 
 export function DataTable<T>({
@@ -45,6 +47,8 @@ export function DataTable<T>({
   emptyState,
   className = '',
   mobileRender,
+  caption,
+  ariaLabel,
 }: DataTableProps<T>) {
   const handleSort = (key: string) => {
     if (onSort) {
@@ -135,14 +139,19 @@ export function DataTable<T>({
 
       {/* Desktop/Default View */}
       <div
-        className={`overflow-x-auto rounded-xl ${mobileRender && safeData.length > 0 ? 'hidden lg:block' : ''}`}
+        tabIndex={0}
+        role="region"
+        aria-label={ariaLabel || caption || 'Tabel data'}
+        className={`overflow-x-auto rounded-xl focus:ring-brand-500 focus:ring-2 focus:outline-none ${mobileRender && safeData.length > 0 ? 'hidden lg:block' : ''}`}
       >
         <table className="w-full min-w-[600px]">
+          {caption && <caption className="sr-only">{caption}</caption>}
           <thead className="sticky top-0 bg-neutral-50 dark:bg-neutral-950">
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.key}
+                  scope="col"
                   className={`px-4 py-3 text-sm font-semibold text-neutral-600 dark:text-neutral-400 ${
                     col.align === 'right'
                       ? 'text-right'

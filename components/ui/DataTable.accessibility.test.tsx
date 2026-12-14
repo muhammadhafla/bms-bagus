@@ -123,4 +123,44 @@ describe('DataTable Accessibility', () => {
     expect(handleRowClick).toHaveBeenNthCalledWith(1, data[0]);
     expect(handleRowClick).toHaveBeenNthCalledWith(2, data[1]);
   });
+
+  it('renders keyboard-scrollable region, scope="col" on headers, and sr-only caption when provided', () => {
+    render(
+      <DataTable
+        columns={columns}
+        data={data}
+        keyField="id"
+        caption="Daftar stok barang"
+      />,
+    );
+
+    const region = screen.getByRole('region', { name: 'Daftar stok barang' });
+    expect(region).toHaveAttribute('tabindex', '0');
+
+    const caption = document.querySelector('caption');
+    expect(caption).toBeInTheDocument();
+    expect(caption).toHaveClass('sr-only');
+    expect(caption).toHaveTextContent('Daftar stok barang');
+
+    const headers = screen.getAllByRole('columnheader');
+    headers.forEach((th) => {
+      expect(th).toHaveAttribute('scope', 'col');
+    });
+  });
+
+  it('uses ariaLabel over caption for the scrollable region when both are provided', () => {
+    render(
+      <DataTable
+        columns={columns}
+        data={data}
+        keyField="id"
+        caption="Ringkasan"
+        ariaLabel="Tabel ringkasan inventaris"
+      />,
+    );
+
+    expect(
+      screen.getByRole('region', { name: 'Tabel ringkasan inventaris' }),
+    ).toBeInTheDocument();
+  });
 });

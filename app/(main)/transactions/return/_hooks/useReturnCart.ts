@@ -120,16 +120,12 @@ export function buildAggregatedReturnItems(
   items: AggregatedReturnItem[];
   adjustedItemsCount: number;
 } {
-  const groups: Record<string, AvailableReturnItem[]> = {};
-  for (const item of rawList) {
-    if (!groups[item.inventory_id]) groups[item.inventory_id] = [];
-    groups[item.inventory_id].push(item);
-  }
+  const groups = Object.groupBy(rawList, (item) => item.inventory_id);
 
   let adjustedItemsCount = 0;
 
   const items: AggregatedReturnItem[] = Object.keys(groups).map((invId) => {
-    const batchList = [...groups[invId]];
+    const batchList = [...(groups[invId] ?? [])];
     batchList.sort(
       (a, b) =>
         new Date(a.tanggal_pembelian).getTime() - new Date(b.tanggal_pembelian).getTime(),

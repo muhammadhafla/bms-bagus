@@ -241,7 +241,7 @@ export async function GET(request: Request) {
       });
 
       // Prioritaskan biner standalone BMSPOS.Linux bila tersedia (sesuai LinuxAutoUpdateService.DownloadAndApplyUpdateAsync)
-      const sortedLinux = [...linuxAssets].sort((a, b) => {
+      const sortedLinux = linuxAssets.toSorted((a, b) => {
         if (a.name.toLowerCase() === 'bmspos.linux') return -1;
         if (b.name.toLowerCase() === 'bmspos.linux') return 1;
         return 0;

@@ -294,6 +294,7 @@ export default function EditUserModal({
             </div>
             <input
               type="password"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="focus:ring-brand-500/20 focus:border-brand-500 w-full rounded-xl border border-neutral-200 bg-white py-2 pr-4 pl-10 transition-shadow outline-none focus:ring-2 focus:ring-inset dark:border-neutral-700 dark:bg-neutral-900"

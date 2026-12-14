@@ -145,6 +145,7 @@ export function NewItemDialog({
       <form
         onSubmit={handleSubmit}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
             if (e.defaultPrevented) return;
             e.preventDefault();

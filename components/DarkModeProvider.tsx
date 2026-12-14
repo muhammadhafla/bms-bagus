@@ -11,11 +11,43 @@ interface DarkModeContextType {
 
 const DarkModeContext = createContext<DarkModeContextType | undefined>(undefined);
 const themeListeners = new Set<() => void>();
+let memoryFallbackTheme: Theme | null = null;
+
+function getSystemTheme(): Theme {
+  if (typeof window === 'undefined') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function getStoredTheme(): Theme | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const saved = localStorage.getItem('theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    return null;
+  } catch {
+    return memoryFallbackTheme;
+  }
+}
+
+function syncThemeToDom(resolvedTheme: Theme, storedTheme: Theme | null) {
+  if (typeof document === 'undefined') return;
+  const html = document.documentElement;
+  html.classList.remove('light', 'dark');
+  html.classList.add(resolvedTheme);
+
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute('content', storedTheme ?? 'light dark');
+  }
+}
 
 function subscribeTheme(listener: () => void) {
   themeListeners.add(listener);
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === 'theme') listener();
+    if (e.key === 'theme' || e.key === null) {
+      syncThemeToDom(getThemeSnapshot(), getStoredTheme());
+      listener();
+    }
   };
   const mql = window.matchMedia('(prefers-color-scheme: dark)');
   mql.addEventListener('change', listener);
@@ -29,11 +61,7 @@ function subscribeTheme(listener: () => void) {
 
 function getThemeSnapshot(): Theme {
   if (typeof window === 'undefined') return 'light';
-  try {
-    const saved = localStorage.getItem('theme');
-    if (saved === 'dark' || saved === 'light') return saved;
-  } catch {}
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return getStoredTheme() ?? getSystemTheme();
 }
 
 export function DarkModeProvider({ children }: { children: ReactNode }) {
@@ -44,9 +72,7 @@ export function DarkModeProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    const html = document.documentElement;
-    html.classList.remove('light', 'dark');
-    html.classList.add(theme);
+    syncThemeToDom(theme, getStoredTheme());
     document.body.style.backgroundColor = '';
     document.body.style.color = '';
   }, [theme]);
@@ -54,9 +80,21 @@ export function DarkModeProvider({ children }: { children: ReactNode }) {
   const toggleTheme = useCallback(() => {
     const current = getThemeSnapshot();
     const newTheme: Theme = current === 'light' ? 'dark' : 'light';
+    const systemTheme = getSystemTheme();
+    const isSystemDefault = newTheme === systemTheme;
+
     try {
-      localStorage.setItem('theme', newTheme);
-    } catch {}
+      if (isSystemDefault) {
+        localStorage.removeItem('theme');
+      } else {
+        localStorage.setItem('theme', newTheme);
+      }
+      memoryFallbackTheme = null;
+    } catch {
+      memoryFallbackTheme = isSystemDefault ? null : newTheme;
+    }
+
+    syncThemeToDom(newTheme, isSystemDefault ? null : newTheme);
     themeListeners.forEach((listener) => listener());
   }, []);
 

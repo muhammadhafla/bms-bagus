@@ -103,7 +103,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
 
   const chartData = useMemo(() => {
     const source = totalCount > ITEMS_PER_PAGE && fullChartRes?.data ? fullChartRes.data : salesSummary;
-    return [...source].reverse();
+    return source.toReversed();
   }, [totalCount, fullChartRes?.data, salesSummary]);
 
   const buildHistoryUrl = (date: string) => {

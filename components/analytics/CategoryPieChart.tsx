@@ -30,7 +30,7 @@ export function CategoryPieChart({
 }) {
   const { chartData, totalRevenue } = useMemo(() => {
     if (!data || data.length === 0) return { chartData: [], totalRevenue: 0 };
-    const sorted = [...data].sort((a, b) => Number(b.total_revenue) - Number(a.total_revenue));
+    const sorted = data.toSorted((a, b) => Number(b.total_revenue) - Number(a.total_revenue));
     const sum = sorted.reduce((acc, item) => acc + Number(item.total_revenue || 0), 0);
     if (sorted.length <= 6) {
       return { chartData: sorted, totalRevenue: sum };

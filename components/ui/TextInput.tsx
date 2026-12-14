@@ -81,6 +81,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
         {error && (
           <p
             id={`${inputId}-error`}
+            role="alert"
             className="text-accent-rose-600 dark:text-accent-rose-400 animate-fade-in-up pl-1 text-sm"
           >
             {error}

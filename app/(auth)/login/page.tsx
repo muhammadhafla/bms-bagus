@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import { LoginForm } from './LoginForm';
 import { ThemeToggle } from './ThemeToggle';
 import { Metadata } from 'next';
@@ -32,6 +31,9 @@ export default function LoginPage() {
               <img
                 src="/images/logo.svg"
                 alt="BMS Bagus"
+                width={96}
+                height={96}
+                fetchPriority="high"
                 className="h-full w-full object-contain"
               />
             </div>

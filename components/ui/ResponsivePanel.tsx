@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { Drawer } from 'vaul';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 interface ResponsivePanelProps {
   isOpen: boolean;
@@ -22,16 +22,8 @@ export function ResponsivePanel({
   defaultSnap,
   size = 'md',
 }: ResponsivePanelProps) {
-  const [direction, setDirection] = useState<'bottom' | 'right'>('bottom');
-
-  useEffect(() => {
-    const update = () => setDirection(window.innerWidth >= 1024 ? 'right' : 'bottom');
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-
-  const isDesktop = direction === 'right';
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const direction = isDesktop ? 'right' : 'bottom';
 
   return (
     <Drawer.Root

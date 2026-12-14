@@ -132,7 +132,7 @@ export default function StockOpnameDetailPage() {
       }
       if (!itemsResult.error && itemsResult.data) {
         setItems(itemsResult.data);
-        setOriginalItems(JSON.parse(JSON.stringify(itemsResult.data)));
+        setOriginalItems(structuredClone(itemsResult.data));
         setHasChanges(false);
         setSelectedIds(new Set());
       } else if (itemsResult.error) {
@@ -195,7 +195,7 @@ export default function StockOpnameDetailPage() {
         }
         if (!itemsResult.error && itemsResult.data) {
           setItems(itemsResult.data);
-          setOriginalItems(JSON.parse(JSON.stringify(itemsResult.data)));
+          setOriginalItems(structuredClone(itemsResult.data));
           setHasChanges(false);
           setSelectedIds(new Set());
         } else if (itemsResult.error) {
@@ -277,7 +277,7 @@ export default function StockOpnameDetailPage() {
       }));
 
       setItems(normalizedItems);
-      setOriginalItems(JSON.parse(JSON.stringify(normalizedItems)));
+      setOriginalItems(structuredClone(normalizedItems));
       setHasChanges(false);
       addToast({ type: 'success', message: 'Perubahan berhasil disimpan' });
       setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
@@ -292,7 +292,7 @@ export default function StockOpnameDetailPage() {
   const saveChanges = () => runWithLock(performSaveChanges);
 
   const discardChanges = () => {
-    setItems(JSON.parse(JSON.stringify(originalItems)));
+    setItems(structuredClone(originalItems));
     setHasChanges(false);
     setSelectedIds(new Set());
     setShowConfirmDiscard(false);

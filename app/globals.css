@@ -139,7 +139,7 @@
 
 @layer base {
   :root {
-    font-size: 16px;
+    color-scheme: light dark;
     --font-size-display: 3.5rem;
     --font-size-h1: 2.5rem;
     --font-size-h2: 2rem;
@@ -149,6 +149,16 @@
     --font-size-body-lg: 1.125rem;
     --font-size-caption: 0.875rem;
     --font-size-caption-sm: 0.75rem;
+  }
+
+  :root:has(> head > meta[name='color-scheme'][content='dark']),
+  :root.dark {
+    color-scheme: dark;
+  }
+
+  :root:has(> head > meta[name='color-scheme'][content='light']),
+  :root.light {
+    color-scheme: light;
   }
 
   h1,
@@ -419,7 +429,8 @@ body {
   transition: box-shadow 0.15s ease;
 }
 .focus-ring:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.35); /* indigo-500 */
 }
 
@@ -427,9 +438,9 @@ body {
 .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    theme('colors.neutral.200') 0%,
-    theme('colors.neutral.100') 50%,
-    theme('colors.neutral.200') 100%
+    var(--color-neutral-200) 0%,
+    var(--color-neutral-100) 50%,
+    var(--color-neutral-200) 100%
   );
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
@@ -437,9 +448,9 @@ body {
 .dark .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    theme('colors.neutral.800') 0%,
-    theme('colors.neutral.700') 50%,
-    theme('colors.neutral.800') 100%
+    var(--color-neutral-800) 0%,
+    var(--color-neutral-700) 50%,
+    var(--color-neutral-800) 100%
   );
   background-size: 200% 100%;
 }
@@ -479,38 +490,48 @@ input[type='number'] {
   }
 }
 
-/* View Transitions API — page transition animation */
-@keyframes vt-fade-in {
-  from {
-    opacity: 0;
+/* High contrast & Forced Colors Mode */
+@media (prefers-contrast: more) {
+  * {
+    scrollbar-color: CanvasText Canvas;
   }
-  to {
-    opacity: 1;
+
+  :where([class*='border-neutral-']) {
+    border-color: var(--color-neutral-500);
+  }
+
+  .dark :where([class*='border-neutral-']) {
+    border-color: var(--color-neutral-400);
+  }
+
+  .focus-ring:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
   }
 }
 
-@keyframes vt-fade-out {
-  from {
-    opacity: 1;
+@media (forced-colors: active) {
+  :where(button, [role='button'], a.btn-press) {
+    border: 1px solid ButtonBorder;
   }
-  to {
-    opacity: 0;
+
+  :where(input, select, textarea) {
+    border: 1px solid CanvasText;
   }
-}
 
-::view-transition-old(root) {
-  animation: 150ms ease-in vt-fade-out;
-}
+  :where([class*='shadow-card'], [class*='shadow-elevated'], .card-hover) {
+    border: 1px solid CanvasText;
+  }
 
-::view-transition-new(root) {
-  animation: 180ms ease-out vt-fade-in;
-}
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible,
+  .focus-ring:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 
-/* Disable di reduced-motion */
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
+  .skeleton-shimmer {
+    background: Canvas;
+    border: 1px solid GrayText;
   }
 }
 
@@ -593,7 +614,7 @@ input[type='number'] {
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: max(16px, 1rem);
   }
 }
 

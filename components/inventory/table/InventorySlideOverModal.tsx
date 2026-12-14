@@ -220,8 +220,8 @@ export function InventorySlideOverModal({
                     onChange={(value) =>
                       setEditForm((prev) => ({ ...prev, id_kategori: value }))
                     }
-                    options={[...kategoriList]
-                      .sort()
+                    options={kategoriList
+                      .toSorted()
                       .map((k) => ({ value: k, label: k }))}
                     placeholder="Pilih kategori"
                   />

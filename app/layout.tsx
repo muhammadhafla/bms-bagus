@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { DarkModeProvider } from '@/components/DarkModeProvider';
-import { headers } from 'next/headers';
 import { OfflineIndicator } from '@/components/ui/OfflineIndicator';
 import { PwaRegister } from '@/components/PwaRegister';
 import NextTopLoader from 'nextjs-toploader';
@@ -64,15 +63,22 @@ export default function RootLayout({
             crossOrigin="anonymous"
           />
         )}
+        <meta name="color-scheme" content="light dark" />
         <script
           nonce={nonce}
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `
             try {
-              const t = localStorage.getItem('theme');
-              const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-              const theme = t === 'dark' || t === 'light' ? t : (prefersDark ? 'dark' : 'light');
+              var t = null;
+              try { t = localStorage.getItem('theme'); } catch(e) {}
+              var hasOverride = t === 'dark' || t === 'light';
+              var meta = document.querySelector('meta[name="color-scheme"]');
+              if (meta) {
+                meta.setAttribute('content', hasOverride ? t : 'light dark');
+              }
+              var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+              var theme = hasOverride ? t : (prefersDark ? 'dark' : 'light');
               document.documentElement.classList.remove('light', 'dark');
               document.documentElement.classList.add(theme);
             } catch(e) {}

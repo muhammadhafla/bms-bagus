@@ -90,7 +90,7 @@ describe('UI Polish Verification Tests', () => {
     const positions = ['top', 'right', 'bottom', 'left'] as const;
 
     positions.forEach((position) => {
-      it(`shows tooltip on hover/focus and hides on leave/blur for position="${position}"`, () => {
+      it(`shows tooltip on hover/focus and hides on leave/blur for position="${position}"`, async () => {
         render(
           <Tooltip content={`Tooltip content ${position}`} position={position}>
             <button type="button">Hover me</button>
@@ -104,7 +104,9 @@ describe('UI Polish Verification Tests', () => {
         expect(screen.getByText(`Tooltip content ${position}`)).toBeInTheDocument();
 
         fireEvent.mouseLeave(trigger);
-        expect(screen.queryByText(`Tooltip content ${position}`)).not.toBeInTheDocument();
+        await waitFor(() => {
+          expect(screen.queryByText(`Tooltip content ${position}`)).not.toBeInTheDocument();
+        });
 
         fireEvent.focus(trigger);
         expect(screen.getByText(`Tooltip content ${position}`)).toBeInTheDocument();

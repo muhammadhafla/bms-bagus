@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { format, subDays, addDays, startOfMonth } from 'date-fns';
+import { format, subDays, addDays } from 'date-fns';
 import {
   IconAlertTriangle,
   IconBuildingWarehouse,
@@ -30,6 +30,7 @@ import { exportToCSV, formatCurrency, formatDateWIB } from '@/lib/utils';
 import {
   Badge,
   Button,
+  DateRangePicker,
   Modal,
   ModernPagination,
   SelectInput,
@@ -454,22 +455,6 @@ export function UncountedOpnamePanel({
     router.push(`/inventory/stock-opname/${res.data.opname.id}`);
   };
 
-  const applyDatePreset = (preset: '7d' | '30d' | 'month') => {
-    const today = new Date();
-    const toStr = format(today, 'yyyy-MM-dd');
-    let fromStr = toStr;
-    if (preset === '7d') {
-      fromStr = format(subDays(today, 7), 'yyyy-MM-dd');
-    } else if (preset === '30d') {
-      fromStr = format(subDays(today, 30), 'yyyy-MM-dd');
-    } else {
-      fromStr = format(startOfMonth(today), 'yyyy-MM-dd');
-    }
-    setDateFrom(fromStr);
-    setDateTo(toStr);
-    resetScopeAndPage();
-  };
-
   const gudangOptions = useMemo(
     () =>
       gudangs.map((g) => ({
@@ -558,7 +543,7 @@ export function UncountedOpnamePanel({
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-2xl border border-neutral-200/70 bg-white/80 p-4 shadow-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/70">
+      <div className="relative z-20 rounded-2xl border border-neutral-200/70 bg-white/80 p-4 shadow-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/70">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-neutral-800 dark:text-neutral-200">
             <IconFilter className="text-brand-500 h-4 w-4" />
@@ -621,15 +606,21 @@ export function UncountedOpnamePanel({
             </div>
           )}
 
-          <div>
-            <TextInput
-              label="Cari Barang / Barcode"
-              placeholder="Nama barang atau barcode..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              icon={<IconSearch className="h-4 w-4" />}
-            />
-          </div>
+          {mode === 'audit' && (
+            <div>
+              <DateRangePicker
+                label="Periode Opname"
+                variant="floating"
+                startDate={dateFrom}
+                endDate={dateTo}
+                onChange={(start, end) => {
+                  setDateFrom(start);
+                  setDateTo(end);
+                  resetScopeAndPage();
+                }}
+              />
+            </div>
+          )}
 
           <div>
             <SelectInput
@@ -643,58 +634,15 @@ export function UncountedOpnamePanel({
             />
           </div>
 
-          {mode === 'audit' && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                Periode Opname
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="date"
-                  aria-label="Tanggal mulai opname"
-                  value={dateFrom}
-                  onChange={(e) => {
-                    setDateFrom(e.target.value);
-                    resetScopeAndPage();
-                  }}
-                  className="rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-                />
-                <input
-                  type="date"
-                  aria-label="Tanggal akhir opname"
-                  value={dateTo}
-                  onChange={(e) => {
-                    setDateTo(e.target.value);
-                    resetScopeAndPage();
-                  }}
-                  className="rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-                />
-              </div>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => applyDatePreset('7d')}
-                  className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-                >
-                  7 Hari
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyDatePreset('30d')}
-                  className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-                >
-                  30 Hari
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyDatePreset('month')}
-                  className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-                >
-                  Bulan Ini
-                </button>
-              </div>
-            </div>
-          )}
+          <div>
+            <TextInput
+              label="Cari Barang / Barcode"
+              placeholder="Nama barang atau barcode..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              icon={<IconSearch className="h-4 w-4" />}
+            />
+          </div>
         </div>
 
         {/* Optional Toggles */}
@@ -715,29 +663,15 @@ export function UncountedOpnamePanel({
           )}
 
           {mode === 'session' && excludeOtherSessions && (
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                aria-label="Dari tanggal sesi lain"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  resetScopeAndPage();
-                }}
-                className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-              />
-              <span className="text-neutral-400">s/d</span>
-              <input
-                type="date"
-                aria-label="Sampai tanggal sesi lain"
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  resetScopeAndPage();
-                }}
-                className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-              />
-            </div>
+            <DateRangePicker
+              startDate={dateFrom}
+              endDate={dateTo}
+              onChange={(start, end) => {
+                setDateFrom(start);
+                setDateTo(end);
+                resetScopeAndPage();
+              }}
+            />
           )}
 
           {mode === 'audit' && (
@@ -825,7 +759,7 @@ export function UncountedOpnamePanel({
       )}
 
       {/* Content Table / Cards */}
-      <div className="overflow-hidden rounded-2xl border border-neutral-200/70 bg-white/80 shadow-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/70">
+      <div className="relative z-0 overflow-hidden rounded-2xl border border-neutral-200/70 bg-white/80 shadow-sm backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/70">
         {!selectedGudangId ? (
           <div className="p-8 text-center text-sm text-neutral-500">
             <IconBuildingWarehouse className="mx-auto mb-2 h-8 w-8 text-neutral-400" />

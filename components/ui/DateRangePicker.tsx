@@ -1,13 +1,16 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useId } from 'react';
+import React, { useState, useRef, useEffect, useId, useSyncExternalStore } from 'react';
 import { IconCalendar, IconX } from '@tabler/icons-react';
 import { Button } from './Button';
 import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
-import { DayPicker, DateRange } from 'react-day-picker';
+import { DayPicker } from 'react-day-picker';
 import 'react-day-picker/style.css';
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import { id as idLocale } from 'date-fns/locale';
+import './overlays.css';
+
+const emptySubscribe = () => () => {};
 
 export interface DateRangePickerProps {
   startDate: string;
@@ -27,12 +30,55 @@ export function DateRangePicker({
   variant = 'default',
 }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [fallbackCoords, setFallbackCoords] = useState<{ top: number; left: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const popoverId = useId();
-  const triggerId = `${popoverId}-trigger`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const rawId = useId();
+  const popoverId = rawId;
+  const triggerId = `${rawId}-trigger`;
+  const anchorName = `--anchor-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+  const supportsPopover = useSyncExternalStore(
+    emptySubscribe,
+    () => typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype,
+    () => false,
+  );
+
+  const supportsAnchor = useSyncExternalStore(
+    emptySubscribe,
+    () =>
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('position-area', 'block-end'),
+    () => false,
+  );
+
   const focusTrapRef = useFocusTrap(isOpen);
 
+  const closePicker = () => {
+    if (supportsPopover && focusTrapRef.current?.matches(':popover-open')) {
+      focusTrapRef.current.hidePopover();
+    } else {
+      setIsOpen(false);
+    }
+  };
+
   useEffect(() => {
+    const panel = focusTrapRef.current;
+    if (!supportsPopover || !panel) return;
+
+    const handleToggle = (e: Event) => {
+      setIsOpen((e as ToggleEvent).newState === 'open');
+    };
+
+    panel.addEventListener('toggle', handleToggle);
+    return () => panel.removeEventListener('toggle', handleToggle);
+  }, [supportsPopover, focusTrapRef]);
+
+  useEffect(() => {
+    if (supportsPopover || !isOpen) return;
+
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
@@ -43,15 +89,56 @@ export function DateRangePicker({
         setIsOpen(false);
       }
     };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleKeyDown);
-    }
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, supportsPopover]);
+
+  // Fallback JS positioning for desktop when CSS Anchor Positioning is unsupported (e.g. Firefox)
+  useEffect(() => {
+    if (!isOpen || supportsAnchor) return;
+
+    const updatePosition = () => {
+      if (window.innerWidth < 640) {
+        setFallbackCoords(null);
+        return;
+      }
+      const triggerEl = triggerRef.current;
+      const panelEl = focusTrapRef.current;
+      if (!triggerEl || !panelEl) return;
+
+      const tRect = triggerEl.getBoundingClientRect();
+      const pRect = panelEl.getBoundingClientRect();
+      if (tRect.width === 0 && tRect.height === 0) return;
+
+      const gap = 8;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const panelW = pRect.width || 340;
+      const panelH = pRect.height || 420;
+
+      let top = tRect.bottom + gap;
+      if (top + panelH > vh - 8 && tRect.top - panelH - gap >= 8) {
+        top = tRect.top - panelH - gap;
+      }
+      const left = Math.max(8, Math.min(tRect.left, vw - panelW - 8));
+
+      setFallbackCoords({ top, left });
+    };
+
+    const rafId = requestAnimationFrame(updatePosition);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen, supportsAnchor, focusTrapRef]);
 
   const presets = [
     {
@@ -93,7 +180,7 @@ export function DateRangePicker({
   const handlePresetClick = (preset: (typeof presets)[0]) => {
     const [s, e] = preset.getDates();
     onChange(s, e);
-    setIsOpen(false);
+    closePicker();
   };
 
   const parseLocalDate = (dateStr: string): Date | undefined => {
@@ -129,6 +216,17 @@ export function DateRangePicker({
 
   const isFloating = variant === 'floating';
 
+  const activeFallbackStyle: React.CSSProperties | undefined =
+    isOpen && !supportsAnchor && fallbackCoords
+      ? {
+          position: 'fixed',
+          inset: 'auto',
+          margin: 0,
+          top: fallbackCoords.top,
+          left: fallbackCoords.left,
+        }
+      : undefined;
+
   return (
     <div className={`relative ${className}`} ref={containerRef}>
       {label && !isFloating && (
@@ -140,9 +238,14 @@ export function DateRangePicker({
         </label>
       )}
       <button
+        ref={triggerRef}
         id={triggerId}
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        popoverTarget={supportsPopover ? popoverId : undefined}
+        onClick={supportsPopover ? undefined : () => setIsOpen((prev) => !prev)}
+        style={
+          supportsPopover && supportsAnchor ? ({ anchorName } as React.CSSProperties) : undefined
+        }
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-controls={popoverId}
@@ -166,32 +269,46 @@ export function DateRangePicker({
       {label && isFloating && (
         <label
           htmlFor={triggerId}
-          className={`pointer-events-none absolute top-2 left-4 z-10 max-w-[calc(100%-3rem)] truncate text-[11px] font-semibold tracking-wide text-neutral-500 uppercase transition-all dark:text-neutral-400`}
+          className="pointer-events-none absolute top-2 left-4 z-10 max-w-[calc(100%-3rem)] truncate text-[11px] font-semibold tracking-wide text-neutral-500 uppercase transition-all dark:text-neutral-400"
         >
           {label}
         </label>
       )}
 
-      {isOpen && (
+      {(supportsPopover || isOpen) && (
         <>
-          {/* Mobile Overlay */}
-          <div
-            className="animate-fade-in fixed inset-0 z-[59] bg-black/50 backdrop-blur-sm sm:hidden"
-            onClick={() => setIsOpen(false)}
-          />
+          {/* Mobile Overlay only needed when native [popover]::backdrop is unavailable */}
+          {!supportsPopover && (
+            <div
+              className="animate-fade-in fixed inset-0 z-[59] bg-black/50 backdrop-blur-sm sm:hidden"
+              onClick={closePicker}
+            />
+          )}
 
           {/* Popover / Bottom Sheet */}
           <div
             ref={focusTrapRef}
             id={popoverId}
             role="dialog"
+            popover={supportsPopover ? 'auto' : undefined}
             aria-label={label || 'Pilih rentang tanggal'}
-            className="animate-slide-up sm:animate-fade-in-up fixed inset-x-0 bottom-0 z-[60] w-full rounded-t-2xl border border-neutral-200 bg-white p-4 shadow-xl sm:absolute sm:inset-auto sm:top-full sm:left-0 sm:mt-2 sm:w-[340px] sm:rounded-xl sm:p-5 sm:shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+            style={
+              {
+                ...(supportsPopover && supportsAnchor ? { positionAnchor: anchorName } : {}),
+                ...activeFallbackStyle,
+              } as React.CSSProperties
+            }
+            className={
+              supportsPopover
+                ? 'mwg-popover mwg-anchored-popover mwg-mobile-sheet max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-neutral-200 bg-white p-4 shadow-xl sm:w-[340px] sm:rounded-xl sm:p-5 sm:shadow-lg dark:border-neutral-800 dark:bg-neutral-900'
+                : 'animate-slide-up sm:animate-fade-in-up fixed inset-x-0 bottom-0 z-[60] w-full rounded-t-2xl border border-neutral-200 bg-white p-4 shadow-xl sm:absolute sm:inset-auto sm:top-full sm:left-0 sm:mt-2 sm:w-[340px] sm:rounded-xl sm:p-5 sm:shadow-lg dark:border-neutral-800 dark:bg-neutral-900'
+            }
           >
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-semibold text-neutral-900 dark:text-white">Pilih Periode</h3>
               <button
-                onClick={() => setIsOpen(false)}
+                type="button"
+                onClick={closePicker}
                 aria-label="Tutup dialog pilihan tanggal"
                 className="rounded-full bg-neutral-100 p-1 text-neutral-500 hover:text-neutral-700 dark:bg-neutral-800 dark:hover:text-neutral-300"
               >
@@ -273,7 +390,7 @@ export function DateRangePicker({
                 <Button
                   variant="primary"
                   className="w-full justify-center"
-                  onClick={() => setIsOpen(false)}
+                  onClick={closePicker}
                 >
                   Terapkan
                 </Button>

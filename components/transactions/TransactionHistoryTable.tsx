@@ -1,10 +1,24 @@
 'use client';
 
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, useEffect, ReactNode, cloneElement, isValidElement } from 'react';
 import { IconSearch } from '@tabler/icons-react';
 import { ModernPagination } from '@/components/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+
+const CONTENT_VISIBILITY_CARD_CLASSES =
+  '[content-visibility:auto] [contain-intrinsic-block-size:auto_7.5rem]';
+const CONTENT_VISIBILITY_ROW_CLASSES =
+  '[content-visibility:auto] [contain-intrinsic-block-size:auto_3.5rem]';
+
+function withDeferredRendering(node: ReactNode, index: number, classes: string): ReactNode {
+  if (index < 15 || !isValidElement<{ className?: string }>(node)) {
+    return node;
+  }
+  return cloneElement(node, {
+    className: [node.props.className, classes].filter(Boolean).join(' '),
+  });
+}
 
 export interface PaginationOptions {
   limit: number;
@@ -115,7 +129,13 @@ export function TransactionHistoryTable<T extends { id: string }>({
             <p className="mt-1 text-sm">Coba sesuaikan filter pencarian.</p>
           </div>
         ) : (
-          records.map((record, index) => renderMobileCard(record as T, index))
+          records.map((record, index) =>
+            withDeferredRendering(
+              renderMobileCard(record as T, index),
+              index,
+              CONTENT_VISIBILITY_CARD_CLASSES,
+            ),
+          )
         )}
       </div>
 
@@ -148,7 +168,13 @@ export function TransactionHistoryTable<T extends { id: string }>({
                 </td>
               </tr>
             ) : (
-              records.map((record, index) => renderTableRow(record as T, index, pageOffset))
+              records.map((record, index) =>
+                withDeferredRendering(
+                  renderTableRow(record as T, index, pageOffset),
+                  index,
+                  CONTENT_VISIBILITY_ROW_CLASSES,
+                ),
+              )
             )}
           </tbody>
         </table>

@@ -1,9 +1,28 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Modal } from './Modal';
 
-describe('Modal Accessibility', () => {
+describe('Modal Accessibility (Native <dialog>)', () => {
+  const originalShowModal = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
+
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    });
+    HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    });
+  });
+
+  afterEach(() => {
+    HTMLDialogElement.prototype.showModal = originalShowModal;
+    HTMLDialogElement.prototype.close = originalClose;
+    vi.restoreAllMocks();
+  });
+
   it('renders nothing when isOpen is false', () => {
     render(
       <Modal isOpen={false} onClose={vi.fn()}>
@@ -13,7 +32,7 @@ describe('Modal Accessibility', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('renders modal with correct accessibility attributes when isOpen is true', () => {
+  it('renders native <dialog> via showModal() with correct accessibility attributes when isOpen is true', () => {
     const handleClose = vi.fn();
     render(
       <Modal isOpen={true} onClose={handleClose} title="Test Modal Title">
@@ -22,8 +41,12 @@ describe('Modal Accessibility', () => {
     );
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toBeInTheDocument();
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog.tagName).toBe('DIALOG');
+    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toHaveAttribute('closedby', 'any');
+    expect(dialog).not.toHaveAttribute('role');
+    expect(dialog).not.toHaveAttribute('aria-modal');
+    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(1);
 
     // Verify aria-labelledby matches the heading ID
     const heading = screen.getByRole('heading', { name: 'Test Modal Title', level: 2 });
@@ -45,19 +68,7 @@ describe('Modal Accessibility', () => {
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
   });
 
-  it('calls onClose when ESC key is pressed', () => {
-    const handleClose = vi.fn();
-    render(
-      <Modal isOpen={true} onClose={handleClose} title="Test Modal Title">
-        <div>Modal Content</div>
-      </Modal>,
-    );
-
-    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-    expect(handleClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onClose when backdrop is clicked', () => {
+  it('calls onClose when native dialog close event fires', () => {
     const handleClose = vi.fn();
     render(
       <Modal isOpen={true} onClose={handleClose} title="Test Modal Title">
@@ -66,10 +77,39 @@ describe('Modal Accessibility', () => {
     );
 
     const dialog = screen.getByRole('dialog');
-    const backdrop = dialog.previousElementSibling as HTMLElement | null;
-    expect(backdrop).toBeInTheDocument();
-    expect(backdrop).toHaveAttribute('aria-hidden', 'true');
-    fireEvent.click(backdrop!);
+    fireEvent(dialog, new Event('close'));
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses only when both pointerdown and pointerup occur outside dialog bounds (closedby fallback)', () => {
+    const handleClose = vi.fn();
+    render(
+      <Modal isOpen={true} onClose={handleClose} title="Test Modal Title">
+        <div>Modal Content</div>
+      </Modal>,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 100,
+      right: 500,
+      bottom: 400,
+      width: 400,
+      height: 300,
+      x: 100,
+      y: 100,
+      toJSON: () => ({}),
+    });
+
+    // Drag from inside to outside must NOT close modal
+    fireEvent.pointerDown(dialog, { clientX: 200, clientY: 200 });
+    fireEvent.pointerUp(dialog, { clientX: 20, clientY: 20 });
+    expect(handleClose).not.toHaveBeenCalled();
+
+    // Press and release outside MUST close modal
+    fireEvent.pointerDown(dialog, { clientX: 20, clientY: 20 });
+    fireEvent.pointerUp(dialog, { clientX: 20, clientY: 20 });
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 });

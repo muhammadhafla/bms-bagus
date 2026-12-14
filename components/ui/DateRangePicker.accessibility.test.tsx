@@ -127,4 +127,54 @@ describe('DateRangePicker Accessibility', () => {
       expect(document.activeElement).toBe(trigger);
     });
   });
+
+  it('wires native popover="auto" and popovertarget when Popover API is supported', () => {
+    const proto = HTMLElement.prototype as HTMLElement & {
+      showPopover?: () => void;
+      hidePopover?: () => void;
+    };
+    const prevShow = proto.showPopover;
+    const prevHide = proto.hidePopover;
+    proto.showPopover = vi.fn();
+    proto.hidePopover = vi.fn();
+
+    try {
+      render(
+        <DateRangePicker
+          startDate="2026-07-01"
+          endDate="2026-07-07"
+          onChange={vi.fn()}
+          label="Pilih Periode"
+        />,
+      );
+
+      const trigger = screen.getByRole('button', { name: /Pilih Periode/i });
+      const popoverId = trigger.getAttribute('aria-controls');
+      expect(trigger).toHaveAttribute('popovertarget', popoverId!);
+
+      const panel = document.getElementById(popoverId!);
+      expect(panel).toHaveAttribute('popover', 'auto');
+
+      const toggleOpen = new Event('toggle');
+      Object.defineProperty(toggleOpen, 'newState', { value: 'open' });
+      fireEvent(panel!, toggleOpen);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+      const toggleClosed = new Event('toggle');
+      Object.defineProperty(toggleClosed, 'newState', { value: 'closed' });
+      fireEvent(panel!, toggleClosed);
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      if (prevShow === undefined) {
+        delete (proto as { showPopover?: () => void }).showPopover;
+      } else {
+        proto.showPopover = prevShow;
+      }
+      if (prevHide === undefined) {
+        delete (proto as { hidePopover?: () => void }).hidePopover;
+      } else {
+        proto.hidePopover = prevHide;
+      }
+    }
+  });
 });

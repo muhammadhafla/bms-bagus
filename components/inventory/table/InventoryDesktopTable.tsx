@@ -27,11 +27,16 @@ export function InventoryDesktopTable({
   onOpenSlideOver,
 }: InventoryDesktopTableProps) {
   return (
-    <div className="shadow-elevated hidden overflow-auto rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:block dark:border-white/10 dark:bg-neutral-900/60">
+    <div
+      tabIndex={0}
+      role="region"
+      aria-label="Tabel daftar inventory"
+      className="shadow-elevated hidden overflow-auto rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:block dark:border-white/10 dark:bg-neutral-900/60"
+    >
       <table className="w-full min-w-[900px]">
         <thead className="sticky top-0 z-10 border-b border-neutral-200/50 bg-white/50 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50">
           <tr>
-            <th className="w-12 px-4 py-3 text-center">
+            <th scope="col" className="w-12 px-4 py-3 text-center">
               <input
                 type="checkbox"
                 aria-label="Pilih semua barang di halaman ini"
@@ -40,27 +45,27 @@ export function InventoryDesktopTable({
                 onChange={onToggleSelectAll}
               />
             </th>
-            <th className="px-4 py-3 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               Barcode
             </th>
-            <th className="px-4 py-3 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               Nama Barang
             </th>
-            <th className="px-4 py-3 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               Kategori
             </th>
             {canViewHPP && (
-              <th className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+              <th scope="col" className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                 Harga Beli
               </th>
             )}
-            <th className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               Harga Jual
             </th>
-            <th className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               Diskon
             </th>
-            <th className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               <span
                 className="inline-flex items-center justify-end gap-1"
                 title="Total stok akumulasi di semua gudang & cabang"
@@ -68,16 +73,16 @@ export function InventoryDesktopTable({
                 Total Stok
               </span>
             </th>
-            <th className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               Minimal Stok
             </th>
-            <th className="px-4 py-3 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+            <th scope="col" className="px-4 py-3 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
               Aksi
             </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-neutral-100/50 dark:divide-neutral-800/50">
-          {items.map((item) => {
+          {items.map((item, index) => {
             const isLowStock = (item.stok ?? 0) <= (item.minimum_stock ?? 0);
             const isSelected = selectedIds.has(item.id);
 
@@ -86,6 +91,8 @@ export function InventoryDesktopTable({
                 key={item.id}
                 onClick={() => onOpenSlideOver(item)}
                 className={`group cursor-pointer transition-colors hover:bg-neutral-50/80 dark:hover:bg-neutral-800/60 ${
+                  index >= 15 ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_3.5rem] ' : ''
+                }${
                   isSelected ? 'bg-brand-50/50 dark:bg-brand-900/10' : ''
                 } ${item.is_discontinued ? 'opacity-60' : ''}`}
               >

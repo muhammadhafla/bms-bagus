@@ -623,10 +623,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (error) {
       console.warn('Sign out failed, forcing local logout:', error);
     } finally {
-      // Selalu bersihkan token lokal & non-precache CacheStorage pada setiap logout
-      // untuk mencegah kebocoran sesi/data antar-staf pada perangkat kasir bersama.
+      // Kirim Clear-Site-Data via subresource endpoint lalu bersihkan token lokal & non-precache CacheStorage
+      // pada setiap logout untuk mencegah kebocoran sesi/data antar-staf pada perangkat kasir bersama.
       try {
         if (typeof window !== 'undefined') {
+          if (typeof fetch === 'function') {
+            await fetch('/api/auth/logout', {
+              method: 'POST',
+              credentials: 'same-origin',
+            }).catch(() => {});
+          }
+
           const projectRef =
             process.env.NEXT_PUBLIC_SUPABASE_URL?.split('//')[1]?.split('.')[0] || 'auth';
 

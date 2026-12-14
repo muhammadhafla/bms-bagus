@@ -6,9 +6,13 @@ import React, {
   useCallback,
   useEffect,
   useId,
+  useSyncExternalStore,
   ReactNode,
 } from 'react';
 import { Portal } from '@/components/ui/Portal';
+import './overlays.css';
+
+const emptySubscribe = () => () => {};
 
 type TooltipPosition = 'top' | 'right' | 'bottom' | 'left';
 
@@ -66,6 +70,11 @@ export default function Tooltip({
   const triggerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const supportsPopover = useSyncExternalStore(
+    emptySubscribe,
+    () => typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype,
+    () => false,
+  );
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -103,6 +112,26 @@ export default function Tooltip({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [show, clearCloseTimer]);
+
+  useEffect(() => {
+    if (!show || !usePortal || !coords || !supportsPopover) return;
+    const panel = panelRef.current;
+    if (!panel || typeof panel.showPopover !== 'function') return;
+
+    try {
+      if (!panel.matches(':popover-open')) {
+        panel.showPopover();
+      }
+    } catch {}
+
+    return () => {
+      try {
+        if (typeof panel.hidePopover === 'function' && panel.matches(':popover-open')) {
+          panel.hidePopover();
+        }
+      } catch {}
+    };
+  }, [show, usePortal, coords, supportsPopover]);
 
   const updateCoords = useCallback(() => {
     if (!usePortal || !triggerRef.current) return;
@@ -244,10 +273,13 @@ export default function Tooltip({
             ref={panelRef}
             id={tooltipId}
             role="tooltip"
+            popover={supportsPopover ? 'manual' : undefined}
             onMouseEnter={clearCloseTimer}
             onMouseLeave={scheduleClose}
             style={{ top: coords.top, left: coords.left }}
-            className={`animate-fade-in fixed z-[60] rounded-lg bg-neutral-900 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow-lg dark:bg-neutral-700 ${portalTransformClasses[activePosition]}`}
+            className={`animate-fade-in fixed z-[60] rounded-lg bg-neutral-900 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow-lg dark:bg-neutral-700 ${
+              supportsPopover ? 'mwg-tooltip-popover ' : ''
+            }${portalTransformClasses[activePosition]}`}
           >
             {content}
             <div className={`absolute ${classes.arrow}`} aria-hidden="true" />

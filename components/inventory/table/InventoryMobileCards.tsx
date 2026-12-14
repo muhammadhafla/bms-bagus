@@ -23,7 +23,7 @@ export function InventoryMobileCards({
   return (
     <>
       <div className="block space-y-2 lg:hidden">
-        {items.map((item) => {
+        {items.map((item, index) => {
           const isLowStock = (item.stok ?? 0) <= (item.minimum_stock ?? 0);
 
           return (
@@ -32,6 +32,8 @@ export function InventoryMobileCards({
               type="button"
               onClick={() => onOpenSlideOver(item)}
               className={`group flex w-full cursor-pointer flex-col gap-1.5 rounded-2xl border border-neutral-200/60 bg-white/70 p-3 text-left shadow-xs backdrop-blur-xl transition-all duration-200 hover:bg-neutral-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 active:scale-[0.98] dark:border-neutral-800/60 dark:bg-neutral-900/60 dark:hover:bg-neutral-800/80 ${
+                index >= 12 ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_7.5rem] ' : ''
+              }${
                 item.is_discontinued ? 'opacity-60' : ''
               }`}
             >

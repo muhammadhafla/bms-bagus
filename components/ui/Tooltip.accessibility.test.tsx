@@ -149,6 +149,61 @@ describe('Tooltip WCAG 1.4.13 & ARIA Accessibility', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
+  it('promotes portal tooltip to top layer with popover="manual" when Popover API is supported', () => {
+    const proto = HTMLElement.prototype as HTMLElement & {
+      showPopover?: () => void;
+      hidePopover?: () => void;
+    };
+    const prevShow = proto.showPopover;
+    const prevHide = proto.hidePopover;
+    const prevMatches = HTMLElement.prototype.matches;
+
+    let openInTopLayer = false;
+    proto.showPopover = vi.fn(() => {
+      openInTopLayer = true;
+    });
+    proto.hidePopover = vi.fn(() => {
+      openInTopLayer = false;
+    });
+    const matchesSpy = vi
+      .spyOn(HTMLElement.prototype, 'matches')
+      .mockImplementation(function (this: HTMLElement, selector: string) {
+        if (selector === ':popover-open') return openInTopLayer;
+        return prevMatches.call(this, selector);
+      });
+
+    try {
+      render(
+        <Tooltip content="Top layer tooltip" position="top" usePortal>
+          <button type="button">TopLayer Trigger</button>
+        </Tooltip>,
+      );
+
+      const trigger = screen.getByRole('button', { name: 'TopLayer Trigger' });
+      fireEvent.mouseEnter(trigger);
+
+      const tooltip = screen.getByRole('tooltip', { hidden: true });
+      expect(tooltip).toHaveAttribute('popover', 'manual');
+      expect(tooltip).toHaveClass('mwg-tooltip-popover');
+      expect(proto.showPopover).toHaveBeenCalledTimes(1);
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(proto.hidePopover).toHaveBeenCalledTimes(1);
+    } finally {
+      matchesSpy.mockRestore();
+      if (prevShow === undefined) {
+        delete (proto as { showPopover?: () => void }).showPopover;
+      } else {
+        proto.showPopover = prevShow;
+      }
+      if (prevHide === undefined) {
+        delete (proto as { hidePopover?: () => void }).hidePopover;
+      } else {
+        proto.hidePopover = prevHide;
+      }
+    }
+  });
+
   it('handles plain text children gracefully by binding aria-describedby on the focusable wrapper', () => {
     render(<Tooltip content="Penjelasan teks">Label Teks</Tooltip>);
 

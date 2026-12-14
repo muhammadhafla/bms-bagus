@@ -21,6 +21,8 @@ const {
   pushNotifyBandingAbsenMock,
   loyaltyBroadcastMock,
   posOtaMock,
+  authLogoutMock,
+  cspReportMock,
 } = vi.hoisted(() => ({
   ledgerCsvMock: vi.fn(),
   kehadiranCsvMock: vi.fn(),
@@ -41,6 +43,8 @@ const {
   pushNotifyBandingAbsenMock: vi.fn(),
   loyaltyBroadcastMock: vi.fn(),
   posOtaMock: vi.fn(),
+  authLogoutMock: vi.fn(),
+  cspReportMock: vi.fn(),
 }));
 
 vi.mock('@/app/api/_handlers/export/finance-ledger-csv', () => ({ GET: ledgerCsvMock }));
@@ -50,8 +54,10 @@ vi.mock('@/app/api/_handlers/export/payroll-mutasi-pdf', () => ({ GET: mutasiPdf
 vi.mock('@/app/api/_handlers/export/payroll-slip-gaji-pdf', () => ({ GET: slipGajiPdfMock }));
 vi.mock('@/app/api/_handlers/export/warehouse-surat-jalan-pdf', () => ({ GET: suratJalanPdfMock }));
 
+vi.mock('@/app/api/_handlers/auth/logout', () => ({ POST: authLogoutMock }));
 vi.mock('@/app/api/_handlers/loyalty/broadcast', () => ({ POST: loyaltyBroadcastMock }));
 vi.mock('@/app/api/_handlers/pos/ota', () => ({ GET: posOtaMock }));
+vi.mock('@/app/api/_handlers/security/csp-report', () => ({ POST: cspReportMock }));
 vi.mock('@/app/api/_handlers/print/create', () => ({ POST: printCreateMock }));
 vi.mock('@/app/api/_handlers/print/history', () => ({ GET: vi.fn() }));
 vi.mock('@/app/api/_handlers/print/jobs-pending', () => ({ GET: printJobsPendingMock }));
@@ -105,6 +111,8 @@ describe('API catch-all dispatchers', () => {
     pushNotifyBandingAbsenMock.mockImplementation(ok);
     loyaltyBroadcastMock.mockImplementation(ok);
     posOtaMock.mockImplementation(ok);
+    authLogoutMock.mockImplementation(ok);
+    cspReportMock.mockImplementation(ok);
   });
 
   describe('/api/export/[...slug]', () => {
@@ -162,6 +170,16 @@ describe('API catch-all dispatchers', () => {
         params: Promise.resolve({ slug: ['pos', 'ota'] }),
       });
       expect(posOtaMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchPost(new Request('http://localhost/api/auth/logout', { method: 'POST' }), {
+        params: Promise.resolve({ slug: ['auth', 'logout'] }),
+      });
+      expect(authLogoutMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchPost(new Request('http://localhost/api/security/csp-report', { method: 'POST' }), {
+        params: Promise.resolve({ slug: ['security', 'csp-report'] }),
+      });
+      expect(cspReportMock).toHaveBeenCalledTimes(1);
     });
 
     it('routes parameterized [id] routes and resolves params.id', async () => {

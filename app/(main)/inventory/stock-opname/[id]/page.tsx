@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { debounce, formatDateWIB, normalizeBarcode } from '@/lib/utils';
+import { processInChunks, yieldToMain } from '@/lib/utils/yieldToMain';
 import { StockOpname, StockOpnameItem, UncountedOpnameSummary, stockOpnameApi } from '@/lib/api/stockOpname';
 import { UncountedOpnamePanel } from '@/components/inventory/UncountedOpnamePanel';
 import { stockAdjustmentApi } from '@/lib/api/stockAdjustment';
@@ -238,7 +239,10 @@ export default function StockOpnameDetailPage() {
 
   const performSaveChanges = async () => {
     const originalById = new Map(originalItems.map((orig) => [orig.id, orig]));
-    const changedItems = items.filter((item) => hasItemChanged(item, originalById.get(item.id)));
+    const changedFlags = await processInChunks(items, (item) =>
+      hasItemChanged(item, originalById.get(item.id)),
+    );
+    const changedItems = items.filter((_, index) => changedFlags[index]);
 
     if (changedItems.length === 0) {
       return true;
@@ -247,7 +251,7 @@ export default function StockOpnameDetailPage() {
     setSaveProgress({ current: 0, total: changedItems.length });
 
     try {
-      const changedPayload = changedItems.map((item) => {
+      const changedPayload = await processInChunks(changedItems, (item) => {
         const cleanPhysicalStock =
           item.physical_stock === '' || isNaN(Number(item.physical_stock))
             ? 0
@@ -261,14 +265,29 @@ export default function StockOpnameDetailPage() {
         };
       });
 
-      const bulkRes = await stockOpnameApi.bulkUpdateItems(opnameId, changedPayload);
-      if (bulkRes.error) {
-        throw bulkRes.error;
+      const SAVE_BATCH_SIZE = 200;
+      if (changedPayload.length <= SAVE_BATCH_SIZE) {
+        const bulkRes = await stockOpnameApi.bulkUpdateItems(opnameId, changedPayload);
+        if (bulkRes.error) {
+          throw bulkRes.error;
+        }
+        setSaveProgress({ current: changedPayload.length, total: changedPayload.length });
+      } else {
+        for (let start = 0; start < changedPayload.length; start += SAVE_BATCH_SIZE) {
+          const batch = changedPayload.slice(start, start + SAVE_BATCH_SIZE);
+          const bulkRes = await stockOpnameApi.bulkUpdateItems(opnameId, batch);
+          if (bulkRes.error) {
+            throw bulkRes.error;
+          }
+          const processedCount = Math.min(start + batch.length, changedPayload.length);
+          setSaveProgress({ current: processedCount, total: changedPayload.length });
+          if (processedCount < changedPayload.length) {
+            await yieldToMain();
+          }
+        }
       }
 
-      setSaveProgress({ current: changedItems.length, total: changedItems.length });
-
-      const normalizedItems = items.map((item) => ({
+      const normalizedItems = await processInChunks(items, (item) => ({
         ...item,
         physical_stock:
           item.physical_stock === '' || isNaN(Number(item.physical_stock))
@@ -1049,13 +1068,17 @@ export default function StockOpnameDetailPage() {
                   )}
                 </div>
               )}
-              {filteredItems.map((item) => {
+              {filteredItems.map((item, index) => {
                 const isValid = item.difference === 0 || item.reason;
                 const isSelected = selectedIds.has(item.id);
                 return (
                   <div
                     key={item.id}
-                    className={`shadow-elevated space-y-3 rounded-2xl p-4 backdrop-blur-xl transition-colors ${!isValid ? 'bg-danger-50/80 dark:bg-danger-900/40 border-danger-200 dark:border-danger-800 border' : 'border border-white/40 bg-white/70 dark:border-white/10 dark:bg-neutral-900/60'} ${isSelected ? 'ring-brand-400/70 bg-brand-50/30 dark:bg-brand-950/20 ring-1' : ''}`}
+                    className={`shadow-elevated space-y-3 rounded-2xl p-4 backdrop-blur-xl transition-colors ${
+                      index >= 12
+                        ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_14rem] '
+                        : ''
+                    }${!isValid ? 'bg-danger-50/80 dark:bg-danger-900/40 border-danger-200 dark:border-danger-800 border' : 'border border-white/40 bg-white/70 dark:border-white/10 dark:bg-neutral-900/60'} ${isSelected ? 'ring-brand-400/70 bg-brand-50/30 dark:bg-brand-950/20 ring-1' : ''}`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-2.5">
@@ -1258,13 +1281,17 @@ export default function StockOpnameDetailPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                  {filteredItems.map((item) => {
+                  {filteredItems.map((item, index) => {
                     const isValid = item.difference === 0 || item.reason;
                     const isSelected = selectedIds.has(item.id);
                     return (
                       <tr
                         key={item.id}
-                        className={`${!isValid ? 'bg-danger-50/50 dark:bg-danger-900/10' : ''} ${isSelected ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''} transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
+                        className={`${
+                          index >= 15
+                            ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_3.75rem] '
+                            : ''
+                        }${!isValid ? 'bg-danger-50/50 dark:bg-danger-900/10' : ''} ${isSelected ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''} transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
                       >
                         {isEditable && (
                           <td className="px-4 py-3">

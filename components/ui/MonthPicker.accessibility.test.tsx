@@ -112,5 +112,50 @@ describe('MonthPicker Component & Accessibility', () => {
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
+
+    it('wires native popover="auto" and popovertarget when Popover API is supported', () => {
+      const proto = HTMLElement.prototype as HTMLElement & {
+        showPopover?: () => void;
+        hidePopover?: () => void;
+      };
+      const prevShow = proto.showPopover;
+      const prevHide = proto.hidePopover;
+      proto.showPopover = vi.fn();
+      proto.hidePopover = vi.fn();
+
+      try {
+        render(
+          <MonthPicker
+            variant="popover"
+            value="2026-09"
+            onChange={vi.fn()}
+          />,
+        );
+
+        const trigger = screen.getByRole('button');
+        const popoverId = trigger.getAttribute('aria-controls');
+        expect(popoverId).toBeTruthy();
+        expect(trigger).toHaveAttribute('popovertarget', popoverId!);
+
+        const panel = document.getElementById(popoverId!);
+        expect(panel).toHaveAttribute('popover', 'auto');
+
+        const toggleOpen = new Event('toggle');
+        Object.defineProperty(toggleOpen, 'newState', { value: 'open' });
+        fireEvent(panel!, toggleOpen);
+        expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      } finally {
+        if (prevShow === undefined) {
+          delete (proto as { showPopover?: () => void }).showPopover;
+        } else {
+          proto.showPopover = prevShow;
+        }
+        if (prevHide === undefined) {
+          delete (proto as { hidePopover?: () => void }).hidePopover;
+        } else {
+          proto.hidePopover = prevHide;
+        }
+      }
+    });
   });
 });

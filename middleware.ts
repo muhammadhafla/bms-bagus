@@ -18,6 +18,7 @@ import type { Database } from '@/types/supabase';
 const PUBLIC_PATHS = [
   '/offline',
   '/api/auth',
+  '/api/security/csp-report',
   '/_next',
   '/favicon.ico',
   '/manifest.webmanifest',
@@ -26,8 +27,72 @@ const PUBLIC_PATHS = [
   '/workbox-',
 ];
 
+const STATIC_PUBLIC_PREFIXES = [
+  '/_next',
+  '/favicon.ico',
+  '/manifest.webmanifest',
+  '/manifest.json',
+  '/sw.js',
+  '/workbox-',
+];
+
+const API_VARY_HEADER = 'Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site';
+const ALLOWED_FETCH_SITES = new Set(['same-origin', 'none']);
+const REPORTING_ENDPOINTS_HEADER = 'csp-endpoint="/api/security/csp-report"';
+
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname.startsWith(path));
+}
+
+function withApiVary(res: NextResponse): NextResponse {
+  res.headers.set('Vary', API_VARY_HEADER);
+  return res;
+}
+
+function generateNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function getSupabaseHost(): string {
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!rawUrl) {
+    return '*.supabase.co';
+  }
+  try {
+    return new URL(rawUrl).hostname;
+  } catch {
+    return '*.supabase.co';
+  }
+}
+
+function buildCspReportOnlyHeader(nonce: string): string {
+  const supabaseHost = getSupabaseHost();
+  return (
+    [
+      "default-src 'self'",
+      "base-uri 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      `script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: https:",
+      `connect-src 'self' https://${supabaseHost} wss://${supabaseHost} https://vitals.vercel-insights.com https://va.vercel-scripts.com`,
+      'report-to csp-endpoint',
+    ].join('; ') + ';'
+  );
+}
+
+function applyPageCspReportOnly(response: NextResponse, isPrefetch: boolean): NextResponse {
+  if (isPrefetch) {
+    return response;
+  }
+  const nonce = generateNonce();
+  response.headers.set('Reporting-Endpoints', REPORTING_ENDPOINTS_HEADER);
+  response.headers.set('Content-Security-Policy-Report-Only', buildCspReportOnlyHeader(nonce));
+  return response;
 }
 
 function hasSupabaseAuthCookie(request: NextRequest): boolean {
@@ -57,12 +122,7 @@ function buildLoginRedirect(
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // 1. Lewati static assets dan path publik tanpa overhead session check
-  if (isPublicPath(pathname)) {
-    return NextResponse.next({ request });
-  }
-
-  // 2. Deteksi Next.js background prefetch request
+  // Deteksi Next.js background prefetch request sebelum merespons halaman
   // PENTING: Browser mengabaikan Set-Cookie pada request prefetch.
   // Jika token dirotasi pada prefetch, refresh token lama akan hangus di Supabase.
   // Karena itu pada prefetch kita tetap memverifikasi klaim JWT dengan setAll() no-op (tanpa rotasi cookie).
@@ -71,18 +131,36 @@ export async function middleware(request: NextRequest) {
     request.headers.get('purpose') === 'prefetch' ||
     request.headers.get('x-middleware-prefetch') === '1';
 
-  // 3. Tangani rute /api/* (selain /api/auth yang sudah dilewati di PUBLIC_PATHS)
-  // Serahkan verifikasi detail ke endpoint auth-guard masing-masing, termasuk webhook secret
-  // dari pg_net Supabase (`x-webhook-secret`) dan WA Bridge (`x-wa-bridge-secret`).
+  // 1. Lewati static assets dan path publik tanpa overhead session check
+  if (isPublicPath(pathname)) {
+    const publicResponse = NextResponse.next({ request });
+    if (pathname.startsWith('/api/')) {
+      return withApiVary(publicResponse);
+    }
+    const isStaticAsset = STATIC_PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    if (!isStaticAsset) {
+      return applyPageCspReportOnly(publicResponse, isPrefetch);
+    }
+    return publicResponse;
+  }
+
+  // 2. Tangani rute /api/* (selain /api/auth dan /api/security/csp-report yang sudah dilewati di PUBLIC_PATHS)
+  // Validasi Fetch Metadata (`Sec-Fetch-Site`) sebelum auth/cookie check untuk mencegah CSRF lintas-situs
+  // sambil tetap mengizinkan klien non-browser (POS Desktop/Android, pg_net webhook, WA Bridge, curl).
   if (pathname.startsWith('/api/')) {
+    const secFetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
+    if (secFetchSite && !ALLOWED_FETCH_SITES.has(secFetchSite)) {
+      return withApiVary(NextResponse.json({ error: 'Forbidden' }, { status: 403 }));
+    }
+
     const hasAuthHeader = Boolean(request.headers.get('authorization'));
     const hasWebhookSecret = Boolean(request.headers.get('x-webhook-secret'));
     const hasWaBridgeSecret = Boolean(request.headers.get('x-wa-bridge-secret'));
 
     if (!hasSupabaseAuthCookie(request) && !hasAuthHeader && !hasWebhookSecret && !hasWaBridgeSecret) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return withApiVary(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
     }
-    return NextResponse.next({ request });
+    return withApiVary(NextResponse.next({ request }));
   }
 
   // 4. Cek cepat keberadaan cookie auth Supabase sebelum inisialisasi client / network call
@@ -90,7 +168,7 @@ export async function middleware(request: NextRequest) {
 
   if (!hasAuthCookie) {
     if (pathname === '/login') {
-      return NextResponse.next({ request });
+      return applyPageCspReportOnly(NextResponse.next({ request }), isPrefetch);
     }
     return buildLoginRedirect(request, pathname);
   }
@@ -154,7 +232,7 @@ export async function middleware(request: NextRequest) {
         return redirectResponse;
       }
       // User belum login, izinkan akses ke /login
-      return response;
+      return applyPageCspReportOnly(response, isPrefetch);
     }
 
     // Fail-closed: tidak ada klaim sesi yang valid atau terjadi error → redirect ke login
@@ -162,11 +240,11 @@ export async function middleware(request: NextRequest) {
       return buildLoginRedirect(request, pathname, response);
     }
 
-    return response;
+    return applyPageCspReportOnly(response, isPrefetch);
   } catch (err) {
     console.error('[Middleware] Error checking auth:', err);
     if (pathname === '/login') {
-      return NextResponse.next({ request });
+      return applyPageCspReportOnly(NextResponse.next({ request }), isPrefetch);
     }
     return buildLoginRedirect(request, pathname);
   }

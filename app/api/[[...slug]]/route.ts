@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { POST as authLogoutPost } from '@/app/api/_handlers/auth/logout';
 import { POST as loyaltyBroadcastPost } from '@/app/api/_handlers/loyalty/broadcast';
 import { GET as posOtaGet } from '@/app/api/_handlers/pos/ota';
 import { POST as printCreatePost } from '@/app/api/_handlers/print/create';
@@ -14,6 +15,7 @@ import { POST as pushNotifyWaStatusPost } from '@/app/api/_handlers/push/notify-
 import { POST as pushSubscribePost } from '@/app/api/_handlers/push/subscribe';
 import { POST as pushTestPost } from '@/app/api/_handlers/push/test';
 import { POST as pushUnsubscribePost } from '@/app/api/_handlers/push/unsubscribe';
+import { POST as cspReportPost } from '@/app/api/_handlers/security/csp-report';
 import { GET as templatesGet, POST as templatesPost } from '@/app/api/_handlers/templates/index';
 import { PUT as templatePut, DELETE as templateDelete } from '@/app/api/_handlers/templates/by-id';
 import { POST as usersPost } from '@/app/api/_handlers/users/index';
@@ -36,6 +38,7 @@ type StaticMethodMap = Partial<Record<HttpMethod, StaticHandler>>;
 type IdMethodMap = Partial<Record<HttpMethod, IdHandler>>;
 
 const STATIC_ROUTES: Record<string, StaticMethodMap> = {
+  'auth/logout': { POST: authLogoutPost },
   'loyalty/broadcast': { POST: loyaltyBroadcastPost },
   'pos/ota': { GET: posOtaGet },
   print: { POST: printCreatePost },
@@ -50,6 +53,7 @@ const STATIC_ROUTES: Record<string, StaticMethodMap> = {
   'push/subscribe': { POST: pushSubscribePost },
   'push/test': { POST: pushTestPost },
   'push/unsubscribe': { POST: pushUnsubscribePost },
+  'security/csp-report': { POST: cspReportPost },
   templates: { GET: templatesGet, POST: templatesPost },
   users: { POST: usersPost },
   'wa-bridge/outbox': { GET: waOutboxGet, PATCH: waOutboxPatch },

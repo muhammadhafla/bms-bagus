@@ -1,14 +1,11 @@
 'use client';
 
-import { useEffect, useCallback, useId, useSyncExternalStore } from 'react';
-
-const emptySubscribe = () => () => {};
-
-import { Portal } from './Portal';
-import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
-import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
+import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import './overlays.css';
+
+const emptySubscribe = () => () => {};
 
 interface ModalProps {
   isOpen: boolean;
@@ -40,27 +37,9 @@ export function Modal({
   repositionInputs = false,
 }: ModalProps) {
   const titleId = useId();
-  const focusTrapRef = useFocusTrap(isOpen);
-
-  const handleEscape = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    },
-    [onClose],
-  );
-
-  useEffect(() => {
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-    }
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isOpen, handleEscape]);
-
-  useBodyScrollLock(isOpen);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const onCloseRef = useRef(onClose);
+  const closingFromPropRef = useRef(false);
 
   const isDesktop = useMediaQuery('(min-width: 640px)');
   const mounted = useSyncExternalStore(
@@ -68,6 +47,90 @@ export function Modal({
     () => true,
     () => false,
   );
+
+  const useVaulDrawer = mounted && isBottomSheetOnMobile && !isDesktop;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (useVaulDrawer) return;
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else {
+      dialog.setAttribute('open', '');
+    }
+
+    const handleClose = () => {
+      if (closingFromPropRef.current) {
+        closingFromPropRef.current = false;
+        return;
+      }
+      onCloseRef.current();
+    };
+
+    dialog.addEventListener('close', handleClose);
+
+    let cleanupPointerFallback: (() => void) | undefined;
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const isOutside = (e: PointerEvent) => {
+        const r = dialog.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) return false;
+        return (
+          e.clientX < r.left ||
+          e.clientX > r.right ||
+          e.clientY < r.top ||
+          e.clientY > r.bottom
+        );
+      };
+      const handlePointerDown = (e: PointerEvent) => {
+        pressedOutside = isOutside(e);
+      };
+      const handlePointerUp = (e: PointerEvent) => {
+        if (pressedOutside && isOutside(e)) {
+          if (typeof dialog.close === 'function' && dialog.open) {
+            dialog.close();
+          } else {
+            onCloseRef.current();
+          }
+        }
+        pressedOutside = false;
+      };
+      dialog.addEventListener('pointerdown', handlePointerDown);
+      dialog.addEventListener('pointerup', handlePointerUp);
+      cleanupPointerFallback = () => {
+        dialog.removeEventListener('pointerdown', handlePointerDown);
+        dialog.removeEventListener('pointerup', handlePointerUp);
+      };
+    }
+
+    return () => {
+      dialog.removeEventListener('close', handleClose);
+      cleanupPointerFallback?.();
+    };
+  }, [isOpen, useVaulDrawer]);
+
+  useLayoutEffect(() => {
+    if (useVaulDrawer) return;
+    const dialog = dialogRef.current;
+    return () => {
+      if (dialog && dialog.open) {
+        closingFromPropRef.current = true;
+        if (typeof dialog.close === 'function') {
+          dialog.close();
+        } else {
+          dialog.removeAttribute('open');
+        }
+      }
+    };
+  }, [isOpen, useVaulDrawer]);
 
   if (!isOpen) return null;
 
@@ -81,7 +144,17 @@ export function Modal({
     '4xl': 'max-w-5xl',
   };
 
-  if (mounted && isBottomSheetOnMobile && !isDesktop) {
+  const smSizeClasses = {
+    sm: 'sm:max-w-sm',
+    md: 'sm:max-w-md',
+    lg: 'sm:max-w-lg',
+    xl: 'sm:max-w-2xl',
+    '2xl': 'sm:max-w-3xl',
+    '3xl': 'sm:max-w-4xl',
+    '4xl': 'sm:max-w-5xl',
+  };
+
+  if (useVaulDrawer) {
     return (
       <Drawer.Root
         nested={nested}
@@ -93,14 +166,16 @@ export function Modal({
       >
         <Drawer.Portal>
           <Drawer.Overlay className={`fixed inset-0 bg-black/50 ${nested ? 'z-[120]' : 'z-[100]'}`} />
-          <Drawer.Content className={`fixed right-0 bottom-0 left-0 flex max-h-[92dvh] flex-col rounded-t-2xl bg-white outline-none dark:bg-neutral-950 ${nested ? 'z-[121]' : 'z-[101]'}`}>
+          <Drawer.Content
+            className={`fixed right-0 bottom-0 left-0 flex max-h-[92dvh] flex-col rounded-t-2xl bg-white outline-none dark:bg-neutral-950 ${nested ? 'z-[121]' : 'z-[101]'}`}
+          >
             <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
             {title && (
               <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex min-w-0 items-center gap-2">
                   <Drawer.Title
                     id={titleId}
-                    className="text-base font-bold text-neutral-900 dark:text-white truncate"
+                    className="truncate text-base font-bold text-neutral-900 dark:text-white"
                   >
                     {title}
                   </Drawer.Title>
@@ -125,51 +200,44 @@ export function Modal({
   }
 
   return (
-    <Portal>
-      <div
-        className={`fixed inset-0 ${nested ? 'z-[130]' : 'z-[110]'} flex ${isBottomSheetOnMobile ? 'items-end sm:items-center' : 'items-center'} justify-center ${isBottomSheetOnMobile || isFullScreenOnMobile ? 'p-0 sm:p-4' : 'p-3 sm:p-4'} animate-fade-in`}
-      >
-        <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
-        <div
-          ref={focusTrapRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={title ? titleId : undefined}
-          className={`relative w-full ${sizeClasses[size]} flex flex-col bg-white shadow-xl dark:bg-neutral-950 ${
-            isFullScreenOnMobile
-              ? 'animate-slide-up sm:animate-fade-in-up h-[100dvh] rounded-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:h-auto sm:max-h-[90dvh] sm:rounded-2xl sm:pt-0'
-              : isBottomSheetOnMobile
-                ? 'animate-slide-up sm:animate-fade-in-up max-h-[90dvh] rounded-t-2xl pb-[env(safe-area-inset-bottom)] sm:max-h-full sm:rounded-2xl'
-                : 'animate-fade-in-up max-h-[90dvh] rounded-2xl sm:max-h-full'
-          }`}
-        >
-          {isBottomSheetOnMobile && (
-            <div className="flex w-full shrink-0 justify-center bg-transparent pt-2.5 pb-1 sm:hidden">
-              <div className="h-1 w-10 rounded-full bg-neutral-300 dark:bg-neutral-700" />
-            </div>
-          )}
-          {title && (
-            <div
-              className={`flex items-center justify-between px-4 py-2.5 sm:px-5 sm:py-3.5 shrink-0 border-b border-neutral-200 dark:border-neutral-800`}
-            >
-              <div className="flex items-center gap-2 min-w-0 mr-2">
-                <h2 id={titleId} className="text-base font-bold text-neutral-900 sm:text-xl dark:text-white truncate">
-                  {title}
-                </h2>
-                {headerExtra}
-              </div>
-            </div>
-          )}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
-          {footer && (
-            <div
-              className={`shrink-0 border-t border-neutral-200 bg-neutral-50/50 px-4 py-3 sm:px-6 sm:py-3.5 dark:border-neutral-800 dark:bg-neutral-900/50 rounded-b-2xl ${footerClassName || ''}`}
-            >
-              {footer}
-            </div>
-          )}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={title ? titleId : undefined}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      className={`mwg-dialog flex-col overflow-hidden border border-neutral-200/80 bg-white p-0 shadow-xl open:flex dark:border-neutral-800 dark:bg-neutral-950 ${
+        isFullScreenOnMobile
+          ? `m-0 h-[100dvh] max-h-none w-screen max-w-none rounded-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:w-full ${smSizeClasses[size]} sm:rounded-2xl sm:pt-0 sm:pb-0`
+          : isBottomSheetOnMobile
+            ? `m-auto mb-0 max-h-[90dvh] w-full ${sizeClasses[size]} rounded-t-2xl pb-[env(safe-area-inset-bottom)] sm:mb-auto sm:w-[calc(100vw-2rem)] sm:rounded-2xl sm:pb-0`
+            : `m-auto max-h-[90dvh] w-[calc(100vw-1.5rem)] sm:w-full ${sizeClasses[size]} rounded-2xl`
+      }`}
+    >
+      {isBottomSheetOnMobile && (
+        <div className="flex w-full shrink-0 justify-center bg-transparent pt-2.5 pb-1 sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-neutral-300 dark:bg-neutral-700" />
         </div>
-      </div>
-    </Portal>
+      )}
+      {title && (
+        <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 px-4 py-2.5 sm:px-5 sm:py-3.5 dark:border-neutral-800">
+          <div className="mr-2 flex min-w-0 items-center gap-2">
+            <h2
+              id={titleId}
+              className="truncate text-base font-bold text-neutral-900 sm:text-xl dark:text-white"
+            >
+              {title}
+            </h2>
+            {headerExtra}
+          </div>
+        </div>
+      )}
+      <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">{children}</div>
+      {footer && (
+        <div
+          className={`shrink-0 rounded-b-2xl border-t border-neutral-200 bg-neutral-50/50 px-4 py-3 sm:px-6 sm:py-3.5 dark:border-neutral-800 dark:bg-neutral-900/50 ${footerClassName || ''}`}
+        >
+          {footer}
+        </div>
+      )}
+    </dialog>
   );
 }

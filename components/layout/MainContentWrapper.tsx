@@ -6,7 +6,7 @@ import { useSidebarContext } from './SidebarProvider';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { InstallBanner } from '@/components/ui/InstallBanner';
 import BottomNav from '@/components/ui/BottomNav';
-import { Toaster } from 'sonner';
+import { TopLayerToaster } from '@/components/ui/TopLayerToaster';
 import { PosAuthRealtimeListener } from './PosAuthRealtimeListener';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ModuleTabs } from './ModuleTabs';
@@ -56,8 +56,8 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
 
       {/* Bottom Navigation for Mobile */}
       <BottomNav />
-      {/* Global Toaster */}
-      <Toaster richColors position="top-center" style={{ zIndex: 9999 }} />
+      {/* Global Toaster (top-layer aware above native dialogs) */}
+      <TopLayerToaster />
       {/* Realtime POS Authorization Listener */}
       <PosAuthRealtimeListener />
       {/* Global Command Palette (Ctrl+K) */}

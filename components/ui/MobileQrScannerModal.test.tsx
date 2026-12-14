@@ -76,6 +76,7 @@ vi.mock('@/lib/utils/scannerBeep', () => ({
   playScanErrorBeep: vi.fn(),
 }));
 
+import { playScanSuccessBeep } from '@/lib/utils/scannerBeep';
 import { MobileQrScannerModal } from './MobileQrScannerModal';
 
 describe('MobileQrScannerModal', () => {
@@ -92,6 +93,7 @@ describe('MobileQrScannerModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.removeItem('scanner_sound_muted');
     rafCallbacks = [];
     html5SuccessCallbackRef.current = null;
     html5StartMock.mockResolvedValue(undefined);
@@ -140,7 +142,12 @@ describe('MobileQrScannerModal', () => {
               stop: trackStopMock,
               applyConstraints: applyConstraintsMock,
               getSettings: () => ({ deviceId: 'cam-1' }),
-              getCapabilities: () => ({ torch: true, zoom: { min: 1, max: 4 } }),
+              getCapabilities: () => ({
+                torch: true,
+                zoom: { min: 1, max: 4 },
+                focusMode: ['continuous', 'single-shot'],
+                exposureMode: ['continuous'],
+              }),
             },
           ],
         }),
@@ -349,6 +356,106 @@ describe('MobileQrScannerModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ketik Manual/i }));
     await waitFor(() => {
       expect(onManualInput).toHaveBeenCalledWith(undefined);
+    });
+  });
+
+  it('persists mute toggle in localStorage and suppresses beep when muted', async () => {
+    delete (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector;
+    const onScan = vi.fn().mockResolvedValue({ status: 'success', message: 'Barang A masuk' });
+
+    render(
+      <MobileQrScannerModal
+        onClose={vi.fn()}
+        onScan={onScan}
+        defaultMode="continuous"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(html5SuccessCallbackRef.current).not.toBeNull();
+    });
+
+    const muteBtn = screen.getByRole('button', { name: /Matikan suara konfirmasi/i });
+    fireEvent.click(muteBtn);
+
+    expect(window.localStorage.getItem('scanner_sound_muted')).toBe('true');
+    expect(screen.getByRole('button', { name: /Nyalakan suara konfirmasi/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await act(async () => {
+      html5SuccessCallbackRef.current?.('QR-MUTED');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Barang A masuk');
+    });
+    expect(playScanSuccessBeep).not.toHaveBeenCalled();
+  });
+
+  it('shows immediate "Memproses..." banner before async onScan resolves', async () => {
+    delete (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector;
+    let resolveScan!: (val: { status: 'success'; message: string }) => void;
+    const onScan = vi.fn(
+      () =>
+        new Promise<{ status: 'success'; message: string }>((resolve) => {
+          resolveScan = resolve;
+        }),
+    );
+
+    render(
+      <MobileQrScannerModal
+        onClose={vi.fn()}
+        onScan={onScan}
+        defaultMode="continuous"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(html5SuccessCallbackRef.current).not.toBeNull();
+    });
+
+    act(() => {
+      html5SuccessCallbackRef.current?.('QR-FAST');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Memproses QR-FAST...');
+    });
+    expect(playScanSuccessBeep).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveScan({ status: 'success', message: 'Kopi Sachet ditambahkan' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Kopi Sachet ditambahkan');
+      expect(playScanSuccessBeep).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('applies continuous autofocus on start and triggers single-shot refocus on viewport tap', async () => {
+    installMockBarcodeDetector(['qr_code']);
+
+    render(<MobileQrScannerModal onClose={vi.fn()} onScan={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(applyConstraintsMock).toHaveBeenCalledWith({
+        advanced: [{ focusMode: 'continuous', exposureMode: 'continuous' }],
+      });
+    });
+
+    const videoEl = document.querySelector('video');
+    expect(videoEl).not.toBeNull();
+
+    fireEvent.click(videoEl!.parentElement!, { clientX: 120, clientY: 160 });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('tap-to-focus-ring')).toBeInTheDocument();
+      expect(applyConstraintsMock).toHaveBeenCalledWith({
+        advanced: [{ focusMode: 'single-shot' }],
+      });
     });
   });
 

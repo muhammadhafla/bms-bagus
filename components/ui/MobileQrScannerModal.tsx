@@ -15,6 +15,8 @@ import {
   IconRepeat,
   IconScan,
   IconSearch,
+  IconVolume,
+  IconVolumeOff,
   IconX,
   IconZoomIn,
 } from '@tabler/icons-react';
@@ -22,7 +24,11 @@ import { Button } from '@/components/ui/Button/Button';
 import { Portal } from '@/components/ui/Portal';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useHaptic } from '@/hooks/useHaptic';
-import { playScanErrorBeep, playScanSuccessBeep } from '@/lib/utils/scannerBeep';
+import {
+  playScanErrorBeep,
+  playScanSuccessBeep,
+  unlockScannerAudio,
+} from '@/lib/utils/scannerBeep';
 
 export type ScannerMode = 'single' | 'continuous';
 
@@ -61,6 +67,12 @@ interface RecentScanItem {
   count: number;
 }
 
+type BannerFeedback =
+  | ScanResultFeedback
+  | { status: 'processing'; message: string };
+
+const SCANNER_MUTED_STORAGE_KEY = 'scanner_sound_muted';
+
 interface NativeDetectedBarcode {
   rawValue?: string;
   boundingBox?: {
@@ -95,7 +107,7 @@ interface Html5QrcodeInstance {
 }
 
 const DEFAULT_FORMATS: CameraScanFormat[] = ['qr_code'];
-const NATIVE_DETECT_INTERVAL_MS = 58; // ~17 fps
+const NATIVE_DETECT_INTERVAL_MS = 33; // ~30 fps
 
 function getNativeBarcodeDetectorConstructor(): NativeBarcodeDetectorConstructor | null {
   if (typeof window === 'undefined') return null;
@@ -139,6 +151,52 @@ function extractZoomRange(caps: unknown): { min: number; max: number } | null {
   };
 }
 
+function getFocusCapabilities(caps: unknown): {
+  continuous: boolean;
+  singleShot: boolean;
+  exposureContinuous: boolean;
+} {
+  if (!caps || typeof caps !== 'object') {
+    return { continuous: false, singleShot: false, exposureContinuous: false };
+  }
+  const c = caps as { focusMode?: unknown; exposureMode?: unknown };
+  const focusModes = Array.isArray(c.focusMode) ? c.focusMode : [];
+  const exposureModes = Array.isArray(c.exposureMode) ? c.exposureMode : [];
+  return {
+    continuous: focusModes.includes('continuous'),
+    singleShot: focusModes.includes('single-shot'),
+    exposureContinuous: exposureModes.includes('continuous'),
+  };
+}
+
+async function applyOptimalCameraControls(track: MediaStreamTrack): Promise<{
+  continuous: boolean;
+  singleShot: boolean;
+}> {
+  try {
+    const caps = track.getCapabilities?.();
+    const focusCaps = getFocusCapabilities(caps);
+    const advanced: Record<string, unknown> = {};
+    if (focusCaps.continuous) {
+      advanced.focusMode = 'continuous';
+    }
+    if (focusCaps.exposureContinuous) {
+      advanced.exposureMode = 'continuous';
+    }
+    if (Object.keys(advanced).length > 0 && track.applyConstraints) {
+      await track.applyConstraints({
+        advanced: [advanced as unknown as MediaTrackConstraintSet],
+      });
+    }
+    return {
+      continuous: focusCaps.continuous,
+      singleShot: focusCaps.singleShot,
+    };
+  } catch {
+    return { continuous: false, singleShot: false };
+  }
+}
+
 export function MobileQrScannerModal({
   onClose,
   onScan,
@@ -167,12 +225,23 @@ export function MobileQrScannerModal({
   const [isInitializing, setIsInitializing] = useState(true);
   const [activeEngine, setActiveEngine] = useState<'native' | 'html5' | null>(null);
   const [scanCount, setScanCount] = useState(0);
-  const [lastFeedback, setLastFeedback] = useState<ScanResultFeedback | null>(null);
+  const [isProcessingScan, setIsProcessingScan] = useState(false);
+  const [lastFeedback, setLastFeedback] = useState<BannerFeedback | null>(null);
   const [lastRawCode, setLastRawCode] = useState<string | null>(null);
   const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [focusPoint, setFocusPoint] = useState<{ x: number; y: number } | null>(null);
+  const [isMuted, setIsMuted] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(SCANNER_MUTED_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const modeRef = useRef<ScannerMode>(defaultMode);
+  const isMutedRef = useRef(isMuted);
   const onScanRef = useRef(onScan);
   const onCloseRef = useRef(onClose);
   const onManualInputRef = useRef(onManualInput);
@@ -188,20 +257,44 @@ export function MobileQrScannerModal({
   const isStoppingRef = useRef(false);
   const isHandlingRef = useRef(false);
   const runSeqRef = useRef(0);
+  const hasAutoSwitchedLensRef = useRef(false);
+  const focusCapabilitiesRef = useRef<{ continuous: boolean; singleShot: boolean }>({
+    continuous: false,
+    singleShot: false,
+  });
   const lastScannedAtRef = useRef<Map<string, number>>(new Map());
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusRingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refocusRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   onScanRef.current = onScan;
   onCloseRef.current = onClose;
   onManualInputRef.current = onManualInput;
   hapticRef.current = haptic;
   formatsRef.current = formats;
+  isMutedRef.current = isMuted;
 
   const isQrOnly = formats.length === 1 && formats[0] === 'qr_code';
 
   const handleModeChange = useCallback((nextMode: ScannerMode) => {
     modeRef.current = nextMode;
     setMode(nextMode);
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      isMutedRef.current = next;
+      try {
+        window.localStorage.setItem(SCANNER_MUTED_STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage failures
+      }
+      if (!next) {
+        unlockScannerAudio();
+      }
+      return next;
+    });
   }, []);
 
   const stopScanner = useCallback(async () => {
@@ -270,6 +363,17 @@ export function MobileQrScannerModal({
 
       isHandlingRef.current = true;
       lastScannedAtRef.current.set(code, Date.now());
+      hapticRef.current.light();
+      setIsProcessingScan(true);
+      setLastRawCode(code);
+      setLastFeedback({
+        status: 'processing',
+        message: `Memproses ${code}...`,
+      });
+
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
 
       try {
         const result = await onScanRef.current(code, currentMode);
@@ -282,7 +386,9 @@ export function MobileQrScannerModal({
 
         if (feedback.status === 'success') {
           hapticRef.current.success();
-          playScanSuccessBeep();
+          if (!isMutedRef.current) {
+            playScanSuccessBeep();
+          }
           setScanCount((prev) => prev + 1);
           setRecentScans((prev) => {
             const existing = prev.find((item) => item.code === code);
@@ -298,17 +404,16 @@ export function MobileQrScannerModal({
           });
         } else {
           hapticRef.current.heavy();
-          playScanErrorBeep();
+          if (!isMutedRef.current) {
+            playScanErrorBeep();
+          }
         }
 
         setLastRawCode(code);
         setLastFeedback(feedback);
 
-        if (feedbackTimerRef.current) {
-          clearTimeout(feedbackTimerRef.current);
-        }
-
         if (currentMode === 'single') {
+          setIsProcessingScan(false);
           await stopScanner();
           if (isMountedRef.current) {
             onCloseRef.current();
@@ -325,7 +430,9 @@ export function MobileQrScannerModal({
       } catch (err) {
         if (!isMountedRef.current) return;
         hapticRef.current.heavy();
-        playScanErrorBeep();
+        if (!isMutedRef.current) {
+          playScanErrorBeep();
+        }
         setLastRawCode(code);
         setLastFeedback({
           status: 'error',
@@ -333,6 +440,9 @@ export function MobileQrScannerModal({
         });
       } finally {
         isHandlingRef.current = false;
+        if (isMountedRef.current) {
+          setIsProcessingScan(false);
+        }
       }
     },
     [cooldownMs, stopScanner],
@@ -391,6 +501,7 @@ export function MobileQrScannerModal({
         videoConstraints: {
           width: { ideal: 1280 },
           height: { ideal: 720 },
+          frameRate: { ideal: 30 },
           ...(cameraId ? { deviceId: { exact: cameraId } } : { facingMode: 'environment' }),
         },
       };
@@ -489,11 +600,13 @@ export function MobileQrScannerModal({
                 deviceId: { exact: cameraId },
                 width: { ideal: 1280 },
                 height: { ideal: 720 },
+                frameRate: { ideal: 30 },
               }
             : {
                 facingMode: { ideal: 'environment' },
                 width: { ideal: 1280 },
                 height: { ideal: 720 },
+                frameRate: { ideal: 30 },
               },
           audio: false,
         });
@@ -527,11 +640,15 @@ export function MobileQrScannerModal({
       }
 
       const videoTrack = stream.getVideoTracks()[0];
+      let currentDeviceId = cameraId || '';
       if (videoTrack) {
         try {
           const settings = videoTrack.getSettings?.();
-          if (settings?.deviceId && isMountedRef.current) {
-            setSelectedCameraId(settings.deviceId);
+          if (settings?.deviceId) {
+            currentDeviceId = settings.deviceId;
+            if (isMountedRef.current) {
+              setSelectedCameraId(settings.deviceId);
+            }
           }
           const caps = videoTrack.getCapabilities?.() as
             | (MediaTrackCapabilities & { torch?: boolean; zoom?: unknown })
@@ -542,6 +659,7 @@ export function MobileQrScannerModal({
             }
             setZoomRange(extractZoomRange(caps));
           }
+          focusCapabilitiesRef.current = await applyOptimalCameraControls(videoTrack);
         } catch {
           // ignore capability read failure
         }
@@ -558,6 +676,26 @@ export function MobileQrScannerModal({
             }));
           if (isMountedRef.current && videoInputs.length > 0) {
             setCameras(videoInputs);
+          }
+
+          if (
+            !cameraId &&
+            !focusCapabilitiesRef.current.continuous &&
+            !hasAutoSwitchedLensRef.current &&
+            videoInputs.length > 1
+          ) {
+            const preferredMainRear = videoInputs.find(
+              (d) =>
+                d.id !== currentDeviceId &&
+                /back|rear|environment/i.test(d.label) &&
+                !/front|user|wide|ultra|macro|depth|tele/i.test(d.label),
+            );
+            if (preferredMainRear) {
+              hasAutoSwitchedLensRef.current = true;
+              stream.getTracks().forEach((t) => t.stop());
+              mediaStreamRef.current = null;
+              return startNativeScanner(runSeq, preferredMainRear.id);
+            }
           }
         } catch {
           // ignore enumerateDevices failure
@@ -719,6 +857,70 @@ export function MobileQrScannerModal({
     }
   };
 
+  const handleViewportTap = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (isInitializing || cameraError) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button')) return;
+
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = Math.max(24, Math.min(rect.width - 24, e.clientX - rect.left));
+      const y = Math.max(24, Math.min(rect.height - 24, e.clientY - rect.top));
+      setFocusPoint({ x, y });
+
+      if (focusRingTimerRef.current) {
+        clearTimeout(focusRingTimerRef.current);
+      }
+      focusRingTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          setFocusPoint(null);
+        }
+      }, 650);
+
+      if (activeEngine === 'native' && mediaStreamRef.current) {
+        const track = mediaStreamRef.current.getVideoTracks()[0];
+        if (!track?.applyConstraints) return;
+
+        const { singleShot, continuous } = focusCapabilitiesRef.current;
+        if (singleShot) {
+          void track
+            .applyConstraints({
+              advanced: [
+                { focusMode: 'single-shot' } as unknown as MediaTrackConstraintSet,
+              ],
+            })
+            .catch(() => {});
+
+          if (refocusRestoreTimerRef.current) {
+            clearTimeout(refocusRestoreTimerRef.current);
+          }
+          if (continuous) {
+            refocusRestoreTimerRef.current = setTimeout(() => {
+              if (!isMountedRef.current || !mediaStreamRef.current) return;
+              const liveTrack = mediaStreamRef.current.getVideoTracks()[0];
+              void liveTrack
+                ?.applyConstraints?.({
+                  advanced: [
+                    { focusMode: 'continuous' } as unknown as MediaTrackConstraintSet,
+                  ],
+                })
+                .catch(() => {});
+            }, 300);
+          }
+        } else if (continuous) {
+          void track
+            .applyConstraints({
+              advanced: [
+                { focusMode: 'continuous' } as unknown as MediaTrackConstraintSet,
+              ],
+            })
+            .catch(() => {});
+        }
+      }
+    },
+    [activeEngine, cameraError, isInitializing],
+  );
+
   const handleManualInput = useCallback(
     (prefillCode?: string) => {
       if (!onManualInputRef.current) return;
@@ -773,6 +975,12 @@ export function MobileQrScannerModal({
       if (feedbackTimerRef.current) {
         clearTimeout(feedbackTimerRef.current);
       }
+      if (focusRingTimerRef.current) {
+        clearTimeout(focusRingTimerRef.current);
+      }
+      if (refocusRestoreTimerRef.current) {
+        clearTimeout(refocusRestoreTimerRef.current);
+      }
       void stopScanner();
     };
   }, [handleClose, startScanner, stopScanner]);
@@ -780,6 +988,8 @@ export function MobileQrScannerModal({
   const feedbackBannerClasses = (() => {
     if (!lastFeedback) return '';
     switch (lastFeedback.status) {
+      case 'processing':
+        return 'border-brand-400/50 bg-neutral-900/90 text-brand-200';
       case 'success':
         return 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200';
       case 'duplicate':
@@ -827,14 +1037,33 @@ export function MobileQrScannerModal({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleClose}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20 active:scale-95"
-              aria-label="Tutup pemindai kamera"
-            >
-              <IconX size={20} />
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-pressed={isMuted}
+                aria-label={
+                  isMuted ? 'Nyalakan suara konfirmasi' : 'Matikan suara konfirmasi'
+                }
+                title={isMuted ? 'Nyalakan suara' : 'Matikan suara'}
+                className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors active:scale-95 ${
+                  isMuted
+                    ? 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/30'
+                    : 'bg-white/10 text-white hover:bg-white/20'
+                }`}
+              >
+                {isMuted ? <IconVolumeOff size={18} /> : <IconVolume size={18} />}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClose}
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20 active:scale-95"
+                aria-label="Tutup pemindai kamera"
+              >
+                <IconX size={20} />
+              </button>
+            </div>
           </div>
 
           {/* Mode Toggle Bar */}
@@ -876,7 +1105,10 @@ export function MobileQrScannerModal({
           )}
 
           {/* Camera Viewport */}
-          <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-black sm:min-h-[340px] sm:flex-none">
+          <div
+            onClick={handleViewportTap}
+            className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-black sm:min-h-[340px] sm:flex-none"
+          >
             {cameraError ? (
               <div className="flex flex-col items-center justify-center p-6 text-center">
                 <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/20 text-rose-400">
@@ -922,9 +1154,11 @@ export function MobileQrScannerModal({
                 {!isInitializing && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div
-                      className={`border-brand-400/85 relative rounded-2xl border-2 shadow-[0_0_0_9999px_rgba(0,0,0,0.48)] ${
-                        isQrOnly ? 'h-56 w-56 sm:h-60 sm:w-60' : 'h-44 w-64'
-                      }`}
+                      className={`relative rounded-2xl border-2 shadow-[0_0_0_9999px_rgba(0,0,0,0.48)] transition-all duration-150 ${
+                        isProcessingScan
+                          ? 'scale-[1.02] border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.45),0_0_0_9999px_rgba(0,0,0,0.48)]'
+                          : 'border-brand-400/85'
+                      } ${isQrOnly ? 'h-56 w-56 sm:h-60 sm:w-60' : 'h-44 w-64'}`}
                     >
                       <div className="bg-brand-400 absolute inset-x-2 top-0 h-0.5 animate-pulse shadow-[0_0_8px_#38bdf8] transition-all" />
                       <div className="absolute -top-1 -left-1 h-4 w-4 rounded-tl border-t-2 border-l-2 border-white" />
@@ -933,6 +1167,15 @@ export function MobileQrScannerModal({
                       <div className="absolute -right-1 -bottom-1 h-4 w-4 rounded-br border-r-2 border-b-2 border-white" />
                     </div>
                   </div>
+                )}
+
+                {/* Tap-to-Focus Indicator Ring */}
+                {focusPoint && (
+                  <div
+                    data-testid="tap-to-focus-ring"
+                    style={{ left: focusPoint.x, top: focusPoint.y }}
+                    className="pointer-events-none absolute z-10 h-14 w-14 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-amber-300/90"
+                  />
                 )}
 
                 {/* Live Feedback Banner (Top of viewport so it never collides with bottom floating pills) */}
@@ -946,7 +1189,9 @@ export function MobileQrScannerModal({
                         : 'pointer-events-none'
                     } ${feedbackBannerClasses}`}
                   >
-                    {lastFeedback.status === 'success' ? (
+                    {lastFeedback.status === 'processing' ? (
+                      <div className="border-brand-400 h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-t-transparent" />
+                    ) : lastFeedback.status === 'success' ? (
                       <IconCheck size={16} className="shrink-0" />
                     ) : (
                       <IconAlertCircle size={16} className="shrink-0" />

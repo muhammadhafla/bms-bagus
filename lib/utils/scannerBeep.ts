@@ -40,7 +40,23 @@ export function unlockScannerAudio(): void {
   }
 }
 
-function playTone(frequency: number, durationMs: number, peakGain: number): void {
+interface ToneOptions {
+  frequency: number;
+  durationMs: number;
+  peakGain: number;
+  holdMs?: number;
+  startDelaySec?: number;
+  type?: OscillatorType;
+}
+
+function playTone({
+  frequency,
+  durationMs,
+  peakGain,
+  holdMs = 0,
+  startDelaySec = 0,
+  type = 'triangle',
+}: ToneOptions): void {
   try {
     const ctx = ensureAudioContext();
     if (!ctx) return;
@@ -49,33 +65,58 @@ function playTone(frequency: number, durationMs: number, peakGain: number): void
       void ctx.resume().catch(() => {});
     }
 
-    const now = ctx.currentTime;
+    const start = ctx.currentTime + startDelaySec;
+    const attackSec = 0.008;
+    const holdSec = holdMs / 1000;
     const durationSec = durationMs / 1000;
+    const holdEnd = Math.min(start + attackSec + holdSec, start + durationSec - 0.01);
 
     const oscillator = ctx.createOscillator();
     const gainNode = ctx.createGain();
 
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(frequency, now);
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
 
-    gainNode.gain.setValueAtTime(0.001, now);
-    gainNode.gain.exponentialRampToValueAtTime(peakGain, now + 0.01);
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    gainNode.gain.setValueAtTime(0.001, start);
+    gainNode.gain.exponentialRampToValueAtTime(peakGain, start + attackSec);
+    gainNode.gain.setValueAtTime(peakGain, holdEnd);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
 
     oscillator.connect(gainNode);
     gainNode.connect(ctx.destination);
 
-    oscillator.start(now);
-    oscillator.stop(now + durationSec + 0.01);
+    oscillator.start(start);
+    oscillator.stop(start + durationSec + 0.01);
   } catch {
     // Ignore audio errors in restricted environments
   }
 }
 
 export function playScanSuccessBeep(): void {
-  playTone(1200, 70, 0.08);
+  playTone({
+    frequency: 2300,
+    durationMs: 108,
+    holdMs: 45,
+    peakGain: 0.65,
+    type: 'triangle',
+  });
 }
 
 export function playScanErrorBeep(): void {
-  playTone(320, 120, 0.1);
+  playTone({
+    frequency: 440,
+    durationMs: 75,
+    holdMs: 35,
+    peakGain: 0.55,
+    startDelaySec: 0,
+    type: 'triangle',
+  });
+  playTone({
+    frequency: 300,
+    durationMs: 95,
+    holdMs: 45,
+    peakGain: 0.55,
+    startDelaySec: 0.08,
+    type: 'triangle',
+  });
 }

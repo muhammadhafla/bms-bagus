@@ -362,5 +362,60 @@ describe('stockOpnameApi', () => {
         alreadyExists: true,
       });
     });
+
+    it('skips redundant stock_opname and inventory queries when prefetched data is passed to addItem()', async () => {
+      const insertItemMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'item-fast', system_stock: 25, physical_stock: 25 },
+            error: null,
+          }),
+        }),
+      });
+
+      const queriedTables: string[] = [];
+      fromMock.mockImplementation((table: string) => {
+        queriedTables.push(table);
+        if (table === 'inventory_stocks') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: { stok: 25 }, error: null }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'stock_opname_items') {
+          return { insert: insertItemMock };
+        }
+        return {};
+      });
+
+      const prefetchedInv = {
+        id: 'inv-fast',
+        nama_barang: 'Teh Kotak',
+        stok: 50,
+        kode_barcode: 'TK-1',
+        unit: 'pcs',
+      };
+
+      const res = await stockOpnameApi.addItem('op-1', 'inv-fast', {
+        gudangId: 'g-1',
+        inventory: prefetchedInv,
+      });
+
+      expect(res.error).toBeNull();
+      expect(res.alreadyExists).toBe(false);
+      expect(queriedTables).toEqual(['inventory_stocks', 'stock_opname_items']);
+      expect(insertItemMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          inventory_id: 'inv-fast',
+          system_stock: 25,
+          physical_stock: 25,
+        }),
+      );
+    });
   });
 });

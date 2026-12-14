@@ -461,32 +461,51 @@ export const stockOpnameApi = {
     );
   },
 
-  async addItem(opnameId: string, inventoryId: string) {
-    const opnameRes = await safeQuery<{ gudang_id: string | null }>(async () => {
-      const result = await supabase
-        .from('stock_opname')
-        .select('gudang_id')
-        .eq('id', opnameId)
-        .single();
-      return { data: result.data as any, error: result.error as Error | null };
-    });
+  async addItem(
+    opnameId: string,
+    inventoryId: string,
+    prefetched?: {
+      gudangId?: string | null;
+      inventory?: {
+        id: string;
+        nama_barang: string;
+        stok: number | null;
+        kode_barcode?: string;
+        unit?: string | null;
+      };
+    },
+  ) {
+    let gudangId = prefetched?.gudangId;
+    if (gudangId === undefined) {
+      const opnameRes = await safeQuery<{ gudang_id: string | null }>(async () => {
+        const result = await supabase
+          .from('stock_opname')
+          .select('gudang_id')
+          .eq('id', opnameId)
+          .single();
+        return { data: result.data as any, error: result.error as Error | null };
+      });
+      gudangId = opnameRes.data?.gudang_id ?? null;
+    }
 
-    const gudangId = opnameRes.data?.gudang_id;
+    let invData = prefetched?.inventory;
+    if (!invData) {
+      const invResult = await safeQuery<any>(async () => {
+        const result = await supabase
+          .from('inventory')
+          .select('id, nama_barang, stok, kode_barcode, unit')
+          .eq('id', inventoryId)
+          .single();
+        return { data: result.data, error: result.error as Error | null };
+      });
+      invData = invResult.data;
+    }
 
-    const invResult = await safeQuery<any>(async () => {
-      const result = await supabase
-        .from('inventory')
-        .select('id, nama_barang, stok, kode_barcode, unit')
-        .eq('id', inventoryId)
-        .single();
-      return { data: result.data, error: result.error as Error | null };
-    });
-
-    if (!invResult.data) {
+    if (!invData) {
       return { data: null, error: new Error('Inventory not found'), alreadyExists: false };
     }
 
-    let currentStock = invResult.data.stok || 0;
+    let currentStock = invData.stok || 0;
     if (gudangId) {
       const stockRes = await safeQuery<{ stok: number }>(async () => {
         const result = await supabase
@@ -511,7 +530,7 @@ export const stockOpnameApi = {
           .from('stock_opname_items')
           .insert({
             stock_opname_id: opnameId,
-            inventory_id: invResult.data.id,
+            inventory_id: invData.id,
             system_stock: currentStock,
             physical_stock: currentStock,
             difference: 0,
@@ -539,14 +558,14 @@ export const stockOpnameApi = {
           .from('stock_opname_items')
           .select('*')
           .eq('stock_opname_id', opnameId)
-          .eq('inventory_id', invResult.data.id)
+          .eq('inventory_id', invData.id)
           .maybeSingle();
         return { data: result.data, error: result.error as Error | null };
       });
 
       if (!existingResult.error && existingResult.data) {
         return {
-          data: { ...existingResult.data, inventory: invResult.data },
+          data: { ...existingResult.data, inventory: invData },
           error: null,
           alreadyExists: true,
         };
@@ -564,7 +583,7 @@ export const stockOpnameApi = {
     }
 
     return {
-      data: { ...insertResult.data, inventory: invResult.data },
+      data: { ...insertResult.data, inventory: invData },
       error: null,
       alreadyExists: false,
     };

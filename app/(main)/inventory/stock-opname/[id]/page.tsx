@@ -286,7 +286,16 @@ export default function StockOpnameDetailPage() {
     addingInventoryIdsRef.current.add(inventory.id);
 
     try {
-      const result = await stockOpnameApi.addItem(opnameId, inventory.id);
+      const result = await stockOpnameApi.addItem(opnameId, inventory.id, {
+        gudangId: opname ? (opname.gudang_id ?? null) : undefined,
+        inventory: {
+          id: inventory.id,
+          nama_barang: inventory.nama_barang,
+          stok: inventory.stok,
+          kode_barcode: inventory.kode_barcode,
+          unit: inventory.unit,
+        },
+      });
       if (!result.error && result.data) {
         const newItem = result.data as StockOpnameItem;
         setItems((prev) => (prev.some((i) => i.id === newItem.id) ? prev : [newItem, ...prev]));

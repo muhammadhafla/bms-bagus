@@ -428,27 +428,6 @@ export const stockOpnameApi = {
   },
 
   async submitForApproval(opnameId: string) {
-    const itemsResult = await safeQuery<any[]>(async () => {
-      const result = await supabase
-        .from('stock_opname_items')
-        .select('difference, reason')
-        .eq('stock_opname_id', opnameId);
-      return { data: result.data, error: result.error as Error | null };
-    });
-
-    if (itemsResult.data) {
-      const hasDifferenceWithoutReason = itemsResult.data.some(
-        (item) => item.difference !== 0 && !item.reason,
-      );
-
-      if (hasDifferenceWithoutReason) {
-        return {
-          data: null,
-          error: new Error('Semua item dengan selisih harus memiliki alasan'),
-        };
-      }
-    }
-
     const submitResult = await safeQuery<StockOpname | null>(
       async () => {
         const result = await supabase

@@ -9,7 +9,11 @@ import { UncountedOpnamePanel } from '@/components/inventory/UncountedOpnamePane
 import { stockAdjustmentApi } from '@/lib/api/stockAdjustment';
 import {
   IconArrowLeft,
+  IconArrowRight,
   IconCheck,
+  IconChevronDown,
+  IconChevronUp,
+  IconClipboardCheck,
   IconX,
   IconSend,
   IconLoader2,
@@ -31,7 +35,7 @@ import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrSc
 import { Portal } from '@/components/ui/Portal';
 import SelectInput from '@/components/ui/SelectInput';
 import TextareaInput from '@/components/ui/TextareaInput';
-import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs } from '@/components/ui';
+import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs, Modal } from '@/components/ui';
 import { AdminOnly, RoleGuard } from '@/components/role';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 
@@ -86,8 +90,14 @@ export default function StockOpnameDetailPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showConfirmBulkDelete, setShowConfirmBulkDelete] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<UIStockOpnameItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
   const [activeTab, setActiveTab] = useState<'items' | 'uncounted'>('items');
   const [coverageSummary, setCoverageSummary] = useState<UncountedOpnameSummary | null>(null);
+  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const [isMobileSelectionMode, setIsMobileSelectionMode] = useState(false);
+  const [showMobileInListSearch, setShowMobileInListSearch] = useState(false);
+  const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(new Set());
 
   const addToast = ({ type, message }: { type: 'success' | 'error' | 'info'; message: string }) => {
     if (type === 'success') toast.success(message);
@@ -136,6 +146,7 @@ export default function StockOpnameDetailPage() {
         setOriginalItems(structuredClone(itemsResult.data));
         setHasChanges(false);
         setSelectedIds(new Set());
+        setIsMobileSelectionMode(false);
       } else if (itemsResult.error) {
         console.error('Error fetching items:', itemsResult.error);
       }
@@ -298,6 +309,7 @@ export default function StockOpnameDetailPage() {
       setItems(normalizedItems);
       setOriginalItems(structuredClone(normalizedItems));
       setHasChanges(false);
+      setIsMobileSheetOpen(false);
       addToast({ type: 'success', message: 'Perubahan berhasil disimpan' });
       setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
       return true;
@@ -314,7 +326,9 @@ export default function StockOpnameDetailPage() {
     setItems(structuredClone(originalItems));
     setHasChanges(false);
     setSelectedIds(new Set());
+    setIsMobileSelectionMode(false);
     setShowConfirmDiscard(false);
+    setIsMobileSheetOpen(false);
     addToast({ type: 'info', message: 'Perubahan dibatalkan' });
   };
 
@@ -396,22 +410,43 @@ export default function StockOpnameDetailPage() {
     }
   };
 
-  const removeItem = async (itemId: string) => {
-    await stockOpnameApi.deleteItem(itemId);
-    setItems((prev) => {
-      const filtered = prev.filter((i) => i.id !== itemId);
-      return filtered;
-    });
-    setOriginalItems((prev) => {
-      const filtered = prev.filter((i) => i.id !== itemId);
-      return filtered;
-    });
-    setSelectedIds((prev) => {
-      if (!prev.has(itemId)) return prev;
-      const next = new Set(prev);
-      next.delete(itemId);
-      return next;
-    });
+  const confirmRemoveItem = async () => {
+    if (!itemToDelete) return;
+    const itemId = itemToDelete.id;
+    const itemName = itemToDelete.inventory?.nama_barang || itemToDelete.inventory_id;
+
+    setDeletingItem(true);
+    try {
+      const res = await stockOpnameApi.deleteItem(itemId);
+      if (res?.error) {
+        addToast({
+          type: 'error',
+          message: res.error.message || 'Gagal menghapus barang dari daftar opname',
+        });
+        return;
+      }
+
+      const nextItems = items.filter((i) => i.id !== itemId);
+      const nextOriginalItems = originalItems.filter((i) => i.id !== itemId);
+      const originalById = new Map(nextOriginalItems.map((orig) => [orig.id, orig]));
+
+      setItems(nextItems);
+      setOriginalItems(nextOriginalItems);
+      setHasChanges(nextItems.some((it) => hasItemChanged(it, originalById.get(it.id))));
+      setSelectedIds((prev) => {
+        if (!prev.has(itemId)) return prev;
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+      setItemToDelete(null);
+      addToast({
+        type: 'success',
+        message: `${itemName} dihapus dari daftar opname`,
+      });
+    } finally {
+      setDeletingItem(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -425,6 +460,7 @@ export default function StockOpnameDetailPage() {
       if (result.error) {
         addToast({ type: 'error', message: result.error.message });
       } else {
+        setIsMobileSheetOpen(false);
         addToast({ type: 'success', message: 'Stock Opname berhasil dikirim untuk approval' });
         fetchData();
       }
@@ -442,6 +478,7 @@ export default function StockOpnameDetailPage() {
             message: `Gagal menyetujui dan menyesuaikan stok: ${result.error.message}`,
           });
         } else {
+          setIsMobileSheetOpen(false);
           addToast({
             type: 'success',
             message: 'Stock Opname berhasil disetujui dan stok telah disesuaikan',
@@ -534,23 +571,30 @@ export default function StockOpnameDetailPage() {
     });
   };
 
-  const clearSelection = () => {
-    setSelectedIds(new Set());
+  const positiveDiffTotal = useMemo(
+    () => items.filter((i) => i.difference > 0).reduce((sum, i) => sum + i.difference, 0),
+    [items],
+  );
+  const negativeDiffTotal = useMemo(
+    () => items.filter((i) => i.difference < 0).reduce((sum, i) => sum + i.difference, 0),
+    [items],
+  );
+
+  const toggleNoteExpanded = (itemId: string) => {
+    setExpandedNoteIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
   };
 
-  const selectInvalidItems = () => {
-    const invalidIds = items.filter((i) => i.difference !== 0 && !i.reason).map((i) => i.id);
-    if (invalidIds.length === 0) return;
-
-    if (searchFilter) {
-      const visibleSet = new Set(filteredItems.map((i) => i.id));
-      const hasHiddenInvalid = invalidIds.some((id) => !visibleSet.has(id));
-      if (hasHiddenInvalid) {
-        setSearchFilter('');
-      }
-    }
-
-    setSelectedIds(new Set(invalidIds));
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setIsMobileSelectionMode(false);
   };
 
   const handleBulkApplyReason = (reason: string) => {
@@ -618,6 +662,7 @@ export default function StockOpnameDetailPage() {
       setOriginalItems(nextOriginalItems);
       setHasChanges(nextItems.some((it) => hasItemChanged(it, originalById.get(it.id))));
       setSelectedIds(new Set());
+      setIsMobileSelectionMode(false);
       setShowConfirmBulkDelete(false);
       addToast({
         type: 'success',
@@ -639,8 +684,8 @@ export default function StockOpnameDetailPage() {
   if (!opname) {
     return (
       <AmbientLayout>
-        <div className="bg-danger-50 dark:bg-danger-900/20 border-danger-200 dark:border-danger-800 mb-4 rounded-lg border p-4">
-          <p className="text-danger-700 dark:text-danger-300">
+        <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4 dark:border-rose-800 dark:bg-rose-900/20">
+          <p className="text-rose-700 dark:text-rose-300">
             Gagal memuat data stock opname. Pastikan Anda memiliki akses yang tepat.
           </p>
         </div>
@@ -655,53 +700,66 @@ export default function StockOpnameDetailPage() {
     );
   }
 
-  const hasInvalidItems = items.some((item) => item.difference !== 0 && !item.reason);
-  const invalidItemCount = items.filter((item) => item.difference !== 0 && !item.reason).length;
-
   return (
     <AmbientLayout>
-      <Breadcrumb
-        items={[
-          { label: 'Inventory', href: '/inventory' },
-          { label: 'Stock Opname', href: '/inventory/stock-opname' },
-          {
-            label: opname?.opname_date ? formatDateWIB(opname.opname_date) : 'Detail',
-            isActive: true,
-          },
-        ]}
-        className="mb-4"
-      />
+      <div className="hidden lg:block">
+        <Breadcrumb
+          items={[
+            { label: 'Inventory', href: '/inventory' },
+            { label: 'Stock Opname', href: '/inventory/stock-opname' },
+            {
+              label: opname?.opname_date ? formatDateWIB(opname.opname_date) : 'Detail',
+              isActive: true,
+            },
+          ]}
+          className="mb-4"
+        />
+      </div>
 
-      <div className="animate-fade-in-up mb-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3 pl-2 lg:gap-4 lg:pl-0">
-          <button
-            onClick={() => router.push('/dashboard')}
-            className="-ml-2 rounded-xl p-2 text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 lg:hidden dark:text-neutral-400 dark:hover:bg-neutral-800"
-          >
-            <IconArrowLeft className="h-6 w-6" />
-          </button>
-          <div className="from-brand-600 to-brand-700 shadow-brand hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br lg:flex lg:h-12 lg:w-12">
-            <IconSearch className="h-5 w-5 text-white lg:h-6 lg:w-6" stroke={1.5} />
-          </div>
-          <div>
-            <h1 className="line-clamp-1 text-xl font-extrabold tracking-tight text-neutral-900 sm:text-2xl lg:text-4xl dark:text-white">
-              Detail Stock Opname
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs lg:text-sm">
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 py-1 font-semibold text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
-                <IconBuildingWarehouse className="h-4 w-4" />
-                {opname?.gudang?.nama || 'Gudang Pusat'} ({opname?.gudang?.kode_gudang || 'GD-PST'})
-              </span>
-              {opname?.note && (
-                <span className="rounded-lg bg-neutral-100 px-2.5 py-1 font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
-                  {opname.note}
+      <div className="animate-fade-in-up mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center justify-between gap-2 lg:justify-start lg:gap-4">
+          <div className="flex min-w-0 items-center gap-2.5 lg:gap-4">
+            <button
+              type="button"
+              aria-label="Kembali ke Daftar Stock Opname"
+              onClick={() => router.push('/inventory/stock-opname')}
+              className="-ml-1.5 rounded-xl p-2 text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 lg:hidden dark:text-neutral-400 dark:hover:bg-neutral-800"
+            >
+              <IconArrowLeft className="h-5 w-5" />
+            </button>
+            <div className="from-brand-600 to-brand-700 shadow-brand hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br lg:flex lg:h-12 lg:w-12">
+              <IconSearch className="h-5 w-5 text-white lg:h-6 lg:w-6" stroke={1.5} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="line-clamp-1 text-lg font-extrabold tracking-tight text-neutral-900 sm:text-2xl lg:text-4xl dark:text-white">
+                Detail Stock Opname
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs lg:gap-2 lg:text-sm">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-0.5 font-semibold text-brand-700 lg:gap-1.5 lg:px-2.5 lg:py-1 dark:bg-brand-900/30 dark:text-brand-300">
+                  <IconBuildingWarehouse className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
+                  {opname?.gudang?.nama || 'Gudang Pusat'} ({opname?.gudang?.kode_gudang || 'GD-PST'})
                 </span>
-              )}
-              <Badge variant={statusBadgeVariant[opname?.status || 'draft']} size="sm">
-                {statusLabels[opname?.status || 'draft']}
-              </Badge>
+                {opname?.note && (
+                  <span className="rounded-lg bg-neutral-100 px-2 py-0.5 font-medium text-neutral-600 lg:px-2.5 lg:py-1 dark:bg-neutral-800 dark:text-neutral-400">
+                    {opname.note}
+                  </span>
+                )}
+                <Badge variant={statusBadgeVariant[opname?.status || 'draft']} size="sm">
+                  {statusLabels[opname?.status || 'draft']}
+                </Badge>
+              </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleRefreshClick}
+            disabled={refreshing || saving || processing}
+            aria-label="Muat Ulang"
+            className="shrink-0 rounded-xl border border-neutral-200/80 bg-white/80 p-2 text-neutral-600 shadow-xs transition-all hover:bg-neutral-100 active:scale-95 disabled:opacity-50 lg:hidden dark:border-neutral-700/80 dark:bg-neutral-900/80 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          >
+            <IconRefresh size={18} className={refreshing ? 'animate-spin' : ''} />
+          </button>
         </div>
 
         {/* Desktop Action Buttons */}
@@ -732,7 +790,7 @@ export default function StockOpnameDetailPage() {
                 </Button>
               )}
               {hasChanges && (
-                <Button onClick={saveChanges} disabled={saving || hasInvalidItems}>
+                <Button onClick={saveChanges} disabled={saving}>
                   {saving ? (
                     <IconLoader2 size={20} className="animate-spin" />
                   ) : (
@@ -749,8 +807,8 @@ export default function StockOpnameDetailPage() {
               )}
               <Button
                 onClick={handleSubmit}
-                disabled={saving || hasInvalidItems}
-                className={`shadow-brand ${hasInvalidItems ? 'cursor-not-allowed opacity-50' : ''}`}
+                disabled={saving}
+                className="shadow-brand"
               >
                 <IconSend size={20} />
                 <span>{saving ? 'Mengirim...' : 'Submit'}</span>
@@ -781,133 +839,104 @@ export default function StockOpnameDetailPage() {
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="mb-6 grid w-full grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-4">
-        <div className="lg:shadow-elevated flex flex-col justify-center rounded-xl border border-neutral-200/50 bg-neutral-50/80 p-3 text-center lg:rounded-2xl lg:border-white/40 lg:bg-white/70 lg:p-4 lg:text-left lg:backdrop-blur-xl dark:border-neutral-700/50 dark:bg-neutral-800/80 lg:dark:border-white/10 lg:dark:bg-neutral-900/60">
-          <div className="text-[10px] leading-tight font-medium text-neutral-500 lg:text-sm dark:text-neutral-400">
+      {/* Desktop Summary Cards */}
+      <div className="mb-6 hidden w-full gap-4 lg:grid lg:grid-cols-4">
+        <div className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
+          <div className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
             Total Item
           </div>
-          <div className="mt-0.5 text-sm font-bold text-neutral-900 lg:mt-1 lg:text-2xl dark:text-white">
+          <div className="mt-1 text-2xl font-bold text-neutral-900 dark:text-white">
             {items.length}
           </div>
         </div>
-        <div className="bg-success-50/80 dark:bg-success-900/20 border-success-100 dark:border-success-800 lg:shadow-elevated flex flex-col justify-center rounded-xl border p-3 text-center lg:rounded-2xl lg:border-white/40 lg:bg-white/70 lg:p-4 lg:text-left lg:backdrop-blur-xl lg:dark:border-white/10 lg:dark:bg-neutral-900/60">
-          <div className="text-success-600 text-[10px] leading-tight font-medium lg:text-sm">
+        <div className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
+          <div className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
             Selisih Positif
           </div>
-          <div className="text-success-600 mt-0.5 text-sm font-bold lg:mt-1 lg:text-2xl">
-            +{items.filter((i) => i.difference > 0).reduce((sum, i) => sum + i.difference, 0)}
+          <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+            +{positiveDiffTotal}
           </div>
         </div>
-        <div className="bg-danger-50/80 dark:bg-danger-900/20 border-danger-100 dark:border-danger-800 lg:shadow-elevated flex flex-col justify-center rounded-xl border p-3 text-center lg:rounded-2xl lg:border-white/40 lg:bg-white/70 lg:p-4 lg:text-left lg:backdrop-blur-xl lg:dark:border-white/10 lg:dark:bg-neutral-900/60">
-          <div className="text-danger-600 text-[10px] leading-tight font-medium lg:text-sm">
+        <div className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
+          <div className="text-sm font-medium text-rose-600 dark:text-rose-400">
             Selisih Negatif
           </div>
-          <div className="text-danger-600 mt-0.5 text-sm font-bold lg:mt-1 lg:text-2xl">
-            {items.filter((i) => i.difference < 0).reduce((sum, i) => sum + i.difference, 0)}
+          <div className="mt-1 text-2xl font-bold text-rose-600 dark:text-rose-400">
+            {negativeDiffTotal}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setActiveTab('uncounted')}
-          className="bg-warning-50/80 dark:bg-warning-900/20 border-warning-100 dark:border-warning-800 lg:shadow-elevated flex flex-col justify-center rounded-xl border p-3 text-center transition-colors hover:bg-warning-100/70 lg:rounded-2xl lg:border-white/40 lg:bg-white/70 lg:p-4 lg:text-left lg:backdrop-blur-xl lg:hover:bg-white/90 lg:dark:border-white/10 lg:dark:bg-neutral-900/60"
+          className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl transition-colors hover:bg-white/90 dark:border-white/10 dark:bg-neutral-900/60"
         >
-          <div className="text-warning-700 dark:text-warning-400 text-[10px] leading-tight font-medium lg:text-sm">
+          <div className="text-sm font-medium text-amber-700 dark:text-amber-400">
             Belum Diopname
           </div>
-          <div className="text-warning-700 dark:text-warning-400 mt-0.5 text-sm font-bold lg:mt-1 lg:text-2xl">
+          <div className="mt-1 text-2xl font-bold text-amber-700 dark:text-amber-400">
             {coverageSummary ? coverageSummary.uncounted_count : '-'}
           </div>
           {coverageSummary && (
-            <div className="mt-0.5 text-[10px] text-neutral-500 lg:text-xs dark:text-neutral-400">
+            <div className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
               {coverageSummary.counted_count}/{coverageSummary.total_eligible} terhitung
             </div>
           )}
         </button>
       </div>
 
-      {/* Mobile Sticky Action Bar */}
-      <div className="fixed right-4 bottom-4 left-4 z-50 flex items-center justify-between gap-2 rounded-2xl border border-neutral-200/50 bg-white/95 p-2.5 pb-[max(env(safe-area-inset-bottom),0.625rem)] shadow-[0_8px_30px_rgb(0,0,0,0.12)] backdrop-blur-xl lg:hidden dark:border-neutral-700/50 dark:bg-neutral-900/95 dark:shadow-[0_8px_30px_rgb(0,0,0,0.3)]">
-        <Button
-          variant="secondary"
-          className="h-10 rounded-xl !px-3"
-          onClick={() => router.push('/dashboard')}
+      {/* Mobile Mini Bar (CheckoutPanel pattern) */}
+      <div className="fixed right-0 bottom-0 left-0 z-40 rounded-t-3xl border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] lg:hidden dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-[0_-10px_40px_rgba(0,0,0,0.3)]">
+        <button
+          type="button"
+          onClick={() => setIsMobileSheetOpen(true)}
+          aria-label="Buka ringkasan dan aksi stock opname"
+          className="flex h-[4.5rem] w-full items-center justify-between rounded-t-3xl px-4 text-left transition-colors hover:bg-neutral-50 active:bg-neutral-100 dark:hover:bg-neutral-800/50 dark:active:bg-neutral-800"
         >
-          <IconArrowLeft size={18} />
-        </Button>
-        <Button
-          variant="secondary"
-          className="h-10 rounded-xl !px-3"
-          onClick={handleRefreshClick}
-          disabled={refreshing || saving || processing}
-          aria-label="Muat Ulang"
-        >
-          <IconRefresh size={18} className={refreshing ? 'animate-spin' : ''} />
-        </Button>
-        <div className="flex flex-1 justify-end gap-2">
-          {isDraft && (
-            <>
-              {hasChanges && (
-                <Button
-                  variant="secondary"
-                  className="h-10 rounded-xl !px-3"
-                  onClick={() => setShowConfirmDiscard(true)}
-                  disabled={saving}
-                >
-                  <IconRefresh size={18} />
-                </Button>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="bg-brand-50 dark:bg-brand-900/30 relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+              <IconClipboardCheck className="text-brand-600 dark:text-brand-400" size={20} />
+              {isDraft && hasChanges && (
+                <span
+                  aria-label="Ada perubahan belum disimpan"
+                  className="bg-brand-500 absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-neutral-900"
+                />
               )}
-              {hasChanges && (
-                <Button
-                  className="h-10 max-w-[120px] flex-1 rounded-xl !px-3"
-                  onClick={saveChanges}
-                  disabled={saving || hasInvalidItems}
-                >
-                  {saving ? (
-                    <IconLoader2 size={18} className="animate-spin" />
-                  ) : (
-                    <IconDeviceFloppy size={18} />
-                  )}
-                  <span className="truncate text-sm">Simpan</span>
-                </Button>
-              )}
-              <Button
-                onClick={handleSubmit}
-                disabled={saving || hasInvalidItems}
-                className={`shadow-brand h-10 max-w-[120px] flex-1 rounded-xl !px-3 ${hasInvalidItems ? 'cursor-not-allowed opacity-50' : ''}`}
-              >
-                <IconSend size={18} />
-                <span className="truncate text-sm">Submit</span>
-              </Button>
-            </>
-          )}
-          {isPending && (
-            <RoleGuard roles={['admin', 'kepala_cabang']}>
-              <Button
-                variant="danger"
-                className="h-10 max-w-[120px] flex-1 rounded-xl !px-3"
-                onClick={() => setShowRejectModal(true)}
-                disabled={saving}
-              >
-                <IconX size={18} />
-                <span className="truncate text-sm">Tolak</span>
-              </Button>
-              <Button
-                variant="primary"
-                className="shadow-brand h-10 max-w-[120px] flex-1 rounded-xl !px-3"
-                onClick={handleApprove}
-                disabled={saving || processing}
-              >
-                {processing ? (
-                  <IconLoader2 size={18} className="animate-spin" />
-                ) : (
-                  <IconCheck size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="mb-0.5 truncate text-[11px] leading-tight font-medium text-neutral-500 dark:text-neutral-400">
+                {isDraft && hasChanges
+                  ? 'Perubahan belum disimpan'
+                  : coverageSummary
+                    ? `${coverageSummary.counted_count}/${coverageSummary.total_eligible} terhitung`
+                    : statusLabels[opname?.status || 'draft']}
+              </p>
+              <div className="flex items-center gap-2">
+                <span className="text-base leading-tight font-black text-neutral-900 tabular-nums dark:text-white">
+                  {items.length} Barang
+                </span>
+                {(positiveDiffTotal > 0 || negativeDiffTotal < 0) && (
+                  <span className="flex items-center gap-1 text-xs font-bold tabular-nums">
+                    {positiveDiffTotal > 0 && (
+                      <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                        +{positiveDiffTotal}
+                      </span>
+                    )}
+                    {negativeDiffTotal < 0 && (
+                      <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400">
+                        {negativeDiffTotal}
+                      </span>
+                    )}
+                  </span>
                 )}
-                <span className="truncate text-sm">Setujui</span>
-              </Button>
-            </RoleGuard>
-          )}
-        </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-brand-600 dark:text-brand-400 flex shrink-0 items-center gap-1 pl-2 text-sm font-bold">
+            <span>{isDraft ? 'Proses' : isPending ? 'Tinjau' : 'Ringkasan'}</span>
+            <IconArrowRight size={18} />
+          </div>
+        </button>
       </div>
 
       <div className="mb-4">
@@ -941,7 +970,7 @@ export default function StockOpnameDetailPage() {
       ) : (
         <>
       {isDraft && (
-        <div className="sticky top-[72px] z-40 mb-6 flex flex-col gap-3 rounded-2xl border border-white/40 bg-white/70 p-2 shadow-sm backdrop-blur-xl lg:flex-row lg:gap-4 dark:border-white/10 dark:bg-neutral-900/60">
+        <div className="sticky top-2 z-30 mb-4 flex flex-col gap-3 rounded-2xl border border-neutral-200/70 bg-white/85 p-2 shadow-sm backdrop-blur-xl lg:top-[72px] lg:z-40 lg:mb-6 lg:flex-row lg:gap-4 lg:border-white/40 lg:bg-white/70 dark:border-neutral-800/80 dark:bg-neutral-900/80 lg:dark:border-white/10 lg:dark:bg-neutral-900/60">
           <div className="relative max-w-xl flex-1">
             <SharedBarcodeSearch
               ref={addSearchRef}
@@ -962,7 +991,7 @@ export default function StockOpnameDetailPage() {
             />
           </div>
 
-          <div className="mt-3 flex w-full gap-2 lg:mt-0 lg:ml-auto lg:w-auto">
+          <div className="hidden w-full gap-2 lg:mt-0 lg:ml-auto lg:flex lg:w-auto">
             {items.length > 0 && (
               <div className="relative max-w-md flex-1">
                 <div className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400">
@@ -978,26 +1007,6 @@ export default function StockOpnameDetailPage() {
               </div>
             )}
           </div>
-        </div>
-      )}
-
-      {hasInvalidItems && (
-        <div className="bg-danger-50 dark:bg-danger-900/20 border-danger-200 dark:border-danger-800 mb-4 flex flex-col gap-2 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-danger-700 dark:text-danger-300 font-medium">
-            ⚠️ Ada {invalidItemCount} item yang belum diisi alasan selisih. Mohon isi alasan sebelum
-            submit.
-          </p>
-          {isEditable && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={selectInvalidItems}
-              className="border-danger-300 text-danger-700 hover:bg-danger-100/70 dark:border-danger-700 dark:text-danger-300 dark:hover:bg-danger-900/40 shrink-0 self-start sm:self-auto"
-            >
-              Pilih item tanpa alasan
-            </Button>
-          )}
         </div>
       )}
 
@@ -1047,42 +1056,120 @@ export default function StockOpnameDetailPage() {
           </div>
         ) : (
           <>
-            <div className="block space-y-4 lg:hidden">
-              {isEditable && filteredItems.length > 0 && (
-                <div className="flex items-center justify-between rounded-xl border border-white/40 bg-white/70 px-3.5 py-2.5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
-                  <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-neutral-700 dark:text-neutral-200">
-                    <input
-                      ref={selectAllMobileRef}
-                      type="checkbox"
-                      aria-label="Pilih semua barang"
-                      checked={allVisibleSelected}
-                      onChange={toggleSelectAllVisible}
-                      className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
-                    />
-                    <span>Pilih Semua ({filteredItems.length})</span>
-                  </label>
-                  {selectedIds.size > 0 && (
-                    <span className="text-brand-600 dark:text-brand-400 text-xs font-semibold">
-                      {selectedIds.size} dipilih
-                    </span>
+            <div className="block space-y-3 lg:hidden">
+              {items.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    {isEditable && isMobileSelectionMode ? (
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200">
+                        <input
+                          ref={selectAllMobileRef}
+                          type="checkbox"
+                          aria-label="Pilih semua barang"
+                          checked={allVisibleSelected}
+                          onChange={toggleSelectAllVisible}
+                          className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
+                        />
+                        <span>Pilih Semua ({filteredItems.length})</span>
+                      </label>
+                    ) : (
+                      <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                        {filteredItems.length === items.length
+                          ? `${items.length} barang`
+                          : `${filteredItems.length} dari ${items.length} barang`}
+                      </span>
+                    )}
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Cari di dalam daftar"
+                        aria-expanded={showMobileInListSearch || searchFilter !== ''}
+                        onClick={() => {
+                          if (showMobileInListSearch && searchFilter === '') {
+                            setShowMobileInListSearch(false);
+                          } else {
+                            setShowMobileInListSearch((prev) => !prev);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          showMobileInListSearch || searchFilter
+                            ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300'
+                            : 'border-neutral-200 bg-white/80 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900/80 dark:text-neutral-300'
+                        }`}
+                      >
+                        <IconSearch size={14} />
+                        <span>Cari</span>
+                      </button>
+
+                      {isEditable && filteredItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isMobileSelectionMode) {
+                              clearSelection();
+                            } else {
+                              setIsMobileSelectionMode(true);
+                            }
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            isMobileSelectionMode
+                              ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300'
+                              : 'border-neutral-200 bg-white/80 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900/80 dark:text-neutral-300'
+                          }`}
+                        >
+                          {isMobileSelectionMode ? 'Selesai' : 'Pilih'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {(showMobileInListSearch || searchFilter !== '') && (
+                    <div className="relative">
+                      <div className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400">
+                        <IconSearch size={16} />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Cari di dalam daftar..."
+                        value={searchFilter}
+                        onChange={(e) => setSearchFilter(e.target.value)}
+                        className="focus:ring-brand-500 w-full rounded-xl border border-neutral-200 bg-white py-2 pr-8 pl-9 text-sm focus:ring-2 focus:outline-none focus:ring-inset dark:border-neutral-700 dark:bg-neutral-900"
+                      />
+                      {searchFilter && (
+                        <button
+                          type="button"
+                          aria-label="Hapus pencarian daftar"
+                          onClick={() => setSearchFilter('')}
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                        >
+                          <IconX size={14} />
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
+
               {filteredItems.map((item, index) => {
-                const isValid = item.difference === 0 || item.reason;
                 const isSelected = selectedIds.has(item.id);
+                const hasReasonOrNote = Boolean(item.reason || item.note);
+                const isNoteExpanded = expandedNoteIds.has(item.id) || hasReasonOrNote;
+                const reasonLabel = item.reason
+                  ? reasonOptions.find((opt) => opt.value === item.reason)?.label || item.reason
+                  : null;
                 return (
                   <div
                     key={item.id}
-                    className={`shadow-elevated space-y-3 rounded-2xl p-4 backdrop-blur-xl transition-colors ${
+                    className={`relative rounded-2xl border border-neutral-200/60 bg-white/70 p-3.5 shadow-sm backdrop-blur-md transition-colors dark:border-neutral-800/60 dark:bg-neutral-900/60 ${
                       index >= 12
-                        ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_14rem] '
+                        ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_12rem] '
                         : ''
-                    }${!isValid ? 'bg-danger-50/80 dark:bg-danger-900/40 border-danger-200 dark:border-danger-800 border' : 'border border-white/40 bg-white/70 dark:border-white/10 dark:bg-neutral-900/60'} ${isSelected ? 'ring-brand-400/70 bg-brand-50/30 dark:bg-brand-950/20 ring-1' : ''}`}
+                    }${isSelected ? 'ring-brand-400/70 bg-brand-50/30 dark:bg-brand-950/20 ring-1' : ''}`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-2.5">
-                        {isEditable && (
+                        {isEditable && isMobileSelectionMode && (
                           <input
                             type="checkbox"
                             aria-label={`Pilih ${item.inventory?.nama_barang || item.inventory_id}`}
@@ -1091,33 +1178,61 @@ export default function StockOpnameDetailPage() {
                             className="text-brand-600 focus:ring-brand-500 mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
                           />
                         )}
-                        <div className="font-semibold text-neutral-900 dark:text-neutral-100">
-                          {item.inventory?.nama_barang || item.inventory_id}
+                        <div className="min-w-0">
+                          <div className="leading-snug font-bold text-neutral-900 dark:text-neutral-100">
+                            {item.inventory?.nama_barang || item.inventory_id}
+                          </div>
+                          {item.inventory?.kode_barcode && (
+                            <div className="mt-0.5 font-mono text-[11px] text-neutral-400 dark:text-neutral-500">
+                              {item.inventory.kode_barcode}
+                            </div>
+                          )}
                         </div>
                       </div>
                       {isEditable && (
                         <button
-                          onClick={() => removeItem(item.id)}
-                          className="text-danger-500 hover:bg-danger-50 dark:hover:bg-danger-900/20 shrink-0 rounded-lg bg-neutral-50 p-1.5 transition-colors dark:bg-neutral-800"
+                          type="button"
+                          aria-label={`Hapus ${item.inventory?.nama_barang || item.inventory_id}`}
+                          onClick={() => setItemToDelete(item)}
+                          className="shrink-0 rounded-lg p-1.5 text-rose-500 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-900/20"
                         >
                           <IconTrash size={16} />
                         </button>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pt-2">
-                      <div className="flex flex-col justify-between rounded-lg bg-neutral-50 p-3 dark:bg-neutral-800/50">
-                        <span className="mb-1 text-xs text-neutral-500">Stok Sistem</span>
-                        <span className="font-mono text-lg font-medium">{item.system_stock}</span>
+                    <div className="mt-3 grid grid-cols-[1fr_auto] items-stretch gap-2.5">
+                      <div className="flex items-center justify-between rounded-xl border border-neutral-200/60 bg-neutral-50/80 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-800/50">
+                        <div>
+                          <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                            Stok Sistem
+                          </div>
+                          <div className="font-mono text-base font-semibold text-neutral-900 dark:text-neutral-100">
+                            {item.system_stock}
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-xs font-bold ${
+                            item.difference > 0
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                              : item.difference < 0
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
+                                : 'bg-neutral-200/70 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300'
+                          }`}
+                        >
+                          {item.difference > 0 ? `+${item.difference}` : item.difference}
+                        </span>
                       </div>
 
-                      <div className="bg-brand-50 dark:bg-brand-900/10 border-brand-100 dark:border-brand-900/30 flex flex-col justify-between rounded-lg border p-3">
-                        <span className="text-brand-600 dark:text-brand-400 mb-2 text-xs">
+                      <div className="border-brand-200/70 bg-brand-50/70 dark:border-brand-900/40 dark:bg-brand-950/20 flex flex-col justify-center rounded-xl border px-2.5 py-1.5">
+                        <span className="text-brand-600 dark:text-brand-400 mb-1 text-[11px] font-medium">
                           Stok Fisik
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           {isEditable && (
                             <button
+                              type="button"
+                              aria-label={`Kurangi stok fisik ${item.inventory?.nama_barang || item.inventory_id}`}
                               onClick={() =>
                                 updateItem(
                                   item.id,
@@ -1125,9 +1240,9 @@ export default function StockOpnameDetailPage() {
                                   Math.max(0, (Number(item.physical_stock) || 0) - 1),
                                 )
                               }
-                              className="border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 active:bg-brand-100 dark:active:bg-brand-900/40 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-white shadow-sm dark:bg-neutral-800"
+                              className="border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 active:bg-brand-100 dark:active:bg-brand-900/40 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-white shadow-2xs dark:bg-neutral-800"
                             >
-                              <IconMinus size={16} />
+                              <IconMinus size={15} />
                             </button>
                           )}
                           <input
@@ -1169,10 +1284,12 @@ export default function StockOpnameDetailPage() {
                               }
                             }}
                             disabled={!isEditable}
-                            className="text-brand-700 dark:text-brand-300 border-brand-200 dark:border-brand-800 focus:ring-brand-500 focus:border-brand-500 w-full rounded-md border bg-white px-2 py-1 text-center font-mono text-lg font-bold shadow-inner focus:ring-2 focus:outline-none disabled:opacity-70 dark:bg-neutral-900"
+                            className="text-brand-700 dark:text-brand-300 border-brand-200 dark:border-brand-800 focus:ring-brand-500 focus:border-brand-500 w-14 rounded-lg border bg-white px-1.5 py-1 text-center font-mono text-base font-bold shadow-inner focus:ring-2 focus:outline-none disabled:opacity-70 dark:bg-neutral-900"
                           />
                           {isEditable && (
                             <button
+                              type="button"
+                              aria-label={`Tambah stok fisik ${item.inventory?.nama_barang || item.inventory_id}`}
                               onClick={() =>
                                 updateItem(
                                   item.id,
@@ -1180,58 +1297,80 @@ export default function StockOpnameDetailPage() {
                                   (Number(item.physical_stock) || 0) + 1,
                                 )
                               }
-                              className="border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 active:bg-brand-100 dark:active:bg-brand-900/40 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-white shadow-sm dark:bg-neutral-800"
+                              className="border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 active:bg-brand-100 dark:active:bg-brand-900/40 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-white shadow-2xs dark:bg-neutral-800"
                             >
-                              <IconPlus size={16} />
+                              <IconPlus size={15} />
                             </button>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between px-1 text-sm">
-                      <span className="text-neutral-500">Selisih:</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-mono font-medium ${item.difference > 0 ? 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400' : item.difference < 0 ? 'bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-400' : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-400'}`}
-                      >
-                        {item.difference > 0 ? '+' : ''}
-                        {item.difference}
-                      </span>
-                    </div>
-
-                    {item.difference !== 0 && (
-                      <div className="mt-2 space-y-3 border-t border-neutral-100 pt-4 dark:border-neutral-800">
-                        <div>
-                          <label className="mb-1 block text-xs text-neutral-500">
-                            Alasan Selisih
-                          </label>
-                          <select
-                            value={item.reason || ''}
-                            onChange={(e) => updateItem(item.id, 'reason', e.target.value || null)}
-                            disabled={!isEditable}
-                            className={`focus:ring-brand-500 w-full rounded-lg border bg-neutral-50 px-3 py-2 text-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:opacity-50 dark:bg-neutral-800 ${!isValid ? 'border-danger-400 bg-danger-50 dark:bg-danger-900/20' : 'border-neutral-200 dark:border-neutral-700'}`}
-                          >
-                            <option value="">-- Pilih Alasan --</option>
-                            {reasonOptions.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs text-neutral-500">
-                            Catatan Tambahan
-                          </label>
-                          <input
-                            type="text"
-                            value={item.note || ''}
-                            onChange={(e) => updateItem(item.id, 'note', e.target.value)}
-                            disabled={!isEditable}
-                            className="focus:ring-brand-500 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
-                            placeholder="Opsional..."
-                          />
-                        </div>
+                    {(item.difference !== 0 || hasReasonOrNote) && (
+                      <div className="mt-2.5 border-t border-neutral-100 pt-2 dark:border-neutral-800/70">
+                        {!isNoteExpanded ? (
+                          isEditable && (
+                            <button
+                              type="button"
+                              onClick={() => toggleNoteExpanded(item.id)}
+                              className="flex w-full items-center justify-between text-xs font-medium text-neutral-500 transition-colors hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200"
+                            >
+                              <span>+ Alasan / Catatan (opsional)</span>
+                              <IconChevronDown size={15} />
+                            </button>
+                          )
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                                {reasonLabel ? `Alasan: ${reasonLabel}` : 'Alasan & Catatan'}
+                              </span>
+                              {isEditable && !hasReasonOrNote && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleNoteExpanded(item.id)}
+                                  className="inline-flex items-center gap-0.5 text-[11px] font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+                                >
+                                  <span>Tutup</span>
+                                  <IconChevronUp size={14} />
+                                </button>
+                              )}
+                            </div>
+                            {item.difference !== 0 && (
+                              <div>
+                                <label className="mb-1 block text-xs text-neutral-500">
+                                  Alasan Selisih
+                                </label>
+                                <select
+                                  value={item.reason || ''}
+                                  onChange={(e) => updateItem(item.id, 'reason', e.target.value || null)}
+                                  disabled={!isEditable}
+                                  className="focus:ring-brand-500 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
+                                >
+                                  <option value="">-- Pilih Alasan --</option>
+                                  {reasonOptions.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                            <div>
+                              <label className="mb-1 block text-xs text-neutral-500">
+                                Catatan Tambahan
+                              </label>
+                              <input
+                                type="text"
+                                value={item.note || ''}
+                                onChange={(e) => updateItem(item.id, 'note', e.target.value)}
+                                disabled={!isEditable}
+                                className="focus:ring-brand-500 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
+                                placeholder="Opsional..."
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1282,7 +1421,6 @@ export default function StockOpnameDetailPage() {
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {filteredItems.map((item, index) => {
-                    const isValid = item.difference === 0 || item.reason;
                     const isSelected = selectedIds.has(item.id);
                     return (
                       <tr
@@ -1291,7 +1429,7 @@ export default function StockOpnameDetailPage() {
                           index >= 15
                             ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_3.75rem] '
                             : ''
-                        }${!isValid ? 'bg-danger-50/50 dark:bg-danger-900/10' : ''} ${isSelected ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''} transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
+                        }${isSelected ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''} transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
                       >
                         {isEditable && (
                           <td className="px-4 py-3">
@@ -1355,7 +1493,7 @@ export default function StockOpnameDetailPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <span
-                            className={`inline-flex rounded px-2 py-0.5 font-mono text-xs font-medium ${item.difference > 0 ? 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400' : item.difference < 0 ? 'bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-400' : 'text-neutral-500'}`}
+                            className={`inline-flex rounded px-2 py-0.5 font-mono text-xs font-medium ${item.difference > 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : item.difference < 0 ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400' : 'text-neutral-500'}`}
                           >
                             {item.difference > 0 ? '+' : ''}
                             {item.difference}
@@ -1366,7 +1504,7 @@ export default function StockOpnameDetailPage() {
                             value={item.reason || ''}
                             onChange={(e) => updateItem(item.id, 'reason', e.target.value || null)}
                             disabled={!isEditable || item.difference === 0}
-                            className={`focus:ring-brand-500 w-full rounded-md border bg-white px-2 py-1.5 text-sm shadow-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:bg-neutral-50 disabled:opacity-50 dark:bg-neutral-800 ${!isValid ? 'border-danger-400' : 'border-neutral-300 dark:border-neutral-700'}`}
+                            className="focus:ring-brand-500 w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm shadow-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
                           >
                             <option value="">Pilih Alasan</option>
                             {reasonOptions.map((opt) => (
@@ -1389,8 +1527,10 @@ export default function StockOpnameDetailPage() {
                         {isEditable && (
                           <td className="px-4 py-3 text-right text-sm">
                             <button
-                              onClick={() => removeItem(item.id)}
-                              className="text-danger-500 hover:bg-danger-100 dark:hover:bg-danger-900/30 rounded-md p-1.5 transition-colors"
+                              type="button"
+                              aria-label={`Hapus ${item.inventory?.nama_barang || item.inventory_id}`}
+                              onClick={() => setItemToDelete(item)}
+                              className="rounded-md p-1.5 text-rose-500 transition-colors hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-900/30"
                             >
                               <IconTrash size={16} />
                             </button>
@@ -1408,7 +1548,158 @@ export default function StockOpnameDetailPage() {
         </>
       )}
 
-      <div className="pb-32 lg:pb-0" />
+      <div className="pb-24 lg:pb-0" />
+
+      {/* Mobile Bottom Sheet (CheckoutPanel pattern) */}
+      <Modal
+        isOpen={isMobileSheetOpen}
+        onClose={() => setIsMobileSheetOpen(false)}
+        isBottomSheetOnMobile
+        title={
+          isDraft
+            ? 'Selesaikan Stock Opname'
+            : isPending
+              ? 'Tinjau Stock Opname'
+              : 'Ringkasan Stock Opname'
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl border border-neutral-200/70 bg-neutral-50/80 p-3 dark:border-neutral-800 dark:bg-neutral-800/50">
+              <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                Total Item
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-neutral-900 tabular-nums dark:text-white">
+                {items.length}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileSheetOpen(false);
+                setActiveTab('uncounted');
+              }}
+              className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-left transition-colors hover:bg-amber-100/70 dark:border-amber-900/50 dark:bg-amber-950/30"
+            >
+              <div className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                Belum Diopname
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-amber-700 tabular-nums dark:text-amber-400">
+                {coverageSummary ? coverageSummary.uncounted_count : '-'}
+              </div>
+              {coverageSummary && (
+                <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  {coverageSummary.counted_count}/{coverageSummary.total_eligible} terhitung
+                </div>
+              )}
+            </button>
+            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+              <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                Selisih Positif
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-emerald-700 tabular-nums dark:text-emerald-400">
+                +{positiveDiffTotal}
+              </div>
+            </div>
+            <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 p-3 dark:border-rose-900/50 dark:bg-rose-950/30">
+              <div className="text-xs font-medium text-rose-700 dark:text-rose-400">
+                Selisih Negatif
+              </div>
+              <div className="mt-0.5 text-lg font-bold text-rose-700 tabular-nums dark:text-rose-400">
+                {negativeDiffTotal}
+              </div>
+            </div>
+          </div>
+
+          {isDraft && (
+            <div className="flex flex-col gap-2 pt-1">
+              {hasChanges && (
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setIsMobileSheetOpen(false);
+                      setShowConfirmDiscard(true);
+                    }}
+                    disabled={saving}
+                    className="flex-1 whitespace-nowrap"
+                  >
+                    <IconX size={16} />
+                    <span>Batalkan Perubahan</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={saveChanges}
+                    disabled={saving}
+                    className="flex-1 whitespace-nowrap"
+                  >
+                    {saving ? (
+                      <IconLoader2 size={16} className="animate-spin" />
+                    ) : (
+                      <IconDeviceFloppy size={16} />
+                    )}
+                    <span>
+                      {saving && saveProgress.total > 0
+                        ? `Simpan (${saveProgress.current}/${saveProgress.total})`
+                        : 'Simpan Draft'}
+                    </span>
+                  </Button>
+                </div>
+              )}
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleSubmit}
+                disabled={saving}
+                className="shadow-brand w-full whitespace-nowrap"
+              >
+                {saving ? (
+                  <IconLoader2 size={18} className="animate-spin" />
+                ) : (
+                  <IconSend size={18} />
+                )}
+                <span>{saving ? 'Mengirim...' : 'Submit untuk Approval'}</span>
+              </Button>
+            </div>
+          )}
+
+          {isPending && (
+            <RoleGuard roles={['admin', 'kepala_cabang']}>
+              <div className="flex gap-2.5 pt-1">
+                <Button
+                  type="button"
+                  variant="danger"
+                  onClick={() => {
+                    setIsMobileSheetOpen(false);
+                    setShowRejectModal(true);
+                  }}
+                  disabled={saving || processing}
+                  className="flex-1 whitespace-nowrap"
+                >
+                  <IconX size={18} />
+                  <span>Tolak</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={handleApprove}
+                  disabled={saving || processing}
+                  className="shadow-brand flex-1 whitespace-nowrap"
+                >
+                  {processing ? (
+                    <IconLoader2 size={18} className="animate-spin" />
+                  ) : (
+                    <IconCheck size={18} />
+                  )}
+                  <span>{processing ? 'Memproses...' : 'Setujui'}</span>
+                </Button>
+              </div>
+            </RoleGuard>
+          )}
+        </div>
+      </Modal>
 
       <ConfirmDialog
         isOpen={showConfirmDiscard}
@@ -1440,6 +1731,18 @@ export default function StockOpnameDetailPage() {
         isLoading={bulkDeleting}
         onConfirm={confirmBulkDelete}
         onCancel={() => !bulkDeleting && setShowConfirmBulkDelete(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={!!itemToDelete}
+        title="Hapus Barang"
+        message={`Yakin ingin menghapus "${itemToDelete?.inventory?.nama_barang || itemToDelete?.inventory_id}" dari daftar opname?`}
+        confirmLabel={deletingItem ? 'Menghapus...' : 'Ya, Hapus'}
+        cancelLabel="Batal"
+        danger
+        isLoading={deletingItem}
+        onConfirm={confirmRemoveItem}
+        onCancel={() => !deletingItem && setItemToDelete(null)}
       />
 
       {showRejectModal && (

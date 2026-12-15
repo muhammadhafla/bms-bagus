@@ -167,6 +167,21 @@ vi.mock('@/components/ui', () => ({
       ))}
     </div>
   ),
+  Modal: ({
+    isOpen,
+    title,
+    children,
+  }: {
+    isOpen: boolean;
+    title?: string;
+    children: React.ReactNode;
+  }) =>
+    isOpen ? (
+      <div role="dialog" aria-label={title || 'Modal'}>
+        {title && <h3>{title}</h3>}
+        {children}
+      </div>
+    ) : null,
 }));
 
 vi.mock('@/components/role', () => ({
@@ -338,7 +353,7 @@ describe('StockOpnameDetailPage', () => {
 
     render(<StockOpnameDetailPage />);
 
-    const refreshBtn = await screen.findByRole('button', { name: 'Muat Ulang' });
+    const [refreshBtn] = await screen.findAllByRole('button', { name: 'Muat Ulang' });
     await act(async () => {
       fireEvent.click(refreshBtn);
     });
@@ -439,7 +454,7 @@ describe('StockOpnameDetailPage', () => {
     ]);
   });
 
-  it('selects only invalid items when clicking Pilih item tanpa alasan', async () => {
+  it('does not show missing-reason warning and allows submit when items have difference without reason', async () => {
     const draftItems = [
       {
         id: 'item-valid',
@@ -456,7 +471,7 @@ describe('StockOpnameDetailPage', () => {
         inventory: { nama_barang: 'Item Valid', kode_barcode: '001', unit: 'pcs' },
       },
       {
-        id: 'item-invalid',
+        id: 'item-no-reason',
         stock_opname_id: 'opname-1',
         inventory_id: 'inv-2',
         system_stock: 10,
@@ -479,20 +494,26 @@ describe('StockOpnameDetailPage', () => {
       data: draftItems,
       error: null,
     });
+    (stockOpnameApi.submitForApproval as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'pending' },
+      error: null,
+    });
 
     render(<StockOpnameDetailPage />);
 
-    const quickSelectBtn = await screen.findByRole('button', { name: 'Pilih item tanpa alasan' });
-    fireEvent.click(quickSelectBtn);
+    const [submitBtn] = await screen.findAllByRole('button', { name: 'Submit' });
+    expect(screen.queryByText(/belum diisi alasan selisih/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pilih item tanpa alasan' })).toBeNull();
+    expect(submitBtn).not.toBeDisabled();
 
-    const [validCheckbox] = screen.getAllByLabelText('Pilih Item Valid') as HTMLInputElement[];
-    const [invalidCheckbox] = screen.getAllByLabelText(
-      'Pilih Item Tanpa Alasan',
-    ) as HTMLInputElement[];
+    await act(async () => {
+      fireEvent.click(submitBtn);
+    });
 
-    expect(validCheckbox.checked).toBe(false);
-    expect(invalidCheckbox.checked).toBe(true);
-    expect(screen.getByRole('region', { name: 'Aksi massal item stock opname' })).toBeTruthy();
+    await waitFor(() => {
+      expect(stockOpnameApi.submitForApproval).toHaveBeenCalledWith('opname-1');
+      expect(toast.success).toHaveBeenCalledWith('Stock Opname berhasil dikirim untuk approval');
+    });
   });
 
   it('deletes selected items via ConfirmDialog and clears selection', async () => {
@@ -612,9 +633,195 @@ describe('StockOpnameDetailPage', () => {
     });
 
     const uncountedTab = await screen.findByRole('tab', { name: 'Belum Diopname (2)' });
-    expect(screen.getByText('8/10 terhitung')).toBeTruthy();
+    expect(screen.getAllByText('8/10 terhitung').length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(uncountedTab);
     expect(await screen.findByTestId('uncounted-opname-panel')).toBeTruthy();
+  });
+
+  it('asks for confirmation before deleting a single opname item', async () => {
+    const draftItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 10,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Kaos Kaki 10', kode_barcode: '001', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: draftItems,
+      error: null,
+    });
+    (stockOpnameApi.deleteItem as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: null,
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const [deleteBtn] = await screen.findAllByRole('button', { name: 'Hapus Kaos Kaki 10' });
+    fireEvent.click(deleteBtn);
+
+    expect(stockOpnameApi.deleteItem).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Hapus Barang' })).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ya, Hapus' }));
+    });
+
+    await waitFor(() => {
+      expect(stockOpnameApi.deleteItem).toHaveBeenCalledWith('item-1');
+    });
+
+    expect(screen.queryAllByText('Kaos Kaki 10')).toHaveLength(0);
+    expect(toast.success).toHaveBeenCalledWith('Kaos Kaki 10 dihapus dari daftar opname');
+  });
+
+  it('toggles mobile selection mode on demand and reveals mobile checkboxes only when active', async () => {
+    const draftItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 10,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Kaos Kaki 10', kode_barcode: '001', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: draftItems,
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    await screen.findAllByText('Kaos Kaki 10');
+    // Only the desktop checkbox is rendered initially
+    expect(screen.getAllByLabelText('Pilih Kaos Kaki 10')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pilih' }));
+    expect(screen.getAllByLabelText('Pilih Kaos Kaki 10')).toHaveLength(2);
+
+    const [mobileCheckbox] = screen.getAllByLabelText('Pilih Kaos Kaki 10');
+    fireEvent.click(mobileCheckbox);
+    expect(screen.getByRole('region', { name: 'Aksi massal item stock opname' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Selesai' }));
+    expect(screen.getAllByLabelText('Pilih Kaos Kaki 10')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Aksi massal item stock opname' })).toBeNull();
+  });
+
+  it('keeps reason and note collapsed on mobile cards until toggled unless already filled', async () => {
+    const draftItems = [
+      {
+        id: 'item-empty',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 8,
+        difference: -2,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Barang Kosong', kode_barcode: '001', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: draftItems,
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const toggleBtn = await screen.findByRole('button', {
+      name: /\+ Alasan \/ Catatan/i,
+    });
+    expect(screen.queryByPlaceholderText('Opsional...')).toBeNull();
+
+    fireEvent.click(toggleBtn);
+    expect(screen.getByPlaceholderText('Opsional...')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tutup' }));
+    expect(screen.queryByPlaceholderText('Opsional...')).toBeNull();
+  });
+
+  it('opens mobile bottom sheet from mini bar for draft submit and pending approval', async () => {
+    const draftItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 12,
+        difference: 2,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Kaos Kaki 10', kode_barcode: '001', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: draftItems,
+      error: null,
+    });
+    (stockOpnameApi.submitForApproval as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'pending' },
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const miniBarBtn = await screen.findByRole('button', {
+      name: 'Buka ringkasan dan aksi stock opname',
+    });
+    fireEvent.click(miniBarBtn);
+
+    expect(screen.getByRole('dialog', { name: 'Selesaikan Stock Opname' })).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Submit untuk Approval' }));
+    });
+
+    await waitFor(() => {
+      expect(stockOpnameApi.submitForApproval).toHaveBeenCalledWith('opname-1');
+    });
   });
 });

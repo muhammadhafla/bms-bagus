@@ -96,17 +96,20 @@ describe('stockOpnameApi', () => {
   });
 
   describe('submitForApproval', () => {
-    it('rejects submission when an item has difference != 0 without reason', async () => {
+    it('updates status to pending even when an item has difference != 0 without reason', async () => {
+      const updateMaybeSingleMock = vi.fn().mockResolvedValue({
+        data: { id: 'op-1', status: 'pending' },
+        error: null,
+      });
+      const statusEqMock = vi.fn().mockReturnValue({
+        select: () => ({ maybeSingle: updateMaybeSingleMock }),
+      });
       fromMock.mockImplementation((table: string) => {
-        if (table === 'stock_opname_items') {
+        if (table === 'stock_opname') {
           return {
-            select: () => ({
-              eq: vi.fn().mockResolvedValue({
-                data: [
-                  { difference: 0, reason: null },
-                  { difference: -2, reason: null },
-                ],
-                error: null,
+            update: () => ({
+              eq: () => ({
+                eq: statusEqMock,
               }),
             }),
           };
@@ -115,8 +118,9 @@ describe('stockOpnameApi', () => {
       });
 
       const res = await stockOpnameApi.submitForApproval('op-1');
-      expect(res.data).toBeNull();
-      expect(res.error?.message).toBe('Semua item dengan selisih harus memiliki alasan');
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual({ id: 'op-1', status: 'pending' });
+      expect(statusEqMock).toHaveBeenCalledWith('status', 'draft');
     });
 
     it('updates status to pending when all differences have reasons', async () => {

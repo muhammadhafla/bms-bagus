@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/supabase';
 import { supabase } from './client';
 import { safeQuery } from './utils';
-import { sanitizeSearchQuery } from '@/lib/utils';
+import { parseSearchTokens, type FilterMode } from '@/lib/utils/inventoryFilter';
 import { validateInventoryItem, validateInventoryUpdate } from '@/lib/validation';
 import {
   InventoryItem,
@@ -10,6 +10,103 @@ import {
   MergeInventoryResult,
   BulkDiscontinueResult,
 } from '@/types/inventory';
+
+interface InventoryFilterQueryOptions {
+  search?: string;
+  categoryId?: string;
+  categoryIds?: string[];
+  categoryName?: string;
+  categoryNames?: string[];
+  categoryMode?: FilterMode;
+}
+
+async function resolveInventoryCategoryIds(
+  sb: SupabaseClient<Database>,
+  options: InventoryFilterQueryOptions,
+): Promise<{ active: boolean; ids: string[]; impossibleInclude: boolean }> {
+  const explicitIds = Array.from(
+    new Set(
+      [...(options.categoryIds || []), ...(options.categoryId ? [options.categoryId] : [])]
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  );
+
+  const namesToResolve = Array.from(
+    new Set(
+      [...(options.categoryNames || []), ...(options.categoryName ? [options.categoryName] : [])]
+        .map((name) => name.trim())
+        .filter(Boolean),
+    ),
+  );
+
+  const active = explicitIds.length > 0 || namesToResolve.length > 0;
+  if (!active) {
+    return { active: false, ids: [], impossibleInclude: false };
+  }
+
+  let resolvedIds = [...explicitIds];
+
+  if (resolvedIds.length === 0 && namesToResolve.length > 0) {
+    if (namesToResolve.length === 1) {
+      const catResult = await sb
+        .from('kategori')
+        .select('id')
+        .eq('nama', namesToResolve[0])
+        .maybeSingle();
+      if (catResult.data?.id) {
+        resolvedIds = [catResult.data.id];
+      }
+    } else {
+      const catResult = await sb.from('kategori').select('id').in('nama', namesToResolve);
+      if (catResult.data) {
+        resolvedIds = catResult.data.map((row) => row.id).filter(Boolean);
+      }
+    }
+  }
+
+  const mode = options.categoryMode || 'include';
+  if (mode === 'include' && resolvedIds.length === 0) {
+    return { active: true, ids: [], impossibleInclude: true };
+  }
+
+  return { active: true, ids: resolvedIds, impossibleInclude: false };
+}
+
+function applyInventorySearchAndCategoryFilters<TQuery>(
+  query: TQuery,
+  resolvedCategoryIds: string[],
+  options: Pick<InventoryFilterQueryOptions, 'search' | 'categoryMode'>,
+): TQuery {
+  let nextQuery: any = query;
+  const { includeQuery, excludeTerms } = parseSearchTokens(options.search);
+
+  if (includeQuery) {
+    nextQuery = nextQuery.or(
+      `nama_barang.ilike.%${includeQuery}%,kode_barcode.ilike.%${includeQuery}%`,
+    );
+  }
+
+  for (const term of excludeTerms) {
+    nextQuery = nextQuery
+      .not('nama_barang', 'ilike', `%${term}%`)
+      .or(`kode_barcode.is.null,kode_barcode.not.ilike.%${term}%`);
+  }
+
+  if (resolvedCategoryIds.length > 0) {
+    if (options.categoryMode === 'exclude') {
+      nextQuery = nextQuery.or(
+        `id_kategori.is.null,id_kategori.not.in.(${resolvedCategoryIds.join(',')})`,
+      );
+    } else if (resolvedCategoryIds.length === 1) {
+      nextQuery = nextQuery.eq('id_kategori', resolvedCategoryIds[0]);
+    } else {
+      nextQuery = nextQuery.in('id_kategori', resolvedCategoryIds);
+    }
+  }
+
+  return nextQuery as TQuery;
+}
 
 export const inventoryApi = {
   async getAll() {
@@ -40,7 +137,10 @@ export const inventoryApi = {
       limit?: number;
       search?: string;
       categoryId?: string;
+      categoryIds?: string[];
       categoryName?: string;
+      categoryNames?: string[];
+      categoryMode?: FilterMode;
       lowStockOnly?: boolean;
       activeStatus?: 'all' | 'active' | 'discontinued';
       sortBy?: string;
@@ -52,6 +152,22 @@ export const inventoryApi = {
     const page = Math.max(1, options.page || 1);
     const limit = Math.min(100, Math.max(1, options.limit || 20));
     const offset = (page - 1) * limit;
+
+    const { ids: resolvedCategoryIds, impossibleInclude } = await resolveInventoryCategoryIds(
+      sb,
+      options,
+    );
+
+    if (impossibleInclude) {
+      return {
+        data: [] as InventoryItem[],
+        total: 0,
+        page,
+        limit,
+        hasMore: false,
+        error: null,
+      };
+    }
 
     const sortBy = options.sortBy || 'nama_barang';
     const isAscending = options.sortDir !== 'desc'; // default is ascending
@@ -71,37 +187,13 @@ export const inventoryApi = {
     // Apply sorting and pagination
     query = query.order(sortBy, { ascending: isAscending }).range(offset, offset + limit - 1);
 
-    if (options.search) {
-      const safeQueryString = sanitizeSearchQuery(options.search).toLowerCase();
-      if (safeQueryString) {
-        const orCondition = `nama_barang.ilike.%${safeQueryString}%,kode_barcode.ilike.%${safeQueryString}%`;
-        query = query.or(orCondition);
-      }
-    }
-
     if (options.activeStatus === 'active') {
       query = query.eq('is_discontinued', false);
     } else if (options.activeStatus === 'discontinued') {
       query = query.eq('is_discontinued', true);
     }
 
-    let resolvedCategoryId = options.categoryId;
-    
-    // Fallback to query by categoryName if categoryId is not provided
-    if (!resolvedCategoryId && options.categoryName) {
-      const catResult = await sb
-        .from('kategori')
-        .select('id')
-        .eq('nama', options.categoryName)
-        .maybeSingle();
-      if (catResult.data) {
-        resolvedCategoryId = catResult.data.id;
-      }
-    }
-
-    if (resolvedCategoryId) {
-      query = query.eq('id_kategori', resolvedCategoryId);
-    }
+    query = applyInventorySearchAndCategoryFilters(query, resolvedCategoryIds, options);
 
     const { data, count, error } = await query;
 
@@ -121,34 +213,23 @@ export const inventoryApi = {
     };
   },
 
-  async getLowStockCount(options: { search?: string; categoryId?: string; categoryName?: string } = {}) {
+  async getLowStockCount(options: InventoryFilterQueryOptions = {}) {
+    const { ids: resolvedCategoryIds, impossibleInclude } = await resolveInventoryCategoryIds(
+      supabase,
+      options,
+    );
+
+    if (impossibleInclude) {
+      return 0;
+    }
+
     let countQuery = supabase.rpc(
       'get_low_stock_items',
       {},
       { count: 'exact', head: true },
     );
 
-    if (options.search) {
-      const safeQueryString = options.search.replace(/%/g, '').toLowerCase();
-      const orCondition = `nama_barang.ilike.%${safeQueryString}%,kode_barcode.ilike.%${safeQueryString}%`;
-      countQuery = countQuery.or(orCondition);
-    }
-
-    let resolvedCategoryId = options.categoryId;
-    if (!resolvedCategoryId && options.categoryName) {
-      const catResult = await supabase
-        .from('kategori')
-        .select('id')
-        .eq('nama', options.categoryName)
-        .maybeSingle();
-      if (catResult.data) {
-        resolvedCategoryId = catResult.data.id;
-      }
-    }
-
-    if (resolvedCategoryId) {
-      countQuery = countQuery.eq('id_kategori', resolvedCategoryId);
-    }
+    countQuery = applyInventorySearchAndCategoryFilters(countQuery, resolvedCategoryIds, options);
 
     const { count, error } = await countQuery;
     if (error) {

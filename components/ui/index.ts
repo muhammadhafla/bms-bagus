@@ -28,6 +28,8 @@ export {
 
 export { TextInput } from './TextInput';
 export { SelectInput } from './SelectInput';
+export { MultiSelectInput, type MultiSelectInputProps } from './MultiSelectInput';
+export { FilterModeToggle, type FilterModeToggleProps, type FilterMode } from './FilterModeToggle';
 export { CheckboxInput } from './CheckboxInput';
 export { PriceInput } from './PriceInput';
 export { DateInput } from './DateInput';

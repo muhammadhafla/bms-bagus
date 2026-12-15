@@ -4,14 +4,20 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { InventoryItem } from '@/types/inventory';
-import { inventoryApi, kategoriApi } from '@/lib/api';
-import { debounce, normalizeBarcode } from '@/lib/utils';
+import { inventoryApi } from '@/lib/api';
+import { normalizeBarcode } from '@/lib/utils';
+import {
+  parseSearchTokens,
+  removeExcludeTermFromSearch,
+  parseCategorySearchParams,
+  normalizeCategoryKeyNames,
+  type FilterMode,
+} from '@/lib/utils/inventoryFilter';
 import {
   Button,
-  DataTable,
-  Badge,
   SelectInput,
-  Tooltip,
+  MultiSelectInput,
+  FilterModeToggle,
   AmbientLayout,
   FilterButton,
   Spinner,
@@ -20,11 +26,12 @@ import { Portal } from '@/components/ui/Portal';
 import {
   IconPackage,
   IconSearch,
-  IconFilter,
   IconUpload,
   IconX,
   IconArrowDown,
   IconCamera,
+  IconBan,
+  IconFilter,
 } from '@tabler/icons-react';
 import { ResponsivePanel } from '@/components/ui/ResponsivePanel';
 const InventoryTable = dynamic(
@@ -64,13 +71,27 @@ export default function InventoryPageClient() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const initialCategoryParams = parseCategorySearchParams(
+    searchParams.getAll('kategori'),
+    searchParams.get('kategoriMode') || undefined,
+  );
+
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get('search') || '');
-  const [kategori, setKategori] = useState(searchParams.get('kategori') || '');
+  const [selectedKategoris, setSelectedKategoris] = useState<string[]>(
+    initialCategoryParams.categoryNames,
+  );
+  const [kategoriMode, setKategoriMode] = useState<FilterMode>(
+    initialCategoryParams.categoryMode,
+  );
   const [lowStockOnly, setLowStockOnly] = useState(searchParams.get('lowStockOnly') === 'true');
-  const [activeStatus, setActiveStatus] = useState<'all' | 'active' | 'discontinued'>((searchParams.get('activeStatus') as any) || 'all');
+  const [activeStatus, setActiveStatus] = useState<'all' | 'active' | 'discontinued'>(
+    (searchParams.get('activeStatus') as 'all' | 'active' | 'discontinued') || 'all',
+  );
   const [sortBy, setSortBy] = useState(searchParams.get('sortBy') || 'nama_barang');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>((searchParams.get('sortDir') as any) || 'asc');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(
+    (searchParams.get('sortDir') as 'asc' | 'desc') || 'asc',
+  );
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
   const urlLimitParam = Number(searchParams.get('limit'));
   const [limit, setLimit] = useState(urlLimitParam > 0 ? Math.min(100, urlLimitParam) : 25);
@@ -82,6 +103,20 @@ export default function InventoryPageClient() {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
 
+  // Draft state inside ResponsivePanel so multi-select changes apply on "Terapkan"
+  const [tempSelectedKategoris, setTempSelectedKategoris] = useState<string[]>(
+    initialCategoryParams.categoryNames,
+  );
+  const [tempKategoriMode, setTempKategoriMode] = useState<FilterMode>(
+    initialCategoryParams.categoryMode,
+  );
+  const [tempLowStockOnly, setTempLowStockOnly] = useState(lowStockOnly);
+  const [tempActiveStatus, setTempActiveStatus] = useState<'all' | 'active' | 'discontinued'>(
+    activeStatus,
+  );
+  const [tempSortBy, setTempSortBy] = useState(sortBy);
+  const [tempSortDir, setTempSortDir] = useState<'asc' | 'desc'>(sortDir);
+
   const searchInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
@@ -92,11 +127,15 @@ export default function InventoryPageClient() {
   if (searchParamsString !== prevSearchParamsString) {
     setPrevSearchParamsString(searchParamsString);
     const urlSearch = searchParams.get('search') || '';
-    const urlKategori = searchParams.get('kategori') || '';
+    const urlCatParams = parseCategorySearchParams(
+      searchParams.getAll('kategori'),
+      searchParams.get('kategoriMode') || undefined,
+    );
     const urlLowStock = searchParams.get('lowStockOnly') === 'true';
-    const urlStatus = (searchParams.get('activeStatus') as any) || 'all';
+    const urlStatus =
+      (searchParams.get('activeStatus') as 'all' | 'active' | 'discontinued') || 'all';
     const urlSortBy = searchParams.get('sortBy') || 'nama_barang';
-    const urlSortDir = (searchParams.get('sortDir') as any) || 'asc';
+    const urlSortDir = (searchParams.get('sortDir') as 'asc' | 'desc') || 'asc';
     const urlPage = Number(searchParams.get('page')) || 1;
     const urlLimitRaw = Number(searchParams.get('limit'));
     const urlLimit = urlLimitRaw > 0 ? Math.min(100, urlLimitRaw) : 25;
@@ -109,7 +148,12 @@ export default function InventoryPageClient() {
       }
     }
 
-    if (kategori !== urlKategori) setKategori(urlKategori);
+    if (selectedKategoris.join('\0') !== urlCatParams.categoryNames.join('\0')) {
+      setSelectedKategoris(urlCatParams.categoryNames);
+    }
+    if (kategoriMode !== urlCatParams.categoryMode) {
+      setKategoriMode(urlCatParams.categoryMode);
+    }
     if (lowStockOnly !== urlLowStock) setLowStockOnly(urlLowStock);
     if (activeStatus !== urlStatus) setActiveStatus(urlStatus);
     if (sortBy !== urlSortBy) setSortBy(urlSortBy);
@@ -122,7 +166,10 @@ export default function InventoryPageClient() {
   useEffect(() => {
     const params = new URLSearchParams();
     if (debouncedSearch) params.set('search', debouncedSearch);
-    if (kategori) params.set('kategori', kategori);
+    selectedKategoris.forEach((k) => params.append('kategori', k));
+    if (selectedKategoris.length > 0 && kategoriMode === 'exclude') {
+      params.set('kategoriMode', 'exclude');
+    }
     if (lowStockOnly) params.set('lowStockOnly', 'true');
     if (activeStatus !== 'all') params.set('activeStatus', activeStatus);
     if (sortBy !== 'nama_barang') params.set('sortBy', sortBy);
@@ -132,12 +179,25 @@ export default function InventoryPageClient() {
 
     const queryString = params.toString();
     const newUrl = `${pathname}${queryString ? '?' + queryString : ''}`;
-    
+
     const currentQueryString = searchParams.toString();
     if (queryString !== currentQueryString) {
       router.replace(newUrl, { scroll: false });
     }
-  }, [debouncedSearch, kategori, lowStockOnly, activeStatus, sortBy, sortDir, page, limit, pathname, router, searchParams]);
+  }, [
+    debouncedSearch,
+    selectedKategoris,
+    kategoriMode,
+    lowStockOnly,
+    activeStatus,
+    sortBy,
+    sortDir,
+    page,
+    limit,
+    pathname,
+    router,
+    searchParams,
+  ]);
 
   // Debounce search
   useEffect(() => {
@@ -147,8 +207,15 @@ export default function InventoryPageClient() {
     return () => clearTimeout(handler);
   }, [search]);
 
+  const normalizedCategoryNames = useMemo(
+    () => normalizeCategoryKeyNames(selectedKategoris),
+    [selectedKategoris],
+  );
+  const effectiveCategoryMode: FilterMode =
+    normalizedCategoryNames.length > 0 ? kategoriMode : 'include';
+
   // Reset page when filters change
-  const filterKey = `${debouncedSearch}|${kategori}|${lowStockOnly}|${activeStatus}|${sortBy}|${sortDir}`;
+  const filterKey = `${debouncedSearch}|${normalizedCategoryNames.join('\0')}|${effectiveCategoryMode}|${lowStockOnly}|${activeStatus}|${sortBy}|${sortDir}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (filterKey !== prevFilterKey) {
     setPrevFilterKey(filterKey);
@@ -157,11 +224,11 @@ export default function InventoryPageClient() {
 
   const { data: kategoriResponse } = useKategoris();
 
-  const categoryId = useMemo(() => {
-    if (!kategori || !kategoriResponse) return undefined;
-    const cat = kategoriResponse.find(c => c.nama === kategori);
-    return cat?.id;
-  }, [kategori, kategoriResponse]);
+  const categoryIds = useMemo(() => {
+    if (normalizedCategoryNames.length === 0 || !kategoriResponse) return undefined;
+    const nameSet = new Set(normalizedCategoryNames);
+    return kategoriResponse.filter((c) => nameSet.has(c.nama)).map((c) => c.id);
+  }, [normalizedCategoryNames, kategoriResponse]);
 
   const {
     data: inventoryData,
@@ -173,7 +240,8 @@ export default function InventoryPageClient() {
       page,
       limit: ITEMS_PER_PAGE,
       search: debouncedSearch,
-      categoryId,
+      categoryNames: normalizedCategoryNames,
+      categoryMode: effectiveCategoryMode,
       lowStockOnly,
       activeStatus,
       sortBy,
@@ -184,8 +252,9 @@ export default function InventoryPageClient() {
         page,
         limit: ITEMS_PER_PAGE,
         search: debouncedSearch,
-        categoryId,
-        categoryName: kategori,
+        categoryIds,
+        categoryNames: normalizedCategoryNames,
+        categoryMode: effectiveCategoryMode,
         lowStockOnly,
         activeStatus,
         sortBy,
@@ -194,9 +263,18 @@ export default function InventoryPageClient() {
   });
 
   const { data: globalLowStockCount } = useQuery({
-    queryKey: ['inventory', 'low-stock-count', { search: debouncedSearch, categoryId }],
+    queryKey: queryKeys.inventory.lowStockCount({
+      search: debouncedSearch,
+      categoryNames: normalizedCategoryNames,
+      categoryMode: effectiveCategoryMode,
+    }),
     queryFn: () =>
-      inventoryApi.getLowStockCount({ search: debouncedSearch, categoryId, categoryName: kategori }),
+      inventoryApi.getLowStockCount({
+        search: debouncedSearch,
+        categoryIds,
+        categoryNames: normalizedCategoryNames,
+        categoryMode: effectiveCategoryMode,
+      }),
   });
 
   const items = inventoryData?.data || [];
@@ -246,15 +324,91 @@ export default function InventoryPageClient() {
     setShowShortcutsHelp((prev) => !prev);
   }, { enableOnFormTags: true });
 
-  useHotkeys('escape', (e) => {
-    e.preventDefault();
+  const { excludeTerms } = useMemo(
+    () => parseSearchTokens(debouncedSearch),
+    [debouncedSearch],
+  );
+
+  const resetAllFilters = useCallback(() => {
     setSearch('');
-    setKategori('');
+    setDebouncedSearch('');
+    setSelectedKategoris([]);
+    setKategoriMode('include');
     setLowStockOnly(false);
     setActiveStatus('all');
     setSortBy('nama_barang');
     setSortDir('asc');
-  }, { enableOnFormTags: true });
+    setTempSelectedKategoris([]);
+    setTempKategoriMode('include');
+    setTempLowStockOnly(false);
+    setTempActiveStatus('all');
+    setTempSortBy('nama_barang');
+    setTempSortDir('asc');
+  }, []);
+
+  const handleOpenFilter = useCallback(() => {
+    setTempSelectedKategoris(selectedKategoris);
+    setTempKategoriMode(kategoriMode);
+    setTempLowStockOnly(lowStockOnly);
+    setTempActiveStatus(activeStatus);
+    setTempSortBy(sortBy);
+    setTempSortDir(sortDir);
+    setIsFilterOpen(true);
+  }, [selectedKategoris, kategoriMode, lowStockOnly, activeStatus, sortBy, sortDir]);
+
+  const handleApplyFilter = useCallback(() => {
+    setSelectedKategoris(tempSelectedKategoris);
+    setKategoriMode(tempSelectedKategoris.length > 0 ? tempKategoriMode : 'include');
+    setLowStockOnly(tempLowStockOnly);
+    setActiveStatus(tempActiveStatus);
+    setSortBy(tempSortBy);
+    setSortDir(tempSortDir);
+    setIsFilterOpen(false);
+  }, [
+    tempSelectedKategoris,
+    tempKategoriMode,
+    tempLowStockOnly,
+    tempActiveStatus,
+    tempSortBy,
+    tempSortDir,
+  ]);
+
+  const handleRemoveCategoryChip = useCallback((catName: string) => {
+    setSelectedKategoris((prev) => {
+      const next = prev.filter((item) => item !== catName);
+      if (next.length === 0) {
+        setKategoriMode('include');
+      }
+      return next;
+    });
+  }, []);
+
+  const handleRemoveExcludeTermChip = useCallback(
+    (term: string) => {
+      const nextSearch = removeExcludeTermFromSearch(search, term);
+      setSearch(nextSearch);
+      setDebouncedSearch(nextSearch);
+    },
+    [search],
+  );
+
+  useHotkeys(
+    'escape',
+    (e) => {
+      if (
+        e.defaultPrevented ||
+        isFilterOpen ||
+        isScannerOpen ||
+        showImportModal ||
+        showShortcutsHelp
+      ) {
+        return;
+      }
+      e.preventDefault();
+      resetAllFilters();
+    },
+    { enableOnFormTags: true },
+  );
 
   const shortcuts = [
     { key: 'K', ctrl: true, description: 'Fokus ke pencarian (Ctrl+K)' },
@@ -343,19 +497,22 @@ export default function InventoryPageClient() {
             </div>
 
             <div className="flex flex-col gap-3">
-              <div
+              <search
                 className="animate-fade-in-up flex w-full flex-row items-center gap-2"
                 style={{ animationDelay: '50ms' }}
               >
                 <div className="relative flex-1">
                   <div className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400">
-                    <IconSearch size={18} />
+                    <IconSearch size={18} aria-hidden="true" />
                   </div>
                   <input
                     ref={searchInputRef}
                     type="text"
-                    placeholder="Cari nama atau barcode"
-                    aria-label="Cari nama atau barcode"
+                    placeholder="Cari nama, barcode, atau -kata untuk kecualikan"
+                    aria-label="Cari nama, barcode, atau -kata untuk kecualikan"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     className={`focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 w-full rounded-xl border border-neutral-200/60 bg-white py-2 pl-9 text-sm shadow-sm transition-all focus:outline-none sm:py-3 sm:text-base dark:border-neutral-800/60 dark:bg-neutral-900 ${
@@ -373,7 +530,7 @@ export default function InventoryPageClient() {
                         aria-label="Hapus pencarian"
                         className="rounded-lg p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                       >
-                        <IconX size={16} />
+                        <IconX size={16} aria-hidden="true" />
                       </button>
                     )}
                     {isMobileScanner && (
@@ -390,62 +547,133 @@ export default function InventoryPageClient() {
                         aria-label="Pindai QR dengan kamera"
                         className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 flex h-8 w-8 items-center justify-center rounded-lg border transition-all active:scale-95"
                       >
-                        <IconCamera size={17} />
+                        <IconCamera size={17} aria-hidden="true" />
                       </button>
                     )}
                   </div>
                 </div>
 
                 <FilterButton
-                  onClick={() => setIsFilterOpen(true)}
+                  onClick={handleOpenFilter}
                   activeCount={
-                    (kategori ? 1 : 0) +
+                    (selectedKategoris.length > 0 ? 1 : 0) +
                     (lowStockOnly ? 1 : 0) +
                     (activeStatus !== 'all' ? 1 : 0) +
                     (sortBy !== 'nama_barang' || sortDir !== 'asc' ? 1 : 0)
                   }
                   className="sm:h-[46px]" // override desktop height to match the search bar height
                 />
-              </div>
+              </search>
 
-              <div
-                className="no-scrollbar animate-fade-in-up flex w-full items-center gap-2 overflow-x-auto py-1 whitespace-nowrap"
-                style={{ animationDelay: '100ms' }}
-              >
-                {kategori && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                    {kategori}
-                    <button
-                      onClick={() => setKategori('')}
-                      className="text-neutral-400 transition-colors hover:text-neutral-600 dark:hover:text-neutral-200"
-                    >
-                      <IconX size={14} />
-                    </button>
+              {(selectedKategoris.length > 0 ||
+                excludeTerms.length > 0 ||
+                activeStatus !== 'all' ||
+                lowStockOnly) && (
+                <div
+                  className="no-scrollbar animate-fade-in-up flex w-full items-center gap-2 overflow-x-auto py-1 whitespace-nowrap"
+                  style={{ animationDelay: '100ms' }}
+                >
+                  <div className="flex shrink-0 items-center gap-1 text-xs text-neutral-400">
+                    <IconFilter size={13} className="text-brand-500" aria-hidden="true" />
+                    <span className="hidden sm:inline">Filter aktif:</span>
                   </div>
-                )}
-                {activeStatus !== 'all' && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                    {activeStatus === 'active' ? 'Barang Aktif' : 'Discontinue'}
-                    <button
-                      onClick={() => setActiveStatus('all')}
-                      className="text-neutral-400 transition-colors hover:text-neutral-600 dark:hover:text-neutral-200"
+
+                  {selectedKategoris.map((catName) =>
+                    effectiveCategoryMode === 'exclude' ? (
+                      <div
+                        key={`exclude-cat-${catName}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose-200 bg-accent-rose-50 px-3 py-1 text-xs font-medium text-accent-rose-700 dark:border-accent-rose-800/70 dark:bg-accent-rose-950/50 dark:text-accent-rose-300"
+                      >
+                        <IconBan size={13} stroke={2} aria-hidden="true" />
+                        <span>Kecuali: {catName}</span>
+                        <button
+                          type="button"
+                          aria-label={`Hapus pengecualian kategori ${catName}`}
+                          onClick={() => handleRemoveCategoryChip(catName)}
+                          className="text-accent-rose-500 transition-colors hover:text-accent-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 rounded-full dark:hover:text-accent-rose-200"
+                        >
+                          <IconX size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        key={`include-cat-${catName}`}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                      >
+                        <span>{catName}</span>
+                        <button
+                          type="button"
+                          aria-label={`Hapus filter kategori ${catName}`}
+                          onClick={() => handleRemoveCategoryChip(catName)}
+                          className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
+                        >
+                          <IconX size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ),
+                  )}
+
+                  {excludeTerms.map((term) => (
+                    <div
+                      key={`exclude-term-${term}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose-200 bg-accent-rose-50 px-3 py-1 text-xs font-medium text-accent-rose-700 dark:border-accent-rose-800/70 dark:bg-accent-rose-950/50 dark:text-accent-rose-300"
                     >
-                      <IconX size={14} />
-                    </button>
-                  </div>
-                )}
-                {lowStockOnly && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                    Low Stock
+                      <IconBan size={13} stroke={2} aria-hidden="true" />
+                      <span>Kecuali teks: &ldquo;{term}&rdquo;</span>
+                      <button
+                        type="button"
+                        aria-label={`Hapus pengecualian teks ${term}`}
+                        onClick={() => handleRemoveExcludeTermChip(term)}
+                        className="text-accent-rose-500 transition-colors hover:text-accent-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 rounded-full dark:hover:text-accent-rose-200"
+                      >
+                        <IconX size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {activeStatus !== 'all' && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                      <span>{activeStatus === 'active' ? 'Barang Aktif' : 'Discontinue'}</span>
+                      <button
+                        type="button"
+                        aria-label="Hapus filter status barang"
+                        onClick={() => setActiveStatus('all')}
+                        className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
+                      >
+                        <IconX size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {lowStockOnly && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                      <span>Low Stock</span>
+                      <button
+                        type="button"
+                        aria-label="Hapus filter low stock"
+                        onClick={() => setLowStockOnly(false)}
+                        className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
+                      >
+                        <IconX size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {selectedKategoris.length +
+                    excludeTerms.length +
+                    (activeStatus !== 'all' ? 1 : 0) +
+                    (lowStockOnly ? 1 : 0) >
+                    1 && (
                     <button
-                      onClick={() => setLowStockOnly(false)}
-                      className="text-neutral-400 transition-colors hover:text-neutral-600 dark:hover:text-neutral-200"
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="ml-1 shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold text-accent-rose-600 transition-colors hover:bg-accent-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 dark:text-accent-rose-400 dark:hover:bg-accent-rose-950/40"
                     >
-                      <IconX size={14} />
+                      Reset semua
                     </button>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -455,18 +683,36 @@ export default function InventoryPageClient() {
             title="Filter Inventory"
           >
             <div className="space-y-6">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                  Kategori:
-                </label>
-                <SelectInput
-                  value={kategori}
-                  onChange={setKategori}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                    Kategori
+                  </span>
+                  <FilterModeToggle
+                    value={tempKategoriMode}
+                    onChange={setTempKategoriMode}
+                    ariaLabel="Mode filter kategori"
+                  />
+                </div>
+                <MultiSelectInput
+                  values={tempSelectedKategoris}
+                  onChange={setTempSelectedKategoris}
+                  mode={tempKategoriMode}
                   options={(Array.isArray(kategoriList) ? kategoriList : []).map((k) => ({
                     value: k,
                     label: k,
                   }))}
-                  placeholder="Semua Kategori"
+                  placeholder={
+                    tempKategoriMode === 'exclude'
+                      ? 'Pilih kategori yang dikecualikan...'
+                      : 'Semua Kategori'
+                  }
+                  searchPlaceholder="Cari kategori..."
+                  helperText={
+                    tempKategoriMode === 'exclude'
+                      ? 'Produk tanpa kategori tetap ditampilkan.'
+                      : undefined
+                  }
                   className="w-full"
                 />
               </div>
@@ -476,8 +722,8 @@ export default function InventoryPageClient() {
                   Status Stok:
                 </label>
                 <CheckboxInput
-                  checked={lowStockOnly}
-                  onChange={setLowStockOnly}
+                  checked={tempLowStockOnly}
+                  onChange={setTempLowStockOnly}
                   label="Hanya Stok Minimum"
                   labelClassName="px-4 py-3 bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/60 shadow-sm rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all flex items-center gap-2"
                 />
@@ -488,8 +734,10 @@ export default function InventoryPageClient() {
                   Status Barang:
                 </label>
                 <SelectInput
-                  value={activeStatus}
-                  onChange={(val) => setActiveStatus(val as 'all' | 'active' | 'discontinued')}
+                  value={tempActiveStatus}
+                  onChange={(val) =>
+                    setTempActiveStatus(val as 'all' | 'active' | 'discontinued')
+                  }
                   clearable={false}
                   options={[
                     { value: 'all', label: 'Semua Status' },
@@ -505,11 +753,11 @@ export default function InventoryPageClient() {
                   Urutkan Berdasarkan:
                 </label>
                 <SelectInput
-                  value={`${sortBy}:${sortDir}`}
+                  value={`${tempSortBy}:${tempSortDir}`}
                   onChange={(val) => {
                     const [newSortBy, newSortDir] = val.split(':');
-                    setSortBy(newSortBy);
-                    setSortDir(newSortDir as 'asc' | 'desc');
+                    setTempSortBy(newSortBy);
+                    setTempSortDir(newSortDir as 'asc' | 'desc');
                   }}
                   clearable={false}
                   options={[
@@ -532,17 +780,11 @@ export default function InventoryPageClient() {
                 <Button
                   variant="secondary"
                   className="w-1/2"
-                  onClick={() => {
-                    setKategori('');
-                    setLowStockOnly(false);
-                    setActiveStatus('all');
-                    setSortBy('nama_barang');
-                    setSortDir('asc');
-                  }}
+                  onClick={resetAllFilters}
                 >
                   Reset Filter
                 </Button>
-                <Button variant="primary" className="w-1/2" onClick={() => setIsFilterOpen(false)}>
+                <Button variant="primary" className="w-1/2" onClick={handleApplyFilter}>
                   Terapkan
                 </Button>
               </div>

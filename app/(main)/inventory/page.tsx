@@ -5,6 +5,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { PageLoadingSpinner } from '@/components/ui';
 import { inventoryApi } from '@/lib/api/inventory';
 import { queryKeys } from '@/lib/queryKeys';
+import {
+  normalizeCategoryKeyNames,
+  parseCategorySearchParams,
+} from '@/lib/utils/inventoryFilter';
 
 // Metadata and server configuration
 export const metadata = {
@@ -22,7 +26,12 @@ export default async function InventoryPage(props: Props) {
   const searchParams = await props.searchParams;
   const page = Number(searchParams?.page) || 1;
   const search = typeof searchParams?.search === 'string' ? searchParams.search : '';
-  const categoryName = typeof searchParams?.kategori === 'string' ? searchParams.kategori : '';
+  const { categoryNames, categoryMode } = parseCategorySearchParams(
+    searchParams?.kategori,
+    searchParams?.kategoriMode,
+  );
+  const normalizedCategoryNames = normalizeCategoryKeyNames(categoryNames);
+  const effectiveCategoryMode = normalizedCategoryNames.length > 0 ? categoryMode : 'include';
   const lowStockOnly = searchParams?.lowStockOnly === 'true';
   const activeStatus = (typeof searchParams?.activeStatus === 'string' ? searchParams.activeStatus : 'all') as 'all' | 'active' | 'discontinued';
   const sortBy = typeof searchParams?.sortBy === 'string' ? searchParams.sortBy : 'nama_barang';
@@ -31,15 +40,23 @@ export default async function InventoryPage(props: Props) {
   const limitParam = Number(searchParams?.limit);
   const limit = limitParam && limitParam > 0 ? Math.min(100, limitParam) : 25;
 
-  let categoryId = undefined;
-  if (categoryName) {
+  let categoryIds: string[] = [];
+  if (normalizedCategoryNames.length === 1) {
     const catResult = await supabaseServer
       .from('kategori')
       .select('id')
-      .eq('nama', categoryName)
+      .eq('nama', normalizedCategoryNames[0])
       .maybeSingle();
+    if (catResult.data?.id) {
+      categoryIds = [catResult.data.id];
+    }
+  } else if (normalizedCategoryNames.length > 1) {
+    const catResult = await supabaseServer
+      .from('kategori')
+      .select('id')
+      .in('nama', normalizedCategoryNames);
     if (catResult.data) {
-      categoryId = catResult.data.id;
+      categoryIds = catResult.data.map((row) => row.id).filter(Boolean);
     }
   }
 
@@ -47,7 +64,8 @@ export default async function InventoryPage(props: Props) {
     page,
     limit,
     search,
-    categoryId,
+    categoryNames: normalizedCategoryNames,
+    categoryMode: effectiveCategoryMode,
     lowStockOnly,
     activeStatus,
     sortBy,
@@ -62,8 +80,9 @@ export default async function InventoryPage(props: Props) {
           page,
           limit,
           search,
-          categoryId,
-          categoryName,
+          categoryIds,
+          categoryNames: normalizedCategoryNames,
+          categoryMode: effectiveCategoryMode,
           lowStockOnly,
           activeStatus,
           sortBy,

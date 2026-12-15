@@ -232,8 +232,14 @@ export default function StockOpnameListPage() {
         <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-5.5rem)] lg:min-h-0">
           {/* Header Area */}
           <div className="animate-fade-in-up mb-2 flex-shrink-0 lg:mb-4">
-            <div className="mb-2 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-center gap-4">
+            <div
+              className={`mb-2 flex gap-3 lg:flex-row lg:items-center lg:justify-between ${
+                activeTab === 'list'
+                  ? 'flex-col lg:gap-4'
+                  : 'flex-row items-center justify-between'
+              }`}
+            >
+              <div className="flex items-center gap-3 sm:gap-4">
                 <IconClipboardCheck
                   className="text-brand-500 h-6 w-6 shrink-0 lg:h-8 lg:w-8"
                   stroke={1.5}
@@ -248,10 +254,10 @@ export default function StockOpnameListPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 sm:gap-3">
                 {/* Gudang Filter */}
                 {activeTab === 'list' && (
-                  <div className="w-full sm:w-64">
+                  <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
                     <SelectInput
                       value={selectedGudangFilter}
                       onChange={(val) => {
@@ -259,6 +265,7 @@ export default function StockOpnameListPage() {
                         setPage(1);
                       }}
                       options={gudangFilterOptions}
+                      placeholder="Semua Lokasi Gudang"
                       className="w-full"
                     />
                   </div>
@@ -267,11 +274,12 @@ export default function StockOpnameListPage() {
                 <Button
                   onClick={handleOpenCreateModal}
                   variant="primary"
-                  className="shadow-brand rounded-xl whitespace-nowrap"
+                  aria-label="Buat Opname Baru"
+                  title="Buat Opname Baru"
+                  className="shadow-brand h-[46px] w-[46px] shrink-0 rounded-xl !p-0 whitespace-nowrap sm:h-auto sm:w-auto sm:!px-4 sm:!py-2"
                 >
                   <IconPlus className="h-5 w-5" />
                   <span className="hidden sm:inline">Buat Opname Baru</span>
-                  <span className="sm:hidden">Buat Baru</span>
                 </Button>
               </div>
             </div>

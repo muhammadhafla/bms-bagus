@@ -91,7 +91,7 @@ export function TransferBulkActionBar({
         <button
           type="button"
           onClick={onClearSelection}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-neutral-600 transition-colors hover:bg-white/70 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-white"
+          className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:bg-white/70 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-white"
         >
           <IconX size={14} />
           <span>Batal Pilih</span>
@@ -209,7 +209,7 @@ export function TransferBulkActionBar({
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center rounded-xl border border-brand-200/80 bg-white/90 px-2.5 py-1 dark:border-brand-800/60 dark:bg-neutral-900/90">
+            <div className="flex items-center rounded-xl border border-brand-200/80 bg-white/90 px-2.5 py-1.5 dark:border-brand-800/60 dark:bg-neutral-900/90">
               <input
                 type="text"
                 value={catatanInput}
@@ -225,7 +225,7 @@ export function TransferBulkActionBar({
                 aria-label="Catatan item massal"
                 maxLength={120}
                 autoComplete="off"
-                className="w-40 bg-transparent py-0.5 text-sm text-neutral-900 placeholder-neutral-400 focus:ring-0 focus:outline-none sm:w-52 dark:text-white"
+                className="w-36 bg-transparent py-0.5 text-sm text-neutral-900 placeholder-neutral-400 focus:ring-0 focus:outline-none sm:w-52 dark:text-white"
               />
             </div>
 

@@ -1,12 +1,32 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { IconScan, IconBarcode, IconAlertCircle } from '@tabler/icons-react';
+import dynamic from 'next/dynamic';
+import { IconScan, IconCamera } from '@tabler/icons-react';
 import { inventoryApi } from '@/lib/api';
 import { supabase } from '@/lib/api/client';
 import { InventoryItem } from '@/types/inventory';
 import { debounce, normalizeBarcode } from '@/lib/utils';
 import { Badge } from '@/components/ui';
+import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
+import { unlockScannerAudio } from '@/lib/utils/scannerBeep';
+import type {
+  ScannerMode,
+  ScanResultFeedback,
+} from '@/components/ui/MobileQrScannerModal';
+
+const MobileQrScannerModal = dynamic(
+  () => import('@/components/ui/MobileQrScannerModal'),
+  { ssr: false },
+);
+
+export interface WarehouseMobileCameraScanConfig {
+  enabled: boolean;
+  defaultMode?: ScannerMode;
+  allowModeToggle?: boolean;
+  title?: string;
+  subtitle?: string;
+}
 
 export interface WarehouseSearchResultItem {
   inventory_id: string;
@@ -20,25 +40,34 @@ export interface WarehouseSearchResultItem {
 
 export interface WarehouseBarcodeSearchProps {
   gudangAsalId: string;
-  onItemSelected: (item: WarehouseSearchResultItem) => void;
+  onItemSelected: (
+    item: WarehouseSearchResultItem,
+    meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
+  ) => Promise<ScanResultFeedback | void> | ScanResultFeedback | void;
   disabled?: boolean;
   placeholder?: string;
+  mobileCameraScan?: WarehouseMobileCameraScanConfig;
 }
 
 export interface WarehouseBarcodeSearchRef {
   clearInput: () => void;
   focus: () => void;
+  openCameraScanner?: () => void;
 }
 
 export const WarehouseBarcodeSearch = React.forwardRef<
   WarehouseBarcodeSearchRef,
   WarehouseBarcodeSearchProps
->(({ gudangAsalId, onItemSelected, disabled = false, placeholder = 'Scan barcode atau cari nama barang di gudang asal...' }, ref) => {
+>(({ gudangAsalId, onItemSelected, disabled = false, placeholder = 'Scan barcode atau cari nama barang di gudang asal...', mobileCameraScan }, ref) => {
   const [barcodeInput, setBarcodeInput] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [searchSelectedIndex, setSearchSelectedIndex] = useState<number>(-1);
   const [searchResults, setSearchResults] = useState<WarehouseSearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  const isMobileScanner = useIsMobileScannerDevice();
+  const showCameraButton = Boolean(mobileCameraScan?.enabled && isMobileScanner);
 
   const searchSeqRef = useRef(0);
   const isProcessingBarcodeRef = useRef(false);
@@ -55,6 +84,14 @@ export const WarehouseBarcodeSearch = React.forwardRef<
       setSearchSelectedIndex(-1);
     },
     focus: focusInput,
+    openCameraScanner: () => {
+      if (showCameraButton && !disabled && !loading) {
+        unlockScannerAudio();
+        setIsScannerOpen(true);
+      } else {
+        focusInput();
+      }
+    },
   }));
 
   useEffect(() => {
@@ -205,6 +242,77 @@ export const WarehouseBarcodeSearch = React.forwardRef<
     [loading, disabled, enrichWithWarehouseStock, onItemSelected, focusInput],
   );
 
+  const handleCameraScan = useCallback(
+    async (decodedText: string, mode: ScannerMode): Promise<ScanResultFeedback> => {
+      if (disabled) {
+        return { status: 'error', message: 'Pencarian sedang dinonaktifkan.' };
+      }
+      if (!gudangAsalId) {
+        return { status: 'error', message: 'Pilih gudang asal terlebih dahulu.' };
+      }
+
+      const normalized = normalizeBarcode(decodedText);
+      if (!normalized) {
+        return { status: 'not_found', message: 'QR Code tidak valid.' };
+      }
+
+      try {
+        let matchedItem: (InventoryItem & { similarity?: number }) | null = null;
+
+        const exactResult = await inventoryApi.getByExactBarcode(normalized);
+        if (exactResult.data) {
+          matchedItem = exactResult.data;
+        } else {
+          const fuzzyResult = await inventoryApi.fuzzySearch(normalized, [], 10);
+          const exactMatch = fuzzyResult.data?.find((item) => item.similarity === 100);
+          if (exactMatch) {
+            matchedItem = exactMatch;
+          }
+        }
+
+        if (!matchedItem) {
+          return {
+            status: 'not_found',
+            message: `QR "${normalized}" tidak ditemukan`,
+          };
+        }
+
+        if (matchedItem.is_discontinued) {
+          return {
+            status: 'error',
+            message: `${matchedItem.nama_barang} berstatus discontinue`,
+          };
+        }
+
+        const enriched = await enrichWithWarehouseStock([matchedItem]);
+        const target = enriched[0];
+        if (!target || target.stok_tersedia <= 0) {
+          return {
+            status: 'error',
+            message: `Stok ${matchedItem.nama_barang} di gudang asal kosong (0)`,
+          };
+        }
+
+        const feedback = await onItemSelected(target, {
+          source: 'camera',
+          mode,
+        });
+        setBarcodeInput('');
+        setShowDropdown(false);
+        return (
+          feedback ?? {
+            status: 'success',
+            message: `${target.nama_barang} ditambahkan`,
+          }
+        );
+      } catch (err) {
+        console.error('Error searching scanned warehouse QR:', err);
+        return { status: 'error', message: 'Gagal memeriksa stok barang.' };
+      }
+    },
+    [disabled, enrichWithWarehouseStock, gudangAsalId, onItemSelected],
+  );
+
   return (
     <form
       onSubmit={(e) => {
@@ -219,6 +327,7 @@ export const WarehouseBarcodeSearch = React.forwardRef<
       <input
         ref={inputRef}
         type="text"
+        enterKeyHint="search"
         placeholder={placeholder}
         value={barcodeInput}
         autoComplete="off"
@@ -252,7 +361,7 @@ export const WarehouseBarcodeSearch = React.forwardRef<
             if (searchSelectedIndex >= 0 && searchSelectedIndex < searchResults.length) {
               const selected = searchResults[searchSelectedIndex];
               if (selected.stok_tersedia > 0) {
-                onItemSelected(selected);
+                onItemSelected(selected, { source: 'manual' });
                 setBarcodeInput('');
                 setShowDropdown(false);
               }
@@ -264,18 +373,43 @@ export const WarehouseBarcodeSearch = React.forwardRef<
           }
         }}
         disabled={loading || disabled}
-        className="focus:ring-brand-500 w-full rounded-2xl border border-neutral-200 bg-white py-3.5 pr-10 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900"
+        className={`focus:ring-brand-500 w-full rounded-2xl border border-neutral-200 bg-white py-3.5 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900 ${
+          showCameraButton ? 'pr-14' : 'pr-10'
+        }`}
         autoFocus
       />
 
+      {showCameraButton && (
+        <button
+          type="button"
+          disabled={loading || disabled}
+          onPointerDown={() => {
+            void import('@/components/ui/MobileQrScannerModal');
+          }}
+          onClick={() => {
+            unlockScannerAudio();
+            setIsScannerOpen(true);
+          }}
+          title="Pindai QR dengan kamera"
+          aria-label="Pindai QR dengan kamera"
+          className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 absolute top-1/2 right-2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl border transition-all active:scale-95 disabled:opacity-50"
+        >
+          <IconCamera size={20} />
+        </button>
+      )}
+
       {loading && (
-        <div className="absolute top-1/2 right-4 -translate-y-1/2 text-xs text-neutral-400">
+        <div
+          className={`absolute top-1/2 -translate-y-1/2 text-xs text-neutral-400 ${
+            showCameraButton ? 'right-14' : 'right-4'
+          }`}
+        >
           Mencari...
         </div>
       )}
 
       {showDropdown && barcodeInput.length >= 2 && (
-        <div className="absolute z-30 mt-2 max-h-[45vh] w-full overflow-auto rounded-2xl border border-neutral-200 bg-white shadow-2xl md:max-h-80 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="absolute z-30 mt-2 max-h-[45vh] w-full scroll-pb-16 overflow-auto rounded-2xl border border-neutral-200 bg-white shadow-2xl md:max-h-80 dark:border-neutral-700 dark:bg-neutral-900">
           {searchResults.length === 0 ? (
             <div className="p-4 text-center text-xs text-neutral-400">
               Tidak ada barang yang cocok dengan &quot;{barcodeInput}&quot;
@@ -293,13 +427,13 @@ export const WarehouseBarcodeSearch = React.forwardRef<
                   disabled={isZeroStock}
                   onClick={() => {
                     if (!isZeroStock) {
-                      onItemSelected(item);
+                      onItemSelected(item, { source: 'manual' });
                       setBarcodeInput('');
                       setShowDropdown(false);
                       focusInput();
                     }
                   }}
-                  className={`flex w-full items-center justify-between border-b border-neutral-100 px-4 py-3 text-left transition-colors last:border-0 ${
+                  className={`flex min-h-12 w-full items-center justify-between gap-2 border-b border-neutral-100 px-4 py-3 text-left transition-colors last:border-0 ${
                     isZeroStock
                       ? 'cursor-not-allowed opacity-50 bg-neutral-50/50 dark:bg-neutral-900/30'
                       : isSelected
@@ -307,13 +441,13 @@ export const WarehouseBarcodeSearch = React.forwardRef<
                       : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'
                   }`}
                 >
-                  <div className="flex flex-col text-left flex-1 min-w-0 pr-3">
+                  <div className="flex flex-col text-left flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                         {item.nama_barang}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 font-mono text-xs text-neutral-500 dark:text-neutral-400">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-neutral-500 dark:text-neutral-400">
                       <span>{item.kode_barcode || 'Tanpa barcode'}</span>
                       {item.rak_lokasi && (
                         <>
@@ -326,7 +460,7 @@ export const WarehouseBarcodeSearch = React.forwardRef<
 
                   <div className="flex items-center gap-2 shrink-0">
                     {item.similarity !== undefined && item.similarity < 100 && (
-                      <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      <span className="hidden rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 sm:inline-block dark:bg-neutral-800 dark:text-neutral-300">
                         {item.similarity}% cocok
                       </span>
                     )}
@@ -334,11 +468,11 @@ export const WarehouseBarcodeSearch = React.forwardRef<
                     <div className="text-right">
                       {isZeroStock ? (
                         <Badge variant="danger" size="sm">
-                          Stok: 0 (Kosong)
+                          Stok: 0
                         </Badge>
                       ) : (
                         <Badge variant="success" size="sm">
-                          Stok Asal: {item.stok_tersedia} {item.unit}
+                          Stok: {item.stok_tersedia} {item.unit}
                         </Badge>
                       )}
                     </div>
@@ -348,6 +482,26 @@ export const WarehouseBarcodeSearch = React.forwardRef<
             })
           )}
         </div>
+      )}
+
+      {showCameraButton && isScannerOpen && (
+        <MobileQrScannerModal
+          onClose={() => setIsScannerOpen(false)}
+          onScan={handleCameraScan}
+          onManualInput={(prefillCode) => {
+            setIsScannerOpen(false);
+            if (prefillCode) {
+              setBarcodeInput(prefillCode);
+              void handleSearch(prefillCode);
+              setShowDropdown(true);
+            }
+            focusInput();
+          }}
+          title={mobileCameraScan?.title}
+          subtitle={mobileCameraScan?.subtitle}
+          defaultMode={mobileCameraScan?.defaultMode}
+          allowModeToggle={mobileCameraScan?.allowModeToggle}
+        />
       )}
     </form>
   );

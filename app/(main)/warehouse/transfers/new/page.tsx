@@ -14,6 +14,10 @@ import {
   IconCheck,
   IconReceipt,
   IconX,
+  IconBuildingWarehouse,
+  IconArrowRight,
+  IconChevronDown,
+  IconLock,
 } from '@tabler/icons-react';
 import {
   AmbientLayout,
@@ -40,6 +44,7 @@ import { TransferCheckoutPanel } from '@/components/warehouse/TransferCheckoutPa
 import { useTransferShortcuts } from '@/components/warehouse/useTransferShortcuts';
 import { useTransferTableNavigation } from '@/components/warehouse/useTransferTableNavigation';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
+import type { ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 
 
 export default function NewTransferPage() {
@@ -109,6 +114,8 @@ function NewTransferContent() {
   const [pendingGudangAsalId, setPendingGudangAsalId] = useState<string | null>(null);
   const [showWarehouseChangeConfirm, setShowWarehouseChangeConfirm] = useState(false);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
+  const [isWarehouseSheetOpen, setIsWarehouseSheetOpen] = useState(false);
+  const [isMobileSelectionMode, setIsMobileSelectionMode] = useState(false);
   const { submitting, runWithLock } = useSubmitLock();
   const [createdTransfer, setCreatedTransfer] = useState<TransferStok | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -197,6 +204,7 @@ function NewTransferContent() {
   useEffect(() => {
     if (items.length === 0) {
       lastClickedIndexRef.current = null;
+      setIsMobileSelectionMode(false);
     }
     const validIds = new Set(items.map((it) => it.inventory_id));
     setSelectedIds((prev) => {
@@ -257,6 +265,17 @@ function NewTransferContent() {
   const handleClearSelection = useCallback(() => {
     setSelectedIds(new Set());
     lastClickedIndexRef.current = null;
+    setIsMobileSelectionMode(false);
+  }, []);
+
+  const handleToggleMobileSelectionMode = useCallback(() => {
+    setIsMobileSelectionMode((prev) => {
+      if (prev) {
+        setSelectedIds(new Set());
+        lastClickedIndexRef.current = null;
+      }
+      return !prev;
+    });
   }, []);
 
   const handleBulkApplyQty = useCallback(
@@ -343,6 +362,7 @@ function NewTransferContent() {
     if (newGudangId === gudangAsalId) return;
 
     if (items.length > 0) {
+      setIsWarehouseSheetOpen(false);
       setPendingGudangAsalId(newGudangId);
       setShowWarehouseChangeConfirm(true);
     } else {
@@ -372,10 +392,14 @@ function NewTransferContent() {
   };
 
   // Handle item selected from search
-  const handleItemSelected = (item: WarehouseSearchResultItem) => {
+  const handleItemSelected = (
+    item: WarehouseSearchResultItem,
+    meta?: { source: 'manual' | 'camera'; mode?: 'single' | 'continuous' },
+  ): ScanResultFeedback | void => {
     if (!gudangAsalId) {
       toast.error('Pilih gudang asal terlebih dahulu');
-      return;
+      focusSearchInput();
+      return { status: 'error', message: 'Pilih gudang asal terlebih dahulu' };
     }
 
     const result = addItem({
@@ -389,10 +413,31 @@ function NewTransferContent() {
 
     if (result.added) {
       if (result.isIncremented) {
-        toast.info(`Qty ${item.nama_barang} ditambah (+1)`);
+        if (meta?.source !== 'camera') {
+          toast.info(`Qty ${item.nama_barang} ditambah (+1)`);
+        }
+        focusSearchInput();
+        return {
+          status: 'success',
+          message: `${item.nama_barang} (+1)`,
+        };
       }
-    } else if (result.message) {
-      toast.error(result.message);
+      focusSearchInput();
+      return {
+        status: 'success',
+        message: `${item.nama_barang} ditambahkan`,
+      };
+    }
+
+    if (result.message) {
+      if (meta?.source !== 'camera') {
+        toast.error(result.message);
+      }
+      focusSearchInput();
+      return {
+        status: 'error',
+        message: result.message,
+      };
     }
 
     focusSearchInput();
@@ -514,6 +559,7 @@ function NewTransferContent() {
     showWarehouseChangeConfirm ||
     showBulkRemoveConfirm ||
     showSuccessModal ||
+    isWarehouseSheetOpen ||
     isBottomSheetOpen;
 
   // Shortcuts hook
@@ -536,30 +582,33 @@ function NewTransferContent() {
     gudangList.find((g) => g.id === gudangAsalId)?.nama || 'Pilih Gudang Asal';
   const gudangTujuanNama =
     gudangList.find((g) => g.id === gudangTujuanId)?.nama || 'Pilih Gudang Tujuan';
+  const isOriginWarehouseLocked = !canChangeOriginWarehouse && !!profile?.default_gudang_id;
 
   return (
     <AmbientLayout>
-      <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)]">
+      <div className="flex min-h-[calc(100dvh-2rem)] flex-col pb-24 lg:h-[calc(100vh-2rem)] xl:pb-0">
         {/* Header Section */}
         <div className="mb-4 flex-shrink-0 lg:mb-5">
           {/* Top Row: Back button, Title & Form header */}
-          <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="mb-3 flex flex-col gap-4 lg:mb-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3 pl-1 lg:gap-4 lg:pl-0">
               <button
+                type="button"
+                aria-label="Kembali ke Daftar Transfer"
                 onClick={() => router.push('/warehouse/transfers')}
                 className="-ml-2 rounded-2xl p-2 text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 lg:p-2.5 dark:text-neutral-400 dark:hover:bg-neutral-800"
                 title="Kembali ke Daftar Transfer"
               >
                 <IconArrowLeft className="h-6 w-6" />
               </button>
-              <div className="rounded-2xl bg-brand-500/10 p-2 text-brand-600 dark:bg-brand-400/10 dark:text-brand-400">
+              <div className="hidden rounded-2xl bg-brand-500/10 p-2 text-brand-600 lg:flex dark:bg-brand-400/10 dark:text-brand-400">
                 <IconTruckDelivery className="h-6 w-6 lg:h-7 lg:w-7" stroke={1.5} />
               </div>
               <div>
                 <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 lg:text-2xl dark:text-white">
                   Transfer Stok Antar Gudang
                 </h1>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                <p className="hidden text-xs text-neutral-500 md:block dark:text-neutral-400">
                   Buat surat jalan & mutasi logistik persediaan antar cabang
                 </p>
               </div>
@@ -591,14 +640,51 @@ function NewTransferContent() {
             </div>
           </div>
 
-          {/* Form Filter Row: Gudang Asal, Gudang Tujuan, Barcode Search */}
-          <div className="relative z-10 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
-            <div className="lg:col-span-3">
+          {/* Mobile Compact Warehouse Chip */}
+          <div className="mb-2.5 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setIsWarehouseSheetOpen(true)}
+              aria-label="Pilih gudang asal dan tujuan"
+              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left text-xs shadow-xs transition-all active:scale-[0.99] ${
+                !gudangAsalId || !gudangTujuanId
+                  ? 'border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                  : 'border-neutral-200/80 bg-white/85 text-neutral-800 backdrop-blur-md hover:bg-white dark:border-neutral-700/80 dark:bg-neutral-900/85 dark:text-neutral-100'
+              }`}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <IconBuildingWarehouse
+                  size={18}
+                  className="shrink-0 text-brand-600 dark:text-brand-400"
+                  aria-hidden="true"
+                />
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold">
+                  <span className="truncate">{gudangAsalNama}</span>
+                  <IconArrowRight
+                    size={14}
+                    className="shrink-0 text-neutral-400"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-brand-600 dark:text-brand-400">
+                    {gudangTujuanNama}
+                  </span>
+                </div>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-neutral-100 px-2 py-1 text-[11px] font-bold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                <span>Ubah</span>
+                <IconChevronDown size={13} aria-hidden="true" />
+              </span>
+            </button>
+          </div>
+
+          {/* Form Filter Row: Desktop Warehouse Selectors & Barcode Search */}
+          <div className="relative z-10 grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-end">
+            <div className="hidden lg:col-span-3 lg:block">
               <SelectInput
                 label="Gudang Asal (Pengirim)"
                 value={gudangAsalId}
                 onChange={handleOriginWarehouseChange}
-                disabled={!canChangeOriginWarehouse && !!profile?.default_gudang_id}
+                disabled={isOriginWarehouseLocked}
                 options={gudangList.map((g) => ({
                   value: g.id,
                   label: `${g.nama} (${g.kode_gudang})`,
@@ -607,7 +693,7 @@ function NewTransferContent() {
               />
             </div>
 
-            <div className="lg:col-span-3">
+            <div className="hidden lg:col-span-3 lg:block">
               <SelectInput
                 label="Gudang Tujuan (Penerima)"
                 value={gudangTujuanId}
@@ -622,12 +708,19 @@ function NewTransferContent() {
               />
             </div>
 
-            <div className="sm:col-span-2 lg:col-span-6">
+            <div className="lg:col-span-6">
               <WarehouseBarcodeSearch
                 ref={searchRef}
                 gudangAsalId={gudangAsalId}
                 onItemSelected={handleItemSelected}
                 disabled={submitting}
+                mobileCameraScan={{
+                  enabled: true,
+                  defaultMode: 'continuous',
+                  allowModeToggle: true,
+                  title: 'Scan Barang Transfer',
+                  subtitle: `Stok dicek dari ${gudangAsalNama}`,
+                }}
               />
             </div>
           </div>
@@ -668,7 +761,7 @@ function NewTransferContent() {
         />
 
         {/* Main Cart Table Area */}
-        <div className="shadow-elevated mb-5 flex min-h-[350px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
+        <div className="shadow-elevated mb-4 flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:mb-5 lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
           <TransferItemCart
             items={items}
             selectedIndex={selectedIndex}
@@ -686,6 +779,8 @@ function NewTransferContent() {
             onToggleSelectRow={handleToggleSelectRow}
             onToggleSelectAll={handleToggleSelectAll}
             highlightedItemId={highlightedItemId}
+            isMobileSelectionMode={isMobileSelectionMode}
+            onToggleMobileSelectionMode={handleToggleMobileSelectionMode}
           />
         </div>
 
@@ -695,6 +790,10 @@ function NewTransferContent() {
           totalQty={getTotalQty()}
           gudangAsalNama={gudangAsalNama}
           gudangTujuanNama={gudangTujuanNama}
+          gudangList={gudangList}
+          gudangAsalId={gudangAsalId}
+          gudangTujuanId={gudangTujuanId}
+          onChangeGudangTujuan={setGudangTujuanId}
           submitting={submitting}
           onReset={() => setShowResetConfirm(true)}
           onSaveDraft={() => submitTransfer(false)}
@@ -708,6 +807,116 @@ function NewTransferContent() {
           tanggalKirim={tanggalKirim}
           setTanggalKirim={setTanggalKirim}
         />
+
+        {/* Modal: Mobile Warehouse Route Picker */}
+        <Modal
+          isOpen={isWarehouseSheetOpen}
+          onClose={() => setIsWarehouseSheetOpen(false)}
+          isBottomSheetOnMobile
+          title="Pilih Rute Gudang"
+        >
+          <div className="flex flex-col gap-5">
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                  Gudang Asal (Pengirim)
+                </span>
+                {isOriginWarehouseLocked && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                    <IconLock size={12} aria-hidden="true" />
+                    Terkunci
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                {gudangList.map((g) => {
+                  const active = g.id === gudangAsalId;
+                  const disabledOpt = isOriginWarehouseLocked && !active;
+                  return (
+                    <button
+                      key={`asal-${g.id}`}
+                      type="button"
+                      disabled={disabledOpt}
+                      onClick={() => handleOriginWarehouseChange(g.id)}
+                      className={`flex min-h-11 items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-sm transition-all ${
+                        active
+                          ? 'border-brand-500 bg-brand-50/80 font-bold text-brand-800 dark:border-brand-500 dark:bg-brand-950/50 dark:text-brand-200'
+                          : disabledOpt
+                            ? 'cursor-not-allowed border-neutral-200/60 bg-neutral-50 text-neutral-400 opacity-50 dark:border-neutral-800 dark:bg-neutral-900/40'
+                            : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 active:scale-[0.99] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {g.nama}{' '}
+                        <span className="font-mono text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                          ({g.kode_gudang})
+                        </span>
+                      </span>
+                      {active && (
+                        <IconCheck
+                          size={18}
+                          className="shrink-0 text-brand-600 dark:text-brand-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                Gudang Tujuan (Penerima)
+              </span>
+              <div className="grid grid-cols-1 gap-2">
+                {gudangList
+                  .filter((g) => g.id !== gudangAsalId)
+                  .map((g) => {
+                    const active = g.id === gudangTujuanId;
+                    return (
+                      <button
+                        key={`tujuan-${g.id}`}
+                        type="button"
+                        onClick={() => setGudangTujuanId(g.id)}
+                        className={`flex min-h-11 items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-sm transition-all ${
+                          active
+                            ? 'border-brand-500 bg-brand-50/80 font-bold text-brand-800 dark:border-brand-500 dark:bg-brand-950/50 dark:text-brand-200'
+                            : 'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 active:scale-[0.99] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200'
+                        }`}
+                      >
+                        <span className="truncate">
+                          {g.nama}{' '}
+                          <span className="font-mono text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                            ({g.kode_gudang})
+                          </span>
+                        </span>
+                        {active && (
+                          <IconCheck
+                            size={18}
+                            className="shrink-0 text-brand-600 dark:text-brand-400"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                setIsWarehouseSheetOpen(false);
+                focusSearchInput();
+              }}
+            >
+              Selesai
+            </Button>
+          </div>
+        </Modal>
 
         {/* Modal: Confirm Bulk Remove Items */}
         <ConfirmDialog
@@ -763,6 +972,7 @@ function NewTransferContent() {
             }}
             title="Transfer Stok Berhasil Dibuat"
             size="md"
+            isBottomSheetOnMobile
           >
             <div className="p-5 text-center space-y-4">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">

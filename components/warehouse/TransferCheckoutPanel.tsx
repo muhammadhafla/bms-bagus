@@ -9,14 +9,19 @@ import {
   IconChevronRight,
   IconArrowRight,
 } from '@tabler/icons-react';
-import { Button, Modal, TextInput } from '@/components/ui';
+import { Button, Modal, SelectInput, TextInput } from '@/components/ui';
 import DateInput from '@/components/ui/DateInput';
+import type { Gudang } from '@/types/warehouse';
 
 interface TransferCheckoutPanelProps {
   totalItems: number;
   totalQty: number;
   gudangAsalNama: string;
   gudangTujuanNama: string;
+  gudangList?: Gudang[];
+  gudangAsalId?: string;
+  gudangTujuanId?: string;
+  onChangeGudangTujuan?: (id: string) => void;
   submitting: boolean;
   onReset: () => void;
   onSaveDraft: () => void;
@@ -36,6 +41,10 @@ export function TransferCheckoutPanel({
   totalQty,
   gudangAsalNama,
   gudangTujuanNama,
+  gudangList = [],
+  gudangAsalId = '',
+  gudangTujuanId = '',
+  onChangeGudangTujuan,
   submitting,
   onReset,
   onSaveDraft,
@@ -49,10 +58,17 @@ export function TransferCheckoutPanel({
   tanggalKirim,
   setTanggalKirim,
 }: TransferCheckoutPanelProps) {
+  const tujuanOptions = gudangList
+    .filter((g) => g.id !== gudangAsalId)
+    .map((g) => ({
+      value: g.id,
+      label: `${g.nama} (${g.kode_gudang})`,
+    }));
+
   return (
     <>
       {/* Desktop Sticky Footer Section */}
-      <div className="relative bottom-0 hidden flex-shrink-0 lg:block">
+      <div className="relative bottom-0 hidden flex-shrink-0 xl:block">
         <div className="shadow-elevated rounded-3xl border border-white/40 bg-white/85 p-4 backdrop-blur-xl lg:p-5 dark:border-white/10 dark:bg-neutral-900/85">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             {/* Left metrics */}
@@ -144,38 +160,40 @@ export function TransferCheckoutPanel({
         </div>
       </div>
 
-      {/* Mobile Mini Action Bar */}
-      <div className="fixed right-0 bottom-0 left-0 z-[40] rounded-t-3xl border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-transform duration-300 lg:hidden dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-[0_-10px_40px_rgba(0,0,0,0.3)]">
-        <div
-          className={`flex h-[4.5rem] cursor-pointer items-center justify-between px-4 transition-opacity ${
-            totalItems === 0
-              ? 'pointer-events-none opacity-50'
-              : 'rounded-t-3xl opacity-100 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
-          }`}
+      {/* Mobile & Tablet Mini Action Bar */}
+      <div className="fixed right-0 bottom-0 left-0 z-[40] rounded-t-3xl border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-transform duration-300 xl:hidden dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-[0_-10px_40px_rgba(0,0,0,0.3)]">
+        <button
+          type="button"
+          disabled={totalItems === 0}
           onClick={() => setIsBottomSheetOpen(true)}
+          className={`flex h-[4.5rem] w-full items-center justify-between px-4 text-left transition-opacity ${
+            totalItems === 0
+              ? 'cursor-not-allowed opacity-50'
+              : 'cursor-pointer rounded-t-3xl opacity-100 hover:bg-neutral-50 dark:hover:bg-neutral-800/50'
+          }`}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="bg-brand-50 dark:bg-brand-900/30 flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-              <IconTruckDelivery className="text-brand-600 dark:text-brand-400" size={20} />
+              <IconTruckDelivery className="text-brand-600 dark:text-brand-400" size={20} aria-hidden="true" />
             </div>
-            <div>
-              <p className="text-[11px] font-semibold text-neutral-500">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
                 {totalItems} Item ({totalQty} Pcs)
               </p>
-              <p className="text-brand-600 dark:text-brand-400 text-sm font-bold truncate max-w-[200px]">
+              <p className="text-brand-600 dark:text-brand-400 truncate max-w-[200px] sm:max-w-[320px] text-sm font-bold">
                 {gudangAsalNama} &rarr; {gudangTujuanNama}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 pr-1 text-sm font-semibold text-brand-600 dark:text-brand-400">
-            <span>Kirim</span>
-            <IconArrowRight size={18} />
+          <div className="flex shrink-0 items-center gap-1 pr-1 text-sm font-semibold text-brand-600 dark:text-brand-400">
+            <span>Lanjut</span>
+            <IconArrowRight size={18} aria-hidden="true" />
           </div>
-        </div>
+        </button>
       </div>
 
-      {/* Mobile Vaul Bottom Sheet Modal */}
+      {/* Mobile & Tablet Vaul Bottom Sheet Modal */}
       <Modal
         isOpen={isBottomSheetOpen}
         onClose={() => setIsBottomSheetOpen(false)}
@@ -183,26 +201,36 @@ export function TransferCheckoutPanel({
         title="Ringkasan Transfer Stok"
       >
         <div className="flex flex-col gap-4">
-          <div className="rounded-xl bg-neutral-50 p-3.5 dark:bg-neutral-800/50 text-xs space-y-1.5">
-            <div className="flex justify-between">
-              <span className="text-neutral-500">Gudang Asal:</span>
-              <span className="font-semibold text-neutral-900 dark:text-white">
+          <div className="rounded-xl bg-neutral-50 p-3.5 text-xs space-y-1.5 dark:bg-neutral-800/50">
+            <div className="flex justify-between gap-2">
+              <span className="text-neutral-500 dark:text-neutral-400">Gudang Asal:</span>
+              <span className="font-semibold text-right text-neutral-900 dark:text-white">
                 {gudangAsalNama || '-'}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-neutral-500">Gudang Tujuan:</span>
-              <span className="font-semibold text-brand-600 dark:text-brand-400">
+            <div className="flex justify-between gap-2">
+              <span className="text-neutral-500 dark:text-neutral-400">Gudang Tujuan:</span>
+              <span className="font-semibold text-right text-brand-600 dark:text-brand-400">
                 {gudangTujuanNama || '-'}
               </span>
             </div>
-            <div className="flex justify-between pt-1 border-t border-neutral-200 dark:border-neutral-700">
-              <span className="text-neutral-500">Total Muatan:</span>
+            <div className="flex justify-between border-t border-neutral-200 pt-1.5 dark:border-neutral-700">
+              <span className="text-neutral-500 dark:text-neutral-400">Total Muatan:</span>
               <span className="font-bold text-neutral-900 dark:text-white">
                 {totalItems} item ({totalQty} pcs)
               </span>
             </div>
           </div>
+
+          {onChangeGudangTujuan && tujuanOptions.length > 0 && (
+            <SelectInput
+              label="Gudang Tujuan (Penerima)"
+              value={gudangTujuanId}
+              onChange={onChangeGudangTujuan}
+              options={tujuanOptions}
+              placeholder="-- Pilih Gudang Tujuan --"
+            />
+          )}
 
           <DateInput
             label="Tanggal Dokumen"
@@ -235,28 +263,43 @@ export function TransferCheckoutPanel({
             spellCheck={false}
           />
 
-          <div className="flex gap-2 pt-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onSaveDraft}
-              disabled={totalItems === 0 || submitting}
-              loading={submitting}
-              className="flex-1 whitespace-nowrap"
-              leftIcon={<IconDeviceFloppy size={16} />}
-            >
-              Simpan Draft
-            </Button>
+          <div className="flex flex-col gap-2.5 pt-2">
+            <div className="flex gap-2.5">
+              <Button
+                variant="subtle"
+                size="sm"
+                onClick={() => {
+                  setIsBottomSheetOpen(false);
+                  onReset();
+                }}
+                disabled={totalItems === 0 || submitting}
+                className="flex-1 whitespace-nowrap"
+                leftIcon={<IconRefresh size={16} />}
+              >
+                Reset
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onSaveDraft}
+                disabled={totalItems === 0 || submitting}
+                loading={submitting}
+                className="flex-1 whitespace-nowrap"
+                leftIcon={<IconDeviceFloppy size={16} />}
+              >
+                Simpan Draft
+              </Button>
+            </div>
             <Button
               variant="primary"
-              size="sm"
+              size="lg"
               onClick={onSaveAndSend}
               disabled={totalItems === 0 || submitting}
               loading={submitting}
-              className="flex-1 shadow-brand whitespace-nowrap"
-              leftIcon={<IconSend size={16} />}
+              className="w-full shadow-brand whitespace-nowrap"
+              leftIcon={<IconSend size={18} />}
             >
-              Kirim Sekarang
+              Simpan & Langsung Kirim
             </Button>
           </div>
         </div>

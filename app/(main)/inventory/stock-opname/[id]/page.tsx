@@ -68,6 +68,93 @@ type UIStockOpnameItem = Omit<StockOpnameItem, 'physical_stock'> & {
   physical_stock: number | string;
 };
 
+interface OpnameLocalDraftEntry {
+  physical_stock: number | string;
+  reason: string | null;
+  note: string | null;
+}
+
+interface OpnameLocalDraftPayload {
+  items: Record<string, OpnameLocalDraftEntry>;
+  updatedAt: string;
+}
+
+const getOpnameDraftStorageKey = (opnameId: string) => `stock_opname_draft_${opnameId}`;
+
+const readOpnameDraft = (opnameId: string): OpnameLocalDraftPayload | null => {
+  if (typeof window === 'undefined' || !opnameId) return null;
+  try {
+    const raw = window.localStorage.getItem(getOpnameDraftStorageKey(opnameId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OpnameLocalDraftPayload>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.items || typeof parsed.items !== 'object') {
+      return null;
+    }
+    return {
+      items: parsed.items,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+    };
+  } catch {
+    return null;
+  }
+};
+
+const clearOpnameDraft = (opnameId: string) => {
+  if (typeof window === 'undefined' || !opnameId) return;
+  try {
+    window.localStorage.removeItem(getOpnameDraftStorageKey(opnameId));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const hasItemChanged = (item: UIStockOpnameItem, orig: UIStockOpnameItem | undefined) => {
+  if (!orig) return true;
+  return (
+    item.physical_stock !== orig.physical_stock ||
+    (item.reason || null) !== (orig.reason || null) ||
+    (item.note || null) !== (orig.note || null)
+  );
+};
+
+const mergeOpnameDraftItems = (
+  serverItems: StockOpnameItem[],
+  draft: OpnameLocalDraftPayload | null,
+): { mergedItems: UIStockOpnameItem[]; hasRestoredChanges: boolean } => {
+  if (!draft) {
+    return { mergedItems: serverItems, hasRestoredChanges: false };
+  }
+
+  let hasRestoredChanges = false;
+  const mergedItems: UIStockOpnameItem[] = serverItems.map((item) => {
+    const entry = draft.items[item.id];
+    if (!entry || typeof entry !== 'object') return item;
+
+    const rawPhys = entry.physical_stock;
+    const phys =
+      rawPhys === ''
+        ? ''
+        : typeof rawPhys === 'number' || (typeof rawPhys === 'string' && rawPhys.trim() !== '')
+          ? Math.max(0, Number(rawPhys) || 0)
+          : item.physical_stock;
+    const numPhys = phys === '' ? 0 : Number(phys);
+    const updated: UIStockOpnameItem = {
+      ...item,
+      physical_stock: phys,
+      difference: (isNaN(numPhys) ? 0 : numPhys) - item.system_stock,
+      reason: entry.reason ?? item.reason ?? null,
+      note: entry.note ?? item.note ?? null,
+    };
+
+    if (hasItemChanged(updated, item)) {
+      hasRestoredChanges = true;
+    }
+    return updated;
+  });
+
+  return { mergedItems, hasRestoredChanges };
+};
+
 export default function StockOpnameDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -98,6 +185,8 @@ export default function StockOpnameDetailPage() {
   const [isMobileSelectionMode, setIsMobileSelectionMode] = useState(false);
   const [showMobileInListSearch, setShowMobileInListSearch] = useState(false);
   const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(new Set());
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [submittingAction, setSubmittingAction] = useState<'save' | 'submit' | null>(null);
 
   const addToast = ({ type, message }: { type: 'success' | 'error' | 'info'; message: string }) => {
     if (type === 'success') toast.success(message);
@@ -108,9 +197,54 @@ export default function StockOpnameDetailPage() {
   const addingInventoryIdsRef = useRef<Set<string>>(new Set());
   const selectAllDesktopRef = useRef<HTMLInputElement>(null);
   const selectAllMobileRef = useRef<HTMLInputElement>(null);
+  const isHydratedRef = useRef(false);
+  const opnameStatusRef = useRef<string | undefined>(undefined);
+  const itemsRef = useRef<UIStockOpnameItem[]>(items);
+  const originalItemsRef = useRef<UIStockOpnameItem[]>(originalItems);
+  itemsRef.current = items;
+  originalItemsRef.current = originalItems;
+
+  useEffect(() => {
+    opnameStatusRef.current = opname?.status;
+  }, [opname?.status]);
+
+  const applyServerSnapshot = useCallback(
+    (
+      opnameData: StockOpname | null,
+      itemsData: StockOpnameItem[] | null,
+      options?: { discardDraft?: boolean; notifyRestore?: boolean },
+    ) => {
+      if (opnameData) {
+        opnameStatusRef.current = opnameData.status;
+        if (opnameData.status !== 'draft') {
+          clearOpnameDraft(opnameId);
+        }
+      }
+
+      if (!itemsData) return;
+
+      const origSnapshot = structuredClone(itemsData) as UIStockOpnameItem[];
+      const canRestoreDraft =
+        !options?.discardDraft && (opnameData?.status ?? opnameStatusRef.current) === 'draft';
+      const draft = canRestoreDraft ? readOpnameDraft(opnameId) : null;
+      const { mergedItems, hasRestoredChanges } = mergeOpnameDraftItems(itemsData, draft);
+
+      setItems(mergedItems);
+      setOriginalItems(origSnapshot);
+      setHasChanges(hasRestoredChanges);
+      setSelectedIds(new Set());
+      setIsMobileSelectionMode(false);
+      setAutoSaveStatus('idle');
+
+      if (hasRestoredChanges && options?.notifyRestore) {
+        addToast({ type: 'info', message: 'Draft lokal sebelumnya dipulihkan' });
+      }
+    },
+    [opnameId],
+  );
 
   const fetchData = useCallback(
-    async (options?: { silent?: boolean; notify?: boolean }) => {
+    async (options?: { silent?: boolean; notify?: boolean; discardDraft?: boolean }) => {
       if (options?.silent) {
         setRefreshing(true);
       } else {
@@ -122,12 +256,13 @@ export default function StockOpnameDetailPage() {
         stockOpnameApi.getItems(opnameId),
       ]);
 
-      if (!opnameResult.error && opnameResult.data) {
-        setOpname(opnameResult.data);
-        if (opnameResult.data.gudang_id && typeof stockOpnameApi.getUncountedItems === 'function') {
+      const fetchedOpname = !opnameResult.error && opnameResult.data ? opnameResult.data : null;
+      if (fetchedOpname) {
+        setOpname(fetchedOpname);
+        if (fetchedOpname.gudang_id && typeof stockOpnameApi.getUncountedItems === 'function') {
           void stockOpnameApi
             .getUncountedItems({
-              gudangId: opnameResult.data.gudang_id,
+              gudangId: fetchedOpname.gudang_id,
               opnameId,
               limit: 1,
               offset: 0,
@@ -141,12 +276,11 @@ export default function StockOpnameDetailPage() {
       } else if (opnameResult.error) {
         console.error('Error fetching opname:', opnameResult.error);
       }
+
       if (!itemsResult.error && itemsResult.data) {
-        setItems(itemsResult.data);
-        setOriginalItems(structuredClone(itemsResult.data));
-        setHasChanges(false);
-        setSelectedIds(new Set());
-        setIsMobileSelectionMode(false);
+        applyServerSnapshot(fetchedOpname, itemsResult.data, {
+          discardDraft: options?.discardDraft,
+        });
       } else if (itemsResult.error) {
         console.error('Error fetching items:', itemsResult.error);
       }
@@ -165,7 +299,7 @@ export default function StockOpnameDetailPage() {
         setLoading(false);
       }
     },
-    [opnameId],
+    [applyServerSnapshot, opnameId],
   );
 
   const handleRefreshClick = () => {
@@ -178,20 +312,23 @@ export default function StockOpnameDetailPage() {
 
   const confirmRefresh = () => {
     setShowConfirmRefresh(false);
-    void fetchData({ silent: true, notify: true });
+    clearOpnameDraft(opnameId);
+    void fetchData({ silent: true, notify: true, discardDraft: true });
   };
 
   useEffect(() => {
     let active = true;
+    isHydratedRef.current = false;
     Promise.all([stockOpnameApi.getById(opnameId), stockOpnameApi.getItems(opnameId)]).then(
       ([opnameResult, itemsResult]) => {
         if (!active) return;
-        if (!opnameResult.error && opnameResult.data) {
-          setOpname(opnameResult.data);
-          if (opnameResult.data.gudang_id && typeof stockOpnameApi.getUncountedItems === 'function') {
+        const fetchedOpname = !opnameResult.error && opnameResult.data ? opnameResult.data : null;
+        if (fetchedOpname) {
+          setOpname(fetchedOpname);
+          if (fetchedOpname.gudang_id && typeof stockOpnameApi.getUncountedItems === 'function') {
             void stockOpnameApi
               .getUncountedItems({
-                gudangId: opnameResult.data.gudang_id,
+                gudangId: fetchedOpname.gudang_id,
                 opnameId,
                 limit: 1,
                 offset: 0,
@@ -205,28 +342,62 @@ export default function StockOpnameDetailPage() {
         } else if (opnameResult.error) {
           console.error('Error fetching opname:', opnameResult.error);
         }
+
         if (!itemsResult.error && itemsResult.data) {
-          setItems(itemsResult.data);
-          setOriginalItems(structuredClone(itemsResult.data));
-          setHasChanges(false);
-          setSelectedIds(new Set());
+          applyServerSnapshot(fetchedOpname, itemsResult.data, { notifyRestore: true });
         } else if (itemsResult.error) {
           console.error('Error fetching items:', itemsResult.error);
         }
+
+        isHydratedRef.current = true;
         setLoading(false);
       },
     );
     return () => {
       active = false;
     };
-  }, [opnameId]);
+  }, [applyServerSnapshot, opnameId]);
 
-  const hasItemChanged = (item: UIStockOpnameItem, orig: UIStockOpnameItem | undefined) => {
-    return JSON.stringify(item) !== JSON.stringify(orig);
-  };
+  useEffect(() => {
+    if (!isHydratedRef.current || loading || !opname) return;
+
+    if (opname.status !== 'draft') {
+      clearOpnameDraft(opnameId);
+      return;
+    }
+
+    const originalById = new Map(originalItems.map((orig) => [orig.id, orig]));
+    const draftItems: Record<string, OpnameLocalDraftEntry> = {};
+
+    for (const item of items) {
+      if (hasItemChanged(item, originalById.get(item.id))) {
+        draftItems[item.id] = {
+          physical_stock: item.physical_stock,
+          reason: item.reason ?? null,
+          note: item.note ?? null,
+        };
+      }
+    }
+
+    if (Object.keys(draftItems).length === 0) {
+      clearOpnameDraft(opnameId);
+      return;
+    }
+
+    try {
+      const payload: OpnameLocalDraftPayload = {
+        items: draftItems,
+        updatedAt: new Date().toISOString(),
+      };
+      window.localStorage.setItem(getOpnameDraftStorageKey(opnameId), JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }, [items, originalItems, opname, opnameId, loading]);
 
   const updateItem = (itemId: string, field: string, value: string | number | null) => {
     if (opname?.status !== 'draft') return;
+    setAutoSaveStatus('idle');
     setItems((prev) => {
       const newItems = prev.map((item) => {
         if (item.id !== itemId) return item;
@@ -248,18 +419,25 @@ export default function StockOpnameDetailPage() {
     });
   };
 
-  const performSaveChanges = async () => {
-    const originalById = new Map(originalItems.map((orig) => [orig.id, orig]));
-    const changedFlags = await processInChunks(items, (item) =>
+  const performSaveChanges = async (options?: { silent?: boolean }) => {
+    const currentItems = itemsRef.current;
+    const currentOriginals = originalItemsRef.current;
+    const originalById = new Map(currentOriginals.map((orig) => [orig.id, orig]));
+    const changedFlags = await processInChunks(currentItems, (item) =>
       hasItemChanged(item, originalById.get(item.id)),
     );
-    const changedItems = items.filter((_, index) => changedFlags[index]);
+    const changedItems = currentItems.filter((_, index) => changedFlags[index]);
 
     if (changedItems.length === 0) {
       return true;
     }
 
-    setSaveProgress({ current: 0, total: changedItems.length });
+    if (options?.silent) {
+      setAutoSaveStatus('saving');
+    } else {
+      setSubmittingAction('save');
+      setSaveProgress({ current: 0, total: changedItems.length });
+    }
 
     try {
       const changedPayload = await processInChunks(changedItems, (item) => {
@@ -282,7 +460,9 @@ export default function StockOpnameDetailPage() {
         if (bulkRes.error) {
           throw bulkRes.error;
         }
-        setSaveProgress({ current: changedPayload.length, total: changedPayload.length });
+        if (!options?.silent) {
+          setSaveProgress({ current: changedPayload.length, total: changedPayload.length });
+        }
       } else {
         for (let start = 0; start < changedPayload.length; start += SAVE_BATCH_SIZE) {
           const batch = changedPayload.slice(start, start + SAVE_BATCH_SIZE);
@@ -291,36 +471,96 @@ export default function StockOpnameDetailPage() {
             throw bulkRes.error;
           }
           const processedCount = Math.min(start + batch.length, changedPayload.length);
-          setSaveProgress({ current: processedCount, total: changedPayload.length });
+          if (!options?.silent) {
+            setSaveProgress({ current: processedCount, total: changedPayload.length });
+          }
           if (processedCount < changedPayload.length) {
             await yieldToMain();
           }
         }
       }
 
-      const normalizedItems = await processInChunks(items, (item) => ({
-        ...item,
-        physical_stock:
-          item.physical_stock === '' || isNaN(Number(item.physical_stock))
-            ? 0
-            : Number(item.physical_stock),
-      }));
+      const savedById = new Map(changedPayload.map((p) => [p.id, p]));
+      const nextOriginalItems = currentOriginals.map((orig) => {
+        const saved = savedById.get(orig.id);
+        if (!saved) return orig;
+        return {
+          ...orig,
+          physical_stock: saved.physical_stock,
+          difference: saved.physical_stock - orig.system_stock,
+          reason: saved.reason ?? null,
+          note: saved.note ?? null,
+        };
+      });
 
-      setItems(normalizedItems);
-      setOriginalItems(structuredClone(normalizedItems));
-      setHasChanges(false);
-      setIsMobileSheetOpen(false);
-      addToast({ type: 'success', message: 'Perubahan berhasil disimpan' });
-      setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
+      const nextOriginalById = new Map(nextOriginalItems.map((orig) => [orig.id, orig]));
+      const latestItems = itemsRef.current.map((item) => {
+        const saved = savedById.get(item.id);
+        if (!options?.silent && saved && item.physical_stock === '') {
+          return {
+            ...item,
+            physical_stock: saved.physical_stock,
+            difference: saved.physical_stock - item.system_stock,
+          };
+        }
+        return item;
+      });
+
+      if (!options?.silent) {
+        setItems(latestItems);
+      }
+
+      const stillHasChanges = latestItems.some((it) =>
+        hasItemChanged(it, nextOriginalById.get(it.id)),
+      );
+
+      setOriginalItems(nextOriginalItems);
+      setHasChanges(stillHasChanges);
+      if (!stillHasChanges) {
+        clearOpnameDraft(opnameId);
+      }
+      setAutoSaveStatus(stillHasChanges ? 'idle' : 'saved');
+
+      if (!options?.silent) {
+        setIsMobileSheetOpen(false);
+        addToast({ type: 'success', message: 'Perubahan berhasil disimpan' });
+        setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
+      }
       return true;
     } catch (error) {
-      addToast({ type: 'error', message: 'Gagal menyimpan perubahan' });
-      setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
+      setAutoSaveStatus('error');
+      if (!options?.silent) {
+        addToast({ type: 'error', message: 'Gagal menyimpan perubahan' });
+        setTimeout(() => setSaveProgress({ current: 0, total: 0 }), 500);
+      }
       return false;
+    } finally {
+      if (!options?.silent) {
+        setSubmittingAction(null);
+      }
     }
   };
 
-  const saveChanges = () => runWithLock(performSaveChanges);
+  useEffect(() => {
+    if (!isHydratedRef.current || loading || !opname || opname.status !== 'draft') {
+      return;
+    }
+    if (!hasChanges || saving) {
+      return;
+    }
+    if (items.some((item) => item.physical_stock === '')) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void runWithLock(() => performSaveChanges({ silent: true }));
+    }, 1500);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, originalItems, hasChanges, opname, loading, saving]);
+
+  const saveChanges = () => runWithLock(() => performSaveChanges());
 
   const discardChanges = () => {
     setItems(structuredClone(originalItems));
@@ -329,6 +569,8 @@ export default function StockOpnameDetailPage() {
     setIsMobileSelectionMode(false);
     setShowConfirmDiscard(false);
     setIsMobileSheetOpen(false);
+    setAutoSaveStatus('idle');
+    clearOpnameDraft(opnameId);
     addToast({ type: 'info', message: 'Perubahan dibatalkan' });
   };
 
@@ -456,13 +698,19 @@ export default function StockOpnameDetailPage() {
         if (!saved) return;
       }
 
-      const result = await stockOpnameApi.submitForApproval(opnameId);
-      if (result.error) {
-        addToast({ type: 'error', message: result.error.message });
-      } else {
-        setIsMobileSheetOpen(false);
-        addToast({ type: 'success', message: 'Stock Opname berhasil dikirim untuk approval' });
-        fetchData();
+      setSubmittingAction('submit');
+      try {
+        const result = await stockOpnameApi.submitForApproval(opnameId);
+        if (result.error) {
+          addToast({ type: 'error', message: result.error.message });
+        } else {
+          setIsMobileSheetOpen(false);
+          clearOpnameDraft(opnameId);
+          addToast({ type: 'success', message: 'Stock Opname berhasil dikirim untuk approval' });
+          fetchData({ discardDraft: true });
+        }
+      } finally {
+        setSubmittingAction(null);
       }
     });
   };
@@ -610,6 +858,7 @@ export default function StockOpnameDetailPage() {
       return;
     }
 
+    setAutoSaveStatus('idle');
     setItems((prev) => {
       const nextItems = prev.map((item) => {
         if (!selectedIds.has(item.id) || item.difference === 0) return item;
@@ -747,6 +996,23 @@ export default function StockOpnameDetailPage() {
                 <Badge variant={statusBadgeVariant[opname?.status || 'draft']} size="sm">
                   {statusLabels[opname?.status || 'draft']}
                 </Badge>
+                {isDraft && autoSaveStatus === 'saving' && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                    <IconLoader2 size={12} className="animate-spin" />
+                    Menyimpan otomatis...
+                  </span>
+                )}
+                {isDraft && autoSaveStatus === 'saved' && !hasChanges && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    <IconCheck size={12} />
+                    Tersimpan
+                  </span>
+                )}
+                {isDraft && autoSaveStatus === 'error' && hasChanges && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                    Tersimpan lokal
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -791,15 +1057,15 @@ export default function StockOpnameDetailPage() {
               )}
               {hasChanges && (
                 <Button onClick={saveChanges} disabled={saving}>
-                  {saving ? (
+                  {submittingAction === 'save' ? (
                     <IconLoader2 size={20} className="animate-spin" />
                   ) : (
                     <IconDeviceFloppy size={20} />
                   )}
                   <span>
-                    {saving && saveProgress.total > 0
+                    {submittingAction === 'save' && saveProgress.total > 0
                       ? `Menyimpan (${saveProgress.current}/${saveProgress.total})...`
-                      : saving
+                      : submittingAction === 'save'
                         ? 'Menyimpan...'
                         : 'Simpan'}
                   </span>
@@ -811,7 +1077,7 @@ export default function StockOpnameDetailPage() {
                 className="shadow-brand"
               >
                 <IconSend size={20} />
-                <span>{saving ? 'Mengirim...' : 'Submit'}</span>
+                <span>{submittingAction === 'submit' ? 'Mengirim...' : 'Submit'}</span>
               </Button>
             </>
           )}
@@ -904,11 +1170,19 @@ export default function StockOpnameDetailPage() {
             </div>
             <div className="min-w-0">
               <p className="mb-0.5 truncate text-[11px] leading-tight font-medium text-neutral-500 dark:text-neutral-400">
-                {isDraft && hasChanges
-                  ? 'Perubahan belum disimpan'
-                  : coverageSummary
-                    ? `${coverageSummary.counted_count}/${coverageSummary.total_eligible} terhitung`
-                    : statusLabels[opname?.status || 'draft']}
+                {isDraft && autoSaveStatus === 'saving'
+                  ? 'Menyimpan otomatis...'
+                  : isDraft && autoSaveStatus === 'error' && hasChanges
+                    ? 'Tersimpan lokal (belum tersinkron)'
+                    : isDraft && hasChanges
+                      ? 'Perubahan belum disimpan'
+                      : isDraft && autoSaveStatus === 'saved'
+                        ? coverageSummary
+                          ? `Tersimpan • ${coverageSummary.counted_count}/${coverageSummary.total_eligible} terhitung`
+                          : 'Semua perubahan tersimpan'
+                        : coverageSummary
+                          ? `${coverageSummary.counted_count}/${coverageSummary.total_eligible} terhitung`
+                          : statusLabels[opname?.status || 'draft']}
               </p>
               <div className="flex items-center gap-2">
                 <span className="text-base leading-tight font-black text-neutral-900 tabular-nums dark:text-white">
@@ -1635,13 +1909,13 @@ export default function StockOpnameDetailPage() {
                     disabled={saving}
                     className="flex-1 whitespace-nowrap"
                   >
-                    {saving ? (
+                    {submittingAction === 'save' ? (
                       <IconLoader2 size={16} className="animate-spin" />
                     ) : (
                       <IconDeviceFloppy size={16} />
                     )}
                     <span>
-                      {saving && saveProgress.total > 0
+                      {submittingAction === 'save' && saveProgress.total > 0
                         ? `Simpan (${saveProgress.current}/${saveProgress.total})`
                         : 'Simpan Draft'}
                     </span>
@@ -1655,12 +1929,12 @@ export default function StockOpnameDetailPage() {
                 disabled={saving}
                 className="shadow-brand w-full whitespace-nowrap"
               >
-                {saving ? (
+                {submittingAction === 'submit' ? (
                   <IconLoader2 size={18} className="animate-spin" />
                 ) : (
                   <IconSend size={18} />
                 )}
-                <span>{saving ? 'Mengirim...' : 'Submit untuk Approval'}</span>
+                <span>{submittingAction === 'submit' ? 'Mengirim...' : 'Submit untuk Approval'}</span>
               </Button>
             </div>
           )}

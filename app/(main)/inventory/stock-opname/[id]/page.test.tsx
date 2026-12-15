@@ -200,6 +200,7 @@ const baseOpname = {
 describe('StockOpnameDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: baseOpname,
       error: null,
@@ -823,5 +824,236 @@ describe('StockOpnameDetailPage', () => {
     await waitFor(() => {
       expect(stockOpnameApi.submitForApproval).toHaveBeenCalledWith('opname-1');
     });
+  });
+
+  it('persists physical_stock edits to localStorage and restores them when reopening draft opname', async () => {
+    const serverItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 34,
+        physical_stock: 34,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Kaos Kaki 10', kode_barcode: '001', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: serverItems,
+      error: null,
+    });
+    (stockOpnameApi.bulkUpdateItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { success: true, updated_count: 1 },
+      error: null,
+    });
+
+    const { unmount } = render(<StockOpnameDetailPage />);
+
+    const addQtyBtn = await screen.findByRole('button', {
+      name: 'Tambah stok fisik Kaos Kaki 10',
+    });
+    fireEvent.click(addQtyBtn);
+
+    await waitFor(() => {
+      const savedRaw = window.localStorage.getItem('stock_opname_draft_opname-1');
+      expect(savedRaw).toBeTruthy();
+      expect(JSON.parse(savedRaw!).items['item-1'].physical_stock).toBe(35);
+    });
+
+    // Simulate closing and reopening the page before saving to server
+    unmount();
+    render(<StockOpnameDetailPage />);
+
+    const restoredInputs = (await screen.findAllByDisplayValue('35')) as HTMLInputElement[];
+    expect(restoredInputs.length).toBeGreaterThanOrEqual(1);
+    expect(toast.info).toHaveBeenCalledWith('Draft lokal sebelumnya dipulihkan');
+
+    // Saving to server clears the localStorage draft
+    const [saveBtn] = screen.getAllByRole('button', { name: 'Simpan' });
+    await act(async () => {
+      fireEvent.click(saveBtn);
+    });
+
+    await waitFor(() => {
+      expect(stockOpnameApi.bulkUpdateItems).toHaveBeenCalledWith('opname-1', [
+        expect.objectContaining({ id: 'item-1', physical_stock: 35 }),
+      ]);
+      expect(window.localStorage.getItem('stock_opname_draft_opname-1')).toBeNull();
+    });
+  });
+
+  it('does not wipe existing localStorage draft while initial server fetch is still loading', async () => {
+    window.localStorage.setItem(
+      'stock_opname_draft_opname-1',
+      JSON.stringify({
+        items: {
+          'item-1': { physical_stock: 42, reason: 'salah_hitung', note: 'rak atas' },
+        },
+        updatedAt: '2026-12-15T06:00:00Z',
+      }),
+    );
+
+    let resolveItems!: (val: unknown) => void;
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveItems = resolve;
+        }),
+    );
+
+    render(<StockOpnameDetailPage />);
+
+    // While still loading, localStorage must remain intact
+    expect(window.localStorage.getItem('stock_opname_draft_opname-1')).toBeTruthy();
+
+    await act(async () => {
+      resolveItems({
+        data: [
+          {
+            id: 'item-1',
+            stock_opname_id: 'opname-1',
+            inventory_id: 'inv-1',
+            system_stock: 40,
+            physical_stock: 40,
+            difference: 0,
+            reason: null,
+            note: null,
+            adjusted: false,
+            created_at: '2026-12-14T00:00:00Z',
+            updated_at: '2026-12-14T00:00:00Z',
+            inventory: { nama_barang: 'Kaos Kaki 10', kode_barcode: '001', unit: 'pcs' },
+          },
+        ],
+        error: null,
+      });
+    });
+
+    expect((await screen.findAllByDisplayValue('42')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('+2').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('auto-saves physical_stock edits silently after debounce and clears localStorage draft', async () => {
+    const serverItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 10,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Kaos Kaki 10', kode_barcode: '001', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: serverItems,
+      error: null,
+    });
+    (stockOpnameApi.bulkUpdateItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { success: true, updated_count: 1 },
+      error: null,
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const addQtyBtn = await screen.findByRole('button', {
+      name: 'Tambah stok fisik Kaos Kaki 10',
+    });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(addQtyBtn);
+      expect(stockOpnameApi.bulkUpdateItems).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+
+      expect(stockOpnameApi.bulkUpdateItems).toHaveBeenCalledWith('opname-1', [
+        expect.objectContaining({ id: 'item-1', physical_stock: 11 }),
+      ]);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem('stock_opname_draft_opname-1')).toBeNull();
+      expect(screen.getByText('Tersimpan')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps localStorage draft intact when silent auto-save fails', async () => {
+    const serverItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 10,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Kaos Kaki 10', kode_barcode: '001', unit: 'pcs' },
+      },
+    ];
+
+    (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...baseOpname, status: 'draft' },
+      error: null,
+    });
+    (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: serverItems,
+      error: null,
+    });
+    (stockOpnameApi.bulkUpdateItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: null,
+      error: new Error('Network error'),
+    });
+
+    render(<StockOpnameDetailPage />);
+
+    const addQtyBtn = await screen.findByRole('button', {
+      name: 'Tambah stok fisik Kaos Kaki 10',
+    });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(addQtyBtn);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+
+      expect(stockOpnameApi.bulkUpdateItems).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem('stock_opname_draft_opname-1')).toBeTruthy();
+      expect(screen.getByText('Tersimpan lokal')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

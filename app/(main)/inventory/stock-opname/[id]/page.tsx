@@ -38,6 +38,7 @@ import TextareaInput from '@/components/ui/TextareaInput';
 import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs, Modal } from '@/components/ui';
 import { AdminOnly, RoleGuard } from '@/components/role';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
+import { useStockOpnameKeyboard } from './_hooks/useStockOpnameKeyboard';
 
 const statusBadgeVariant: Record<string, 'warning' | 'info' | 'success' | 'danger' | 'default'> = {
   draft: 'warning',
@@ -187,6 +188,7 @@ export default function StockOpnameDetailPage() {
   const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(new Set());
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [submittingAction, setSubmittingAction] = useState<'save' | 'submit' | null>(null);
+  const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
 
   const addToast = ({ type, message }: { type: 'success' | 'error' | 'info'; message: string }) => {
     if (type === 'success') toast.success(message);
@@ -195,6 +197,7 @@ export default function StockOpnameDetailPage() {
   };
   const addSearchRef = useRef<SharedBarcodeSearchRef>(null);
   const addingInventoryIdsRef = useRef<Set<string>>(new Set());
+  const deletingItemRef = useRef(false);
   const selectAllDesktopRef = useRef<HTMLInputElement>(null);
   const selectAllMobileRef = useRef<HTMLInputElement>(null);
   const isHydratedRef = useRef(false);
@@ -617,6 +620,7 @@ export default function StockOpnameDetailPage() {
         setOriginalItems((prev) =>
           prev.some((i) => i.id === newItem.id) ? prev : [newItem, ...prev],
         );
+        setSearchFilter('');
 
         // Auto focus ke input kuantitas barang yang baru ditambahkan (lewati saat scan kamera beruntun)
         if (!(meta?.source === 'camera' && meta.mode === 'continuous')) {
@@ -624,7 +628,6 @@ export default function StockOpnameDetailPage() {
         }
 
         if (result.alreadyExists) {
-          setSearchFilter('');
           const duplicateMsg = `${inventory.nama_barang} sudah ada di daftar opname`;
           addToast({ type: 'info', message: duplicateMsg });
           return {
@@ -652,43 +655,93 @@ export default function StockOpnameDetailPage() {
     }
   };
 
+  const focusSearchInput = useCallback(() => {
+    setSelectedRowIndex(null);
+    addSearchRef.current?.focus();
+  }, []);
+
+  const executeRemoveItem = useCallback(
+    async (
+      targetItem: UIStockOpnameItem,
+      options?: { fromKeyboard?: boolean; deletedIndex?: number },
+    ) => {
+      if (deletingItemRef.current) return;
+      deletingItemRef.current = true;
+      const itemId = targetItem.id;
+      const itemName = targetItem.inventory?.nama_barang || targetItem.inventory_id;
+
+      setDeletingItem(true);
+      try {
+        const res = await stockOpnameApi.deleteItem(itemId);
+        if (res?.error) {
+          addToast({
+            type: 'error',
+            message: res.error.message || 'Gagal menghapus barang dari daftar opname',
+          });
+          return;
+        }
+
+        const nextItems = itemsRef.current.filter((i) => i.id !== itemId);
+        const nextOriginalItems = originalItemsRef.current.filter((i) => i.id !== itemId);
+        const originalById = new Map(nextOriginalItems.map((orig) => [orig.id, orig]));
+
+        setItems(nextItems);
+        setOriginalItems(nextOriginalItems);
+        setHasChanges(nextItems.some((it) => hasItemChanged(it, originalById.get(it.id))));
+        setSelectedIds((prev) => {
+          if (!prev.has(itemId)) return prev;
+          const next = new Set(prev);
+          next.delete(itemId);
+          return next;
+        });
+
+        if (options?.fromKeyboard) {
+          const remainingFiltered = nextItems.filter((it) => {
+            if (!searchFilter) return true;
+            const search = searchFilter.toLowerCase();
+            return (
+              it.inventory?.nama_barang?.toLowerCase().includes(search) ||
+              it.inventory?.kode_barcode?.toLowerCase().includes(search)
+            );
+          });
+
+          if (remainingFiltered.length === 0) {
+            setSelectedRowIndex(null);
+            addSearchRef.current?.focus();
+          } else {
+            const nextIdx = Math.min(options.deletedIndex ?? 0, remainingFiltered.length - 1);
+            const nextTarget = remainingFiltered[nextIdx];
+            setSelectedRowIndex(nextIdx);
+            requestAnimationFrame(() => {
+              const nextEl = document.getElementById(
+                `input-phys-qty-desk-${nextTarget.id}`,
+              ) as HTMLInputElement | null;
+              if (nextEl) {
+                nextEl.scrollIntoView?.({ block: 'nearest' });
+                nextEl.focus();
+                nextEl.select?.();
+              }
+            });
+          }
+        } else {
+          setItemToDelete(null);
+        }
+
+        addToast({
+          type: 'success',
+          message: `${itemName} dihapus dari daftar opname`,
+        });
+      } finally {
+        deletingItemRef.current = false;
+        setDeletingItem(false);
+      }
+    },
+    [searchFilter],
+  );
+
   const confirmRemoveItem = async () => {
     if (!itemToDelete) return;
-    const itemId = itemToDelete.id;
-    const itemName = itemToDelete.inventory?.nama_barang || itemToDelete.inventory_id;
-
-    setDeletingItem(true);
-    try {
-      const res = await stockOpnameApi.deleteItem(itemId);
-      if (res?.error) {
-        addToast({
-          type: 'error',
-          message: res.error.message || 'Gagal menghapus barang dari daftar opname',
-        });
-        return;
-      }
-
-      const nextItems = items.filter((i) => i.id !== itemId);
-      const nextOriginalItems = originalItems.filter((i) => i.id !== itemId);
-      const originalById = new Map(nextOriginalItems.map((orig) => [orig.id, orig]));
-
-      setItems(nextItems);
-      setOriginalItems(nextOriginalItems);
-      setHasChanges(nextItems.some((it) => hasItemChanged(it, originalById.get(it.id))));
-      setSelectedIds((prev) => {
-        if (!prev.has(itemId)) return prev;
-        const next = new Set(prev);
-        next.delete(itemId);
-        return next;
-      });
-      setItemToDelete(null);
-      addToast({
-        type: 'success',
-        message: `${itemName} dihapus dari daftar opname`,
-      });
-    } finally {
-      setDeletingItem(false);
-    }
+    await executeRemoveItem(itemToDelete);
   };
 
   const handleSubmit = async () => {
@@ -768,6 +821,58 @@ export default function StockOpnameDetailPage() {
         item.inventory?.kode_barcode?.toLowerCase().includes(search),
     );
   }, [items, searchFilter]);
+
+  useEffect(() => {
+    setSelectedRowIndex(null);
+  }, [searchFilter, activeTab, isEditable]);
+
+  useEffect(() => {
+    if (selectedRowIndex !== null && selectedRowIndex >= filteredItems.length) {
+      setSelectedRowIndex(filteredItems.length > 0 ? filteredItems.length - 1 : null);
+    }
+  }, [selectedRowIndex, filteredItems.length]);
+
+  const isAnyModalOpen =
+    showConfirmDiscard ||
+    showConfirmRefresh ||
+    showConfirmBulkDelete ||
+    Boolean(itemToDelete) ||
+    showRejectModal ||
+    isMobileSheetOpen;
+
+  const keyboardEnabled = !loading && isEditable && activeTab === 'items' && !isAnyModalOpen;
+
+  const handleClearSearchFilter = useCallback(() => setSearchFilter(''), []);
+  const handleRequestDiscard = useCallback(() => setShowConfirmDiscard(true), []);
+  const handleKeyboardInfoToast = useCallback((message: string) => {
+    toast.info(message);
+  }, []);
+  const handleDirectDeleteByKeyboard = useCallback(
+    (itemId: string, index: number) => {
+      const target = filteredItems[index];
+      if (!target || target.id !== itemId) return;
+      void executeRemoveItem(target, { fromKeyboard: true, deletedIndex: index });
+    },
+    [filteredItems, executeRemoveItem],
+  );
+
+  const { handleCellKeyDown } = useStockOpnameKeyboard({
+    filteredItems,
+    selectedIndex: selectedRowIndex,
+    setSelectedIndex: setSelectedRowIndex,
+    hasChanges,
+    saving,
+    deleting: deletingItem,
+    enabled: keyboardEnabled,
+    searchFilter,
+    focusSearchInput,
+    onClearSearchFilter: handleClearSearchFilter,
+    onRequestDiscard: handleRequestDiscard,
+    onSaveChanges: saveChanges,
+    onSubmit: handleSubmit,
+    onDirectDeleteItem: handleDirectDeleteByKeyboard,
+    onInfoToast: handleKeyboardInfoToast,
+  });
 
   const selectedVisibleCount = useMemo(
     () => filteredItems.filter((i) => selectedIds.has(i.id)).length,
@@ -1046,39 +1151,65 @@ export default function StockOpnameDetailPage() {
           {isDraft && (
             <>
               {hasChanges && (
-                <Button
-                  variant="secondary"
-                  onClick={() => setShowConfirmDiscard(true)}
-                  disabled={saving}
-                >
-                  <IconRefresh size={20} />
-                  <span>Batal</span>
-                </Button>
+                <div className="group relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-bold text-neutral-600 group-hover:block sm:block dark:bg-neutral-700 dark:text-neutral-300"
+                  >
+                    F6
+                  </span>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setShowConfirmDiscard(true)}
+                    disabled={saving}
+                    aria-keyshortcuts="F6"
+                  >
+                    <IconRefresh size={20} />
+                    <span>Batal</span>
+                  </Button>
+                </div>
               )}
               {hasChanges && (
-                <Button onClick={saveChanges} disabled={saving}>
-                  {submittingAction === 'save' ? (
-                    <IconLoader2 size={20} className="animate-spin" />
-                  ) : (
-                    <IconDeviceFloppy size={20} />
-                  )}
-                  <span>
-                    {submittingAction === 'save' && saveProgress.total > 0
-                      ? `Menyimpan (${saveProgress.current}/${saveProgress.total})...`
-                      : submittingAction === 'save'
-                        ? 'Menyimpan...'
-                        : 'Simpan'}
+                <div className="group relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-bold text-neutral-600 group-hover:block sm:block dark:bg-neutral-700 dark:text-neutral-300"
+                  >
+                    F8
                   </span>
-                </Button>
+                  <Button onClick={saveChanges} disabled={saving} aria-keyshortcuts="F8">
+                    {submittingAction === 'save' ? (
+                      <IconLoader2 size={20} className="animate-spin" />
+                    ) : (
+                      <IconDeviceFloppy size={20} />
+                    )}
+                    <span>
+                      {submittingAction === 'save' && saveProgress.total > 0
+                        ? `Menyimpan (${saveProgress.current}/${saveProgress.total})...`
+                        : submittingAction === 'save'
+                          ? 'Menyimpan...'
+                          : 'Simpan'}
+                    </span>
+                  </Button>
+                </div>
               )}
-              <Button
-                onClick={handleSubmit}
-                disabled={saving}
-                className="shadow-brand"
-              >
-                <IconSend size={20} />
-                <span>{submittingAction === 'submit' ? 'Mengirim...' : 'Submit'}</span>
-              </Button>
+              <div className="group relative">
+                <span
+                  aria-hidden="true"
+                  className="bg-brand-200 dark:bg-brand-900 text-brand-700 dark:text-brand-300 pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded px-1.5 py-0.5 text-[10px] font-bold group-hover:block sm:block"
+                >
+                  F9
+                </span>
+                <Button
+                  onClick={handleSubmit}
+                  disabled={saving}
+                  className="shadow-brand"
+                  aria-keyshortcuts="F9"
+                >
+                  <IconSend size={20} />
+                  <span>{submittingAction === 'submit' ? 'Mengirim...' : 'Submit'}</span>
+                </Button>
+              </div>
             </>
           )}
           {isPending && (
@@ -1245,7 +1376,11 @@ export default function StockOpnameDetailPage() {
         <>
       {isDraft && (
         <div className="sticky top-2 z-30 mb-4 flex flex-col gap-3 rounded-2xl border border-neutral-200/70 bg-white/85 p-2 shadow-sm backdrop-blur-xl lg:top-[72px] lg:z-40 lg:mb-6 lg:flex-row lg:gap-4 lg:border-white/40 lg:bg-white/70 dark:border-neutral-800/80 dark:bg-neutral-900/80 lg:dark:border-white/10 lg:dark:bg-neutral-900/60">
-          <div className="relative max-w-xl flex-1">
+          <div
+            data-opname-search
+            onFocusCapture={() => setSelectedRowIndex(null)}
+            className="relative max-w-xl flex-1"
+          >
             <SharedBarcodeSearch
               ref={addSearchRef}
               onItemSelected={addItemToOpname}
@@ -1267,7 +1402,7 @@ export default function StockOpnameDetailPage() {
 
           <div className="hidden w-full gap-2 lg:mt-0 lg:ml-auto lg:flex lg:w-auto">
             {items.length > 0 && (
-              <div className="relative max-w-md flex-1">
+              <div data-opname-filter className="relative max-w-md flex-1">
                 <div className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400">
                   <IconSearch size={18} />
                 </div>
@@ -1275,6 +1410,7 @@ export default function StockOpnameDetailPage() {
                   type="text"
                   placeholder="Cari di dalam daftar..."
                   value={searchFilter}
+                  onFocus={() => setSelectedRowIndex(null)}
                   onChange={(e) => setSearchFilter(e.target.value)}
                   className="focus:ring-brand-500 w-full rounded-lg border border-neutral-200 bg-white py-2 pr-4 pl-10 focus:ring-2 focus:outline-none focus:ring-inset dark:border-neutral-700 dark:bg-neutral-900"
                 />
@@ -1313,19 +1449,32 @@ export default function StockOpnameDetailPage() {
               Scan barcode atau cari nama barang untuk mulai melakukan perhitungan stok fisik.
             </p>
             {isDraft && (
-              <Button
-                onClick={() => {
-                  if (addSearchRef.current?.openCameraScanner) {
-                    addSearchRef.current.openCameraScanner();
-                  } else {
-                    addSearchRef.current?.focus();
-                  }
-                }}
-                className="shadow-brand h-12 rounded-xl px-6"
-              >
-                <IconBarcode size={20} className="mr-2" />
-                Mulai Scan Barang
-              </Button>
+              <>
+                <Button
+                  onClick={() => {
+                    if (addSearchRef.current?.openCameraScanner) {
+                      addSearchRef.current.openCameraScanner();
+                    } else {
+                      addSearchRef.current?.focus();
+                    }
+                  }}
+                  className="shadow-brand h-12 rounded-xl px-6"
+                >
+                  <IconBarcode size={20} className="mr-2" />
+                  Mulai Scan Barang
+                </Button>
+                <p className="mt-6 hidden rounded-xl border border-neutral-200/50 bg-neutral-100/80 px-4 py-2.5 text-xs text-neutral-400 sm:text-sm lg:block dark:border-neutral-800/50 dark:bg-neutral-900/80">
+                  <span className="font-semibold text-neutral-500 dark:text-neutral-300">
+                    Shortcut:
+                  </span>{' '}
+                  Tekan <kbd className="font-mono font-semibold">/</kbd> (Scan/Cari),{' '}
+                  <kbd className="font-mono font-semibold">F2</kbd> (Stok Fisik),{' '}
+                  <kbd className="font-mono font-semibold">F3</kbd> (Alasan),{' '}
+                  <kbd className="font-mono font-semibold">F4</kbd> (Catatan),{' '}
+                  <kbd className="font-mono font-semibold">F8</kbd> (Simpan),{' '}
+                  <kbd className="font-mono font-semibold">F9</kbd> (Submit).
+                </p>
+              </>
             )}
           </div>
         ) : (
@@ -1652,6 +1801,7 @@ export default function StockOpnameDetailPage() {
               })}
             </div>
             <div
+              data-opname-table
               className="shadow-elevated animate-fade-in-up hidden overflow-x-auto rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:block dark:border-white/10 dark:bg-neutral-900/60"
               style={{ animationDelay: '100ms' }}
             >
@@ -1696,20 +1846,29 @@ export default function StockOpnameDetailPage() {
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {filteredItems.map((item, index) => {
                     const isSelected = selectedIds.has(item.id);
+                    const isRowActive = isEditable && selectedRowIndex === index;
+                    const itemDisplayName = item.inventory?.nama_barang || item.inventory_id;
                     return (
                       <tr
                         key={item.id}
+                        data-opname-row-index={index}
                         className={`${
                           index >= 15
                             ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_3.75rem] '
                             : ''
-                        }${isSelected ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''} transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
+                        }${
+                          isSelected
+                            ? 'bg-brand-50/40 dark:bg-brand-950/20'
+                            : isRowActive
+                              ? 'bg-brand-50/30 ring-brand-200/80 dark:bg-brand-900/20 dark:ring-brand-800/50 ring-1 ring-inset'
+                              : ''
+                        } transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/30`}
                       >
                         {isEditable && (
                           <td className="px-4 py-3">
                             <input
                               type="checkbox"
-                              aria-label={`Pilih ${item.inventory?.nama_barang || item.inventory_id}`}
+                              aria-label={`Pilih ${itemDisplayName}`}
                               checked={isSelected}
                               onChange={() => toggleSelectItem(item.id)}
                               className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300 dark:border-neutral-600 dark:bg-neutral-800"
@@ -1717,7 +1876,7 @@ export default function StockOpnameDetailPage() {
                           </td>
                         )}
                         <td className="px-4 py-3 text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                          {item.inventory?.nama_barang || item.inventory_id}
+                          {itemDisplayName}
                         </td>
                         <td className="px-4 py-3 text-right font-mono text-sm text-neutral-600 dark:text-neutral-300">
                           {item.system_stock}
@@ -1725,14 +1884,20 @@ export default function StockOpnameDetailPage() {
                         <td className="px-4 py-3 text-sm text-neutral-900 dark:text-neutral-100">
                           <input
                             id={`input-phys-qty-desk-${item.id}`}
+                            aria-label={`Stok fisik ${itemDisplayName}`}
                             type="number"
                             min={0}
                             value={item.physical_stock ?? ''}
-                            onFocus={(e) => e.target.select()}
+                            onFocus={(e) => {
+                              setSelectedRowIndex(index);
+                              e.target.select();
+                            }}
                             onKeyDown={(e) => {
                               if (['e', 'E', '+', '-'].includes(e.key)) {
                                 e.preventDefault();
+                                return;
                               }
+                              handleCellKeyDown(e, index, 'phys');
                             }}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -1775,7 +1940,11 @@ export default function StockOpnameDetailPage() {
                         </td>
                         <td className="px-4 py-3 text-sm text-neutral-900 dark:text-neutral-100">
                           <select
+                            id={`select-reason-desk-${item.id}`}
+                            aria-label={`Alasan selisih ${itemDisplayName}`}
                             value={item.reason || ''}
+                            onFocus={() => setSelectedRowIndex(index)}
+                            onKeyDown={(e) => handleCellKeyDown(e, index, 'reason')}
                             onChange={(e) => updateItem(item.id, 'reason', e.target.value || null)}
                             disabled={!isEditable || item.difference === 0}
                             className="focus:ring-brand-500 w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm shadow-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
@@ -1790,8 +1959,16 @@ export default function StockOpnameDetailPage() {
                         </td>
                         <td className="px-4 py-3 text-sm text-neutral-900 dark:text-neutral-100">
                           <input
+                            id={`input-note-desk-${item.id}`}
+                            data-opname-col="note"
+                            aria-label={`Catatan ${itemDisplayName}`}
                             type="text"
                             value={item.note || ''}
+                            onFocus={(e) => {
+                              setSelectedRowIndex(index);
+                              e.currentTarget.select();
+                            }}
+                            onKeyDown={(e) => handleCellKeyDown(e, index, 'note')}
                             onChange={(e) => updateItem(item.id, 'note', e.target.value)}
                             disabled={!isEditable}
                             className="focus:ring-brand-500 w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm shadow-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
@@ -1802,7 +1979,7 @@ export default function StockOpnameDetailPage() {
                           <td className="px-4 py-3 text-right text-sm">
                             <button
                               type="button"
-                              aria-label={`Hapus ${item.inventory?.nama_barang || item.inventory_id}`}
+                              aria-label={`Hapus ${itemDisplayName}`}
                               onClick={() => setItemToDelete(item)}
                               className="rounded-md p-1.5 text-rose-500 transition-colors hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-900/30"
                             >
@@ -1815,6 +1992,67 @@ export default function StockOpnameDetailPage() {
                   })}
                 </tbody>
               </table>
+              {isEditable && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200/60 bg-neutral-50/70 px-4 py-2.5 text-xs text-neutral-500 dark:border-neutral-800/60 dark:bg-neutral-900/50 dark:text-neutral-400">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-semibold text-neutral-600 dark:text-neutral-300">
+                      Shortcut:
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        /
+                      </kbd>{' '}
+                      Cari Barang
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        F2
+                      </kbd>{' '}
+                      Stok Fisik
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        F3
+                      </kbd>{' '}
+                      Alasan
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        F4
+                      </kbd>{' '}
+                      Catatan
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        ↑↓
+                      </kbd>{' '}
+                      /{' '}
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        Tab
+                      </kbd>{' '}
+                      Pindah Sel
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        Enter
+                      </kbd>{' '}
+                      Scan
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        Del
+                      </kbd>{' '}
+                      Hapus Baris
+                    </span>
+                    <span>
+                      <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
+                        Esc
+                      </kbd>{' '}
+                      Keluar
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           </>
         )}

@@ -86,32 +86,51 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
 }));
 
 vi.mock('@/components/inventory/SharedBarcodeSearch', () => ({
-  SharedBarcodeSearch: ({
-    onItemSelected,
-  }: {
-    onItemSelected?: (item: {
-      id: string;
-      nama_barang: string;
-      kode_barcode: string;
-      unit: string;
-    }) => void;
-  }) => (
-    <div data-testid="barcode-search">
-      <button
-        type="button"
-        onClick={() =>
-          onItemSelected?.({
-            id: 'inv-dup',
-            nama_barang: 'Gula Pasir',
-            kode_barcode: '123',
-            unit: 'kg',
-          })
-        }
-      >
-        Pilih Barang Duplikat
-      </button>
-    </div>
-  ),
+  SharedBarcodeSearch: React.forwardRef(function MockSharedBarcodeSearch(
+    {
+      onItemSelected,
+    }: {
+      onItemSelected?: (item: {
+        id: string;
+        nama_barang: string;
+        kode_barcode: string;
+        unit: string;
+      }) => void;
+    },
+    ref: React.Ref<{ clearInput: () => void; focus: () => void }>,
+  ) {
+    const inputRef = React.useRef<HTMLInputElement>(null);
+    React.useImperativeHandle(ref, () => ({
+      clearInput: () => {
+        if (inputRef.current) inputRef.current.value = '';
+      },
+      focus: () => {
+        inputRef.current?.focus();
+      },
+    }));
+    return (
+      <div data-testid="barcode-search">
+        <input
+          ref={inputRef}
+          data-testid="barcode-search-input"
+          aria-label="Scan barcode atau cari barang"
+        />
+        <button
+          type="button"
+          onClick={() =>
+            onItemSelected?.({
+              id: 'inv-dup',
+              nama_barang: 'Gula Pasir',
+              kode_barcode: '123',
+              unit: 'kg',
+            })
+          }
+        >
+          Pilih Barang Duplikat
+        </button>
+      </div>
+    );
+  }),
 }));
 
 vi.mock('@/components/ui/Portal', () => ({
@@ -1055,5 +1074,255 @@ describe('StockOpnameDetailPage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('Keyboard navigation and shortcuts', () => {
+    const keyboardItems = [
+      {
+        id: 'item-1',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-1',
+        system_stock: 10,
+        physical_stock: 10,
+        difference: 0,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Barang Satu', kode_barcode: '001', unit: 'pcs' },
+      },
+      {
+        id: 'item-2',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-2',
+        system_stock: 20,
+        physical_stock: 18,
+        difference: -2,
+        reason: null,
+        note: 'selisih rak',
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Barang Dua', kode_barcode: '002', unit: 'pcs' },
+      },
+      {
+        id: 'item-3',
+        stock_opname_id: 'opname-1',
+        inventory_id: 'inv-3',
+        system_stock: 5,
+        physical_stock: 7,
+        difference: 2,
+        reason: null,
+        note: null,
+        adjusted: false,
+        created_at: '2026-12-14T00:00:00Z',
+        updated_at: '2026-12-14T00:00:00Z',
+        inventory: { nama_barang: 'Barang Tiga', kode_barcode: '003', unit: 'pcs' },
+      },
+    ];
+
+    const setupDraftWithItems = async (customItems = keyboardItems) => {
+      (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { ...baseOpname, status: 'draft' },
+        error: null,
+      });
+      (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: customItems,
+        error: null,
+      });
+      render(<StockOpnameDetailPage />);
+      await screen.findByLabelText('Stok fisik Barang Satu');
+    };
+
+    it('supports F2/F3/F4 focus jumps, ArrowUp/ArrowDown row navigation, Tab across cells, Enter to search, and Escape to clear', async () => {
+      await setupDraftWithItems();
+
+      const phys1 = screen.getByLabelText('Stok fisik Barang Satu') as HTMLInputElement;
+      const note1 = screen.getByLabelText('Catatan Barang Satu') as HTMLInputElement;
+      const phys2 = screen.getByLabelText('Stok fisik Barang Dua') as HTMLInputElement;
+      const reason2 = screen.getByLabelText('Alasan selisih Barang Dua') as HTMLSelectElement;
+      const note2 = screen.getByLabelText('Catatan Barang Dua') as HTMLInputElement;
+      const reason3 = screen.getByLabelText('Alasan selisih Barang Tiga') as HTMLSelectElement;
+      const searchInput = screen.getByTestId('barcode-search-input') as HTMLInputElement;
+
+      // F2 focuses first row physical stock
+      fireEvent.keyDown(document.body, { key: 'F2', code: 'F2' });
+      expect(document.activeElement).toBe(phys1);
+
+      // ArrowDown moves to row 2 physical stock without mutating value
+      fireEvent.keyDown(phys1, { key: 'ArrowDown', code: 'ArrowDown' });
+      expect(document.activeElement).toBe(phys2);
+      expect(phys1.value).toBe('10');
+
+      // ArrowUp moves back to row 1 physical stock
+      fireEvent.keyDown(phys2, { key: 'ArrowUp', code: 'ArrowUp' });
+      expect(document.activeElement).toBe(phys1);
+
+      // Tab from row 1 phys skips disabled reason (difference === 0) and goes to note
+      fireEvent.keyDown(phys1, { key: 'Tab', code: 'Tab' });
+      expect(document.activeElement).toBe(note1);
+
+      // Tab from row 1 note moves to row 2 phys, then reason, then note
+      fireEvent.keyDown(note1, { key: 'Tab', code: 'Tab' });
+      expect(document.activeElement).toBe(phys2);
+
+      fireEvent.keyDown(phys2, { key: 'Tab', code: 'Tab' });
+      expect(document.activeElement).toBe(reason2);
+
+      // ArrowDown on reason skips rows without difference (item-1 if reverse) and moves between item-2 & item-3
+      fireEvent.keyDown(reason2, { key: 'ArrowDown', code: 'ArrowDown' });
+      expect(document.activeElement).toBe(reason3);
+      fireEvent.keyDown(reason3, { key: 'ArrowUp', code: 'ArrowUp' });
+      expect(document.activeElement).toBe(reason2);
+
+      // Shift+Tab moves back to phys2
+      fireEvent.keyDown(reason2, { key: 'Tab', code: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(phys2);
+
+      // F4 jumps to note on active row (row 2)
+      fireEvent.keyDown(document.body, { key: 'F4', code: 'F4' });
+      expect(document.activeElement).toBe(note2);
+
+      // Enter returns focus to barcode search
+      fireEvent.keyDown(note2, { key: 'Enter', code: 'Enter' });
+      expect(document.activeElement).toBe(searchInput);
+
+      // F3 from outside table skips row 1 (no diff) and focuses row 2 reason
+      fireEvent.keyDown(document.body, { key: 'F3', code: 'F3' });
+      expect(document.activeElement).toBe(reason2);
+
+      // Escape blurs active table cell
+      fireEvent.keyDown(reason2, { key: 'Escape', code: 'Escape' });
+      expect(document.activeElement).not.toBe(reason2);
+
+      // Slash outside inputs focuses barcode search
+      fireEvent.keyDown(document.body, { key: '/', code: 'Slash' });
+      expect(document.activeElement).toBe(searchInput);
+    });
+
+    it('shows info toast on F3 when no item has discrepancy', async () => {
+      await setupDraftWithItems([keyboardItems[0]]);
+
+      fireEvent.keyDown(document.body, { key: 'F3', code: 'F3' });
+      expect(toast.info).toHaveBeenCalledWith(
+        'Tidak ada barang berselisih untuk diisi alasannya',
+      );
+    });
+
+    it('handles F6 discard modal, F8 save draft, and F9 submit (ignoring key repeat)', async () => {
+      (stockOpnameApi.bulkUpdateItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { success: true, updated_count: 1 },
+        error: null,
+      });
+      (stockOpnameApi.submitForApproval as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { success: true },
+        error: null,
+      });
+
+      await setupDraftWithItems();
+
+      // F8 with no changes shows info toast
+      fireEvent.keyDown(document.body, { key: 'F8', code: 'F8' });
+      expect(toast.info).toHaveBeenCalledWith('Semua perubahan sudah tersimpan');
+      expect(stockOpnameApi.bulkUpdateItems).not.toHaveBeenCalled();
+
+      // Edit physical stock of row 1
+      const phys1 = screen.getByLabelText('Stok fisik Barang Satu') as HTMLInputElement;
+      fireEvent.change(phys1, { target: { value: '12' } });
+
+      // F6 opens discard confirm dialog
+      fireEvent.keyDown(document.body, { key: 'F6', code: 'F6' });
+      expect(screen.getByRole('dialog', { name: 'Batalkan Perubahan' })).toBeTruthy();
+
+      // Close discard modal so shortcuts re-enable
+      fireEvent.click(screen.getByRole('button', { name: 'Tidak, Tetap' }));
+      expect(screen.queryByRole('dialog', { name: 'Batalkan Perubahan' })).toBeNull();
+
+      // F8 saves changes
+      await act(async () => {
+        fireEvent.keyDown(document.body, { key: 'F8', code: 'F8' });
+      });
+      await waitFor(() => {
+        expect(stockOpnameApi.bulkUpdateItems).toHaveBeenCalledWith('opname-1', [
+          expect.objectContaining({ id: 'item-1', physical_stock: 12 }),
+        ]);
+      });
+
+      // F9 ignores repeat: true and submits once on normal press
+      fireEvent.keyDown(document.body, { key: 'F9', code: 'F9', repeat: true });
+      expect(stockOpnameApi.submitForApproval).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.keyDown(document.body, { key: 'F9', code: 'F9', repeat: false });
+      });
+      await waitFor(() => {
+        expect(stockOpnameApi.submitForApproval).toHaveBeenCalledWith('opname-1');
+      });
+    });
+
+    it('deletes active row directly on Delete in Stok Fisik without confirmation, but ignores Delete inside Catatan or search inputs', async () => {
+      (stockOpnameApi.deleteItem as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { success: true },
+        error: null,
+      });
+
+      await setupDraftWithItems();
+
+      const note1 = screen.getByLabelText('Catatan Barang Satu') as HTMLInputElement;
+      const phys1 = screen.getByLabelText('Stok fisik Barang Satu') as HTMLInputElement;
+      const searchInput = screen.getByTestId('barcode-search-input') as HTMLInputElement;
+
+      // Delete inside Catatan should NOT delete item
+      await act(async () => {
+        note1.focus();
+      });
+      fireEvent.keyDown(note1, { key: 'Delete', code: 'Delete' });
+      expect(stockOpnameApi.deleteItem).not.toHaveBeenCalled();
+
+      // Delete inside search input should NOT delete item
+      await act(async () => {
+        searchInput.focus();
+      });
+      fireEvent.keyDown(searchInput, { key: 'Delete', code: 'Delete' });
+      expect(stockOpnameApi.deleteItem).not.toHaveBeenCalled();
+
+      // Delete inside Stok Fisik directly deletes item without ConfirmDialog
+      await act(async () => {
+        phys1.focus();
+      });
+      await act(async () => {
+        fireEvent.keyDown(phys1, { key: 'Delete', code: 'Delete' });
+      });
+
+      expect(screen.queryByRole('dialog', { name: 'Hapus Barang' })).toBeNull();
+      expect(stockOpnameApi.deleteItem).toHaveBeenCalledWith('item-1');
+      expect(toast.success).toHaveBeenCalledWith('Barang Satu dihapus dari daftar opname');
+    });
+
+    it('disables table shortcuts on non-draft status and when switching to Belum Diopname tab', async () => {
+      await setupDraftWithItems();
+
+      // Switch to Belum Diopname tab -> F2 does not focus table
+      fireEvent.click(screen.getByRole('button', { name: /Belum Diopname/i }));
+      fireEvent.keyDown(document.body, { key: 'F2', code: 'F2' });
+      expect(screen.queryByLabelText('Stok fisik Barang Satu')).toBeNull();
+
+      // Non-draft opname (pending) -> F2/F9 do not trigger draft actions
+      (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { ...baseOpname, status: 'pending' },
+        error: null,
+      });
+      (stockOpnameApi.getItems as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: keyboardItems,
+        error: null,
+      });
+
+      render(<StockOpnameDetailPage />);
+      const pendingInputs = await screen.findAllByLabelText('Stok fisik Barang Satu');
+      const pendingPhys = pendingInputs[pendingInputs.length - 1];
+      fireEvent.keyDown(document.body, { key: 'F2', code: 'F2' });
+      expect(document.activeElement).not.toBe(pendingPhys);
+    });
   });
 });

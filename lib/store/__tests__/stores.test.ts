@@ -301,5 +301,78 @@ describe('useTransferStore & useBulkPrintStore', () => {
       useBulkPrintStore.getState().reset();
       expect(useBulkPrintStore.getState().items).toHaveLength(0);
     });
+
+    it('strips purchase CartItem fields such as lineId so updateQty and removeItem work', () => {
+      const cartItemPayload = {
+        ...mockPrintItem({ id: 'inv-purch-1', diskon: 0 }),
+        lineId: 'inv-purch-1:1734000000000:1',
+        pembelian_item_id: 'pi-1',
+        diskon_persen: 10,
+        diskon_mode: 'persen',
+        harga_final: 2700,
+        subtotal: 5400,
+      };
+
+      useBulkPrintStore.getState().addItem(cartItemPayload as unknown as InventoryItem, 3);
+      const stored = useBulkPrintStore.getState().items[0] as unknown as Record<string, unknown>;
+
+      expect(stored.qty).toBe(3);
+      expect(stored.lineId).toBeUndefined();
+      expect(stored.pembelian_item_id).toBeUndefined();
+      expect(stored.diskon_persen).toBeUndefined();
+      expect(stored.diskon_mode).toBeUndefined();
+      expect(stored.harga_final).toBeUndefined();
+      expect(stored.subtotal).toBeUndefined();
+
+      useBulkPrintStore.getState().updateQty('inv-purch-1', 9);
+      expect(useBulkPrintStore.getState().items[0].qty).toBe(9);
+
+      useBulkPrintStore.getState().removeItem('inv-purch-1');
+      expect(useBulkPrintStore.getState().items).toHaveLength(0);
+    });
+
+    it('supports updateQty and removeItem by lineId fallback and strips lineId during persist migration', async () => {
+      useBulkPrintStore.setState({
+        items: [
+          {
+            ...mockPrintItem({ id: 'inv-legacy' }),
+            qty: 2,
+            lineId: 'inv-legacy:1734000000000:9',
+          } as unknown as ReturnType<typeof useBulkPrintStore.getState>['items'][number],
+        ],
+      });
+
+      useBulkPrintStore.getState().updateQty('inv-legacy:1734000000000:9', 6);
+      expect(useBulkPrintStore.getState().items[0].qty).toBe(6);
+
+      useBulkPrintStore.getState().removeItem('inv-legacy:1734000000000:9');
+      expect(useBulkPrintStore.getState().items).toHaveLength(0);
+
+      localStorage.setItem(
+        'bulk-print-draft-storage',
+        JSON.stringify({
+          state: {
+            items: [
+              {
+                ...mockPrintItem({ id: 'inv-migrated' }),
+                qty: 4,
+                lineId: 'inv-migrated:old:1',
+                harga_final: 3000,
+                subtotal: 12000,
+              },
+            ],
+          },
+          version: 0,
+        }),
+      );
+
+      await useBulkPrintStore.persist.rehydrate();
+      const migrated = useBulkPrintStore.getState().items[0] as unknown as Record<string, unknown>;
+      expect(migrated.id).toBe('inv-migrated');
+      expect(migrated.qty).toBe(4);
+      expect(migrated.lineId).toBeUndefined();
+      expect(migrated.harga_final).toBeUndefined();
+      expect(migrated.subtotal).toBeUndefined();
+    });
   });
 });

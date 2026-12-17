@@ -1234,7 +1234,21 @@ function PembelianPageContent() {
                     resetBulkPrint();
                     lastPurchaseItems.forEach((item) => {
                       if (item.qty > 0) {
-                        addBulkPrintItem(item, item.qty);
+                        addBulkPrintItem(
+                          {
+                            id: item.id,
+                            kode_barcode: item.kode_barcode || item.barcode,
+                            barcode: item.barcode || item.kode_barcode,
+                            nama_barang: item.nama_barang,
+                            harga_jual: item.harga_jual,
+                            harga_beli_terakhir: item.harga_beli_terakhir ?? item.harga_beli ?? 0,
+                            diskon: 0,
+                            stok: item.stok ?? null,
+                            minimum_stock: item.minimum_stock ?? null,
+                            kategori: item.kategori ?? null,
+                          },
+                          item.qty,
+                        );
                       }
                     });
                     router.push('/bulk-print');

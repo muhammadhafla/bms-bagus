@@ -377,6 +377,28 @@ export interface PrintItem extends InventoryItem {
   qty: number;
 }
 
+const PURCHASE_ONLY_PRINT_KEYS = [
+  'lineId',
+  'pembelian_item_id',
+  'diskon_persen',
+  'diskon_mode',
+  'harga_final',
+  'subtotal',
+] as const;
+
+/** Strips purchase-cart metadata so print items always match by inventory `id`. */
+function sanitizePrintItem<T extends InventoryItem>(item: T): T {
+  const cleanItem = { ...item } as T & Record<string, unknown>;
+  for (const key of PURCHASE_ONLY_PRINT_KEYS) {
+    delete cleanItem[key];
+  }
+  return cleanItem;
+}
+
+function isTargetPrintItem(item: PrintItem, targetId: string): boolean {
+  return item.id === targetId || (item as PrintItem & { lineId?: string }).lineId === targetId;
+}
+
 interface BulkPrintStore {
   items: PrintItem[];
 
@@ -393,18 +415,19 @@ export const useBulkPrintStore = create<BulkPrintStore>()(
 
       addItem: (item, initialQty = 1) =>
         set((state) => {
-          const existingIndex = state.items.findIndex((i) => i.id === item.id);
+          const cleanItem = sanitizePrintItem(item);
+          const existingIndex = state.items.findIndex((i) => i.id === cleanItem.id);
 
           if (existingIndex >= 0) {
             return {
-              items: state.items.map((item, i) =>
-                i === existingIndex ? { ...item, qty: item.qty + initialQty } : item,
+              items: state.items.map((entry, i) =>
+                i === existingIndex ? { ...entry, qty: entry.qty + initialQty } : entry,
               ),
             };
           }
 
           const newItem: PrintItem = {
-            ...item,
+            ...cleanItem,
             qty: initialQty,
           };
 
@@ -414,16 +437,18 @@ export const useBulkPrintStore = create<BulkPrintStore>()(
       updateQty: (id, qty) =>
         set((state) => {
           if (qty <= 0) {
-            return { items: state.items.filter((item) => item.id !== id) };
+            return { items: state.items.filter((item) => !isTargetPrintItem(item, id)) };
           }
           return {
-            items: state.items.map((item) => (item.id === id ? { ...item, qty } : item)),
+            items: state.items.map((item) =>
+              isTargetPrintItem(item, id) ? { ...item, qty } : item,
+            ),
           };
         }),
 
       removeItem: (id) =>
         set((state) => ({
-          items: state.items.filter((item) => item.id !== id),
+          items: state.items.filter((item) => !isTargetPrintItem(item, id)),
         })),
 
       reset: () =>
@@ -433,6 +458,19 @@ export const useBulkPrintStore = create<BulkPrintStore>()(
     }),
     {
       name: 'bulk-print-draft-storage',
+      version: 1,
+      migrate: (persistedState) => {
+        if (!persistedState || typeof persistedState !== 'object') {
+          return { items: [] };
+        }
+        const state = persistedState as { items?: PrintItem[] };
+        return {
+          ...state,
+          items: Array.isArray(state.items)
+            ? state.items.map((item) => sanitizePrintItem(item))
+            : [],
+        };
+      },
     },
   ),
 );

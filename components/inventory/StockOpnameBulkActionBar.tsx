@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { IconCheck, IconTrash, IconX } from '@tabler/icons-react';
-import { Button } from '@/components/ui';
+import { Button, SelectInput } from '@/components/ui';
 
 export interface StockOpnameReasonOption {
   value: string;
@@ -71,20 +71,19 @@ export function StockOpnameBulkActionBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="Pilih alasan selisih massal"
-          value={selectedReason}
-          onChange={(e) => setSelectedReason(e.target.value)}
-          disabled={isBusy || eligibleReasonCount === 0}
-          className="focus:ring-brand-500 min-w-[180px] flex-1 rounded-lg border border-brand-200/80 bg-white px-2.5 py-1.5 text-sm text-neutral-800 focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:flex-initial dark:border-brand-800/60 dark:bg-neutral-900 dark:text-neutral-100"
-        >
-          <option value="">-- Pilih Alasan Massal --</option>
-          {reasonOptions.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        <div className="min-w-[200px] flex-1 sm:flex-initial">
+          <SelectInput
+            ariaLabel="Pilih alasan selisih massal"
+            value={selectedReason}
+            onChange={setSelectedReason}
+            options={reasonOptions}
+            placeholder="-- Pilih Alasan Massal --"
+            disabled={isBusy || eligibleReasonCount === 0}
+            searchable={false}
+            inputSize="sm"
+            usePortal
+          />
+        </div>
 
         <Button
           type="button"

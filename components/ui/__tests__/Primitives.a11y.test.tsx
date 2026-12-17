@@ -146,6 +146,55 @@ describe('UI Primitives Accessibility', () => {
         'false',
       );
     });
+
+    it('supports keyboard option navigation on trigger when searchable is false and supports portal rendering', () => {
+      vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+        matches: query.includes('640px'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      const onChange = vi.fn();
+      render(
+        <SelectInput
+          triggerId="custom-reason-trigger"
+          ariaLabel="Alasan selisih"
+          value="salah_input"
+          onChange={onChange}
+          options={[
+            { value: 'salah_input', label: 'Kesalahan Input' },
+            { value: 'rusak', label: 'Barang Rusak' },
+            { value: 'hilang', label: 'Barang Hilang' },
+          ]}
+          searchable={false}
+          usePortal
+        />,
+      );
+
+      const trigger = document.getElementById('custom-reason-trigger') as HTMLButtonElement;
+      expect(trigger).toBeTruthy();
+      expect(trigger).toHaveAttribute('aria-label', 'Alasan selisih');
+
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: ' ', code: 'Space' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+      fireEvent.keyDown(trigger, { key: 'ArrowDown', code: 'ArrowDown' });
+      fireEvent.keyDown(trigger, { key: 'Enter', code: 'Enter' });
+      expect(onChange).toHaveBeenCalledWith('rusak');
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.keyDown(trigger, { key: 'ArrowDown', code: 'ArrowDown', altKey: true });
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(trigger, { key: 'Escape', code: 'Escape' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   describe('TextInput & TextareaInput', () => {

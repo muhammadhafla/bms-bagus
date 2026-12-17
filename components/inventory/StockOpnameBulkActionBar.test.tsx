@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { StockOpnameBulkActionBar } from './StockOpnameBulkActionBar';
 
 const sampleReasons = [
@@ -31,6 +31,23 @@ function renderBar(
 }
 
 describe('StockOpnameBulkActionBar', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: query.includes('640px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('renders nothing when selectedCount is 0', () => {
     const { container } = renderBar({ selectedCount: 0, eligibleReasonCount: 0 });
     expect(container.firstChild).toBeNull();
@@ -39,11 +56,13 @@ describe('StockOpnameBulkActionBar', () => {
   it('disables reason select and Terapkan when eligibleReasonCount is 0', () => {
     renderBar({ selectedCount: 2, eligibleReasonCount: 0 });
 
-    const select = screen.getByLabelText('Pilih alasan selisih massal') as HTMLSelectElement;
+    const trigger = screen.getByRole('button', {
+      name: 'Pilih alasan selisih massal',
+    }) as HTMLButtonElement;
     const applyBtn = screen.getByRole('button', { name: 'Terapkan' }) as HTMLButtonElement;
     const deleteBtn = screen.getByRole('button', { name: 'Hapus' }) as HTMLButtonElement;
 
-    expect(select.disabled).toBe(true);
+    expect(trigger.disabled).toBe(true);
     expect(applyBtn.disabled).toBe(true);
     expect(deleteBtn.disabled).toBe(false);
     expect(screen.getByText('0 berselisih')).toBeTruthy();
@@ -53,19 +72,23 @@ describe('StockOpnameBulkActionBar', () => {
     const onApplyReason = vi.fn();
     renderBar({ onApplyReason });
 
-    const select = screen.getByLabelText('Pilih alasan selisih massal') as HTMLSelectElement;
+    const trigger = screen.getByRole('button', {
+      name: 'Pilih alasan selisih massal',
+    }) as HTMLButtonElement;
     const applyBtn = screen.getByRole('button', { name: 'Terapkan' }) as HTMLButtonElement;
 
     expect(applyBtn.disabled).toBe(true);
 
-    fireEvent.change(select, { target: { value: 'rusak' } });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: 'Barang Rusak' }));
     expect(applyBtn.disabled).toBe(false);
+    expect(trigger).toHaveTextContent('Barang Rusak');
 
     fireEvent.click(applyBtn);
 
     expect(onApplyReason).toHaveBeenCalledTimes(1);
     expect(onApplyReason).toHaveBeenCalledWith('rusak');
-    expect(select.value).toBe('');
+    expect(trigger).toHaveTextContent('-- Pilih Alasan Massal --');
   });
 
   it('calls onRequestDelete and onClearSelection', () => {

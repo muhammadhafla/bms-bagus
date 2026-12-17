@@ -137,16 +137,135 @@ vi.mock('@/components/ui/Portal', () => ({
   Portal: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock('@/components/ui/SelectInput', () => ({
-  default: () => null,
-}));
+vi.mock('@/components/ui/SelectInput', () => {
+  function MockSelectInput({
+    triggerId,
+    ariaLabel,
+    value,
+    onChange,
+    options = [],
+    placeholder = 'Pilih...',
+    disabled = false,
+    onFocus,
+    onTriggerKeyDown,
+  }: {
+    triggerId?: string;
+    ariaLabel?: string;
+    value: string;
+    onChange: (val: string) => void;
+    options: Array<{ value: string; label: string }>;
+    placeholder?: string;
+    disabled?: boolean;
+    onFocus?: React.FocusEventHandler<HTMLButtonElement>;
+    onTriggerKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>, isOpen: boolean) => void;
+  }) {
+    const [open, setOpen] = React.useState(false);
+    const [highlighted, setHighlighted] = React.useState(-1);
+    const nonEmptyOptions = options.filter((opt) => opt.value !== '');
+    const selected = nonEmptyOptions.find((opt) => opt.value === value);
+    return (
+      <div data-select-open={open ? 'true' : undefined}>
+        <button
+          id={triggerId}
+          type="button"
+          aria-label={ariaLabel}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => {
+            if (disabled) return;
+            setHighlighted(-1);
+            setOpen((prev) => !prev);
+          }}
+          onFocus={onFocus}
+          onKeyDown={(e) => {
+            if (disabled) return;
+            if (open) {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setOpen(false);
+                return;
+              }
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                e.stopPropagation();
+                setHighlighted((prev) =>
+                  prev < nonEmptyOptions.length - 1 ? prev + 1 : 0,
+                );
+                return;
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                e.stopPropagation();
+                setHighlighted((prev) =>
+                  prev > 0 ? prev - 1 : nonEmptyOptions.length - 1,
+                );
+                return;
+              }
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (highlighted >= 0 && highlighted < nonEmptyOptions.length) {
+                  onChange(nonEmptyOptions[highlighted].value);
+                }
+                setOpen(false);
+                return;
+              }
+            }
+            if (onTriggerKeyDown) {
+              onTriggerKeyDown(e, open);
+              if (e.defaultPrevented) return;
+            }
+            if (
+              e.key === 'Enter' ||
+              e.key === ' ' ||
+              (e.altKey && e.key === 'ArrowDown')
+            ) {
+              e.preventDefault();
+              setHighlighted(-1);
+              setOpen(true);
+            }
+          }}
+        >
+          {selected ? selected.label : placeholder}
+        </button>
+        {open && (
+          <div role="listbox" aria-label={ariaLabel}>
+            {options.map((opt) => (
+              <button
+                key={opt.value || 'empty'}
+                type="button"
+                role="option"
+                aria-selected={opt.value === value}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+  return {
+    SelectInput: MockSelectInput,
+    default: MockSelectInput,
+  };
+});
 
 vi.mock('@/components/ui/TextareaInput', () => ({
   default: () => null,
 }));
 
-vi.mock('@/components/ui', () => ({
-  Button: ({
+vi.mock('@/components/ui', async () => {
+  const selectMod = await import('@/components/ui/SelectInput');
+  return {
+    SelectInput: selectMod.default,
+    Button: ({
     children,
     onClick,
     disabled,
@@ -201,7 +320,8 @@ vi.mock('@/components/ui', () => ({
         {children}
       </div>
     ) : null,
-}));
+  };
+});
 
 vi.mock('@/components/role', () => ({
   AdminOnly: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -454,8 +574,11 @@ describe('StockOpnameDetailPage', () => {
     fireEvent.click(selectItem2);
     fireEvent.click(selectItem3);
 
-    const bulkReasonSelect = screen.getByLabelText('Pilih alasan selisih massal');
-    fireEvent.change(bulkReasonSelect, { target: { value: 'rusak' } });
+    const bulkReasonTrigger = screen.getByRole('button', {
+      name: 'Pilih alasan selisih massal',
+    });
+    fireEvent.click(bulkReasonTrigger);
+    fireEvent.click(screen.getByRole('option', { name: 'Barang Rusak' }));
     fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }));
 
     expect(toast.success).toHaveBeenCalledWith(
@@ -1141,9 +1264,9 @@ describe('StockOpnameDetailPage', () => {
       const phys1 = screen.getByLabelText('Stok fisik Barang Satu') as HTMLInputElement;
       const note1 = screen.getByLabelText('Catatan Barang Satu') as HTMLInputElement;
       const phys2 = screen.getByLabelText('Stok fisik Barang Dua') as HTMLInputElement;
-      const reason2 = screen.getByLabelText('Alasan selisih Barang Dua') as HTMLSelectElement;
+      const reason2 = document.getElementById('select-reason-desk-item-2') as HTMLButtonElement;
       const note2 = screen.getByLabelText('Catatan Barang Dua') as HTMLInputElement;
-      const reason3 = screen.getByLabelText('Alasan selisih Barang Tiga') as HTMLSelectElement;
+      const reason3 = document.getElementById('select-reason-desk-item-3') as HTMLButtonElement;
       const searchInput = screen.getByTestId('barcode-search-input') as HTMLInputElement;
 
       // F2 focuses first row physical stock
@@ -1192,7 +1315,23 @@ describe('StockOpnameDetailPage', () => {
       fireEvent.keyDown(document.body, { key: 'F3', code: 'F3' });
       expect(document.activeElement).toBe(reason2);
 
-      // Escape blurs active table cell
+      // Enter opens custom dropdown on Alasan, ArrowDown + Enter selects option and closes dropdown
+      fireEvent.keyDown(reason2, { key: 'Enter', code: 'Enter' });
+      expect(reason2).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(reason2, { key: 'ArrowDown', code: 'ArrowDown' });
+      fireEvent.keyDown(reason2, { key: 'Enter', code: 'Enter' });
+      expect(reason2).toHaveAttribute('aria-expanded', 'false');
+      expect(reason2).toHaveTextContent('Kesalahan Input');
+      expect(document.activeElement).toBe(reason2);
+
+      // Space opens custom dropdown on Alasan, Escape closes dropdown while keeping focus on trigger
+      fireEvent.keyDown(reason2, { key: ' ', code: 'Space' });
+      expect(reason2).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(reason2, { key: 'Escape', code: 'Escape' });
+      expect(reason2).toHaveAttribute('aria-expanded', 'false');
+      expect(document.activeElement).toBe(reason2);
+
+      // Escape when dropdown is closed blurs active table cell
       fireEvent.keyDown(reason2, { key: 'Escape', code: 'Escape' });
       expect(document.activeElement).not.toBe(reason2);
 

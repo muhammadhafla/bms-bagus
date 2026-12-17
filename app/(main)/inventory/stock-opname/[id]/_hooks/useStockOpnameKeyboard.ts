@@ -99,13 +99,16 @@ export function useStockOpnameKeyboard({
 
   const handleCellKeyDown = useCallback(
     (
-      e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>,
+      e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>,
       index: number,
       col: OpnameTableColumn,
     ) => {
       if (!enabled) return;
 
       if (e.key === 'Enter') {
+        if (col === 'reason') {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         e.currentTarget.blur?.();
@@ -122,7 +125,7 @@ export function useStockOpnameKeyboard({
         return;
       }
 
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      if (!e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         e.stopPropagation();
         if (filteredItems.length === 0) return;
@@ -266,6 +269,7 @@ export function useStockOpnameKeyboard({
   useHotkeys(
     'delete',
     (e) => {
+      if (document.querySelector('[data-select-open="true"]')) return;
       const activeEl = document.activeElement as HTMLElement | null;
       if (
         activeEl?.closest('[data-opname-search]') ||
@@ -294,6 +298,7 @@ export function useStockOpnameKeyboard({
   useHotkeys(
     'escape',
     (e) => {
+      if (document.querySelector('[data-select-open="true"]')) return;
       const activeEl = document.activeElement as HTMLElement | null;
       if (activeEl?.closest('[data-opname-filter]')) {
         if (searchFilter) {

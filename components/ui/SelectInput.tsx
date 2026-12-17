@@ -10,6 +10,7 @@ import React, {
   useCallback,
   useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 const emptySubscribe = () => () => {};
 import {
@@ -47,9 +48,14 @@ export interface SelectInputProps {
   clearable?: boolean;
   name?: string;
   id?: string;
+  triggerId?: string;
+  ariaLabel?: string;
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  usePortal?: boolean;
+  onFocus?: React.FocusEventHandler<HTMLButtonElement>;
+  onTriggerKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>, isOpen: boolean) => void;
 }
 
 export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
@@ -69,9 +75,14 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
       inputSize = 'md',
       name,
       id,
+      triggerId,
+      ariaLabel,
       required,
       disabled,
       className = '',
+      usePortal = false,
+      onFocus,
+      onTriggerKeyDown,
     },
     ref,
   ) => {
@@ -89,14 +100,15 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
 
     const containerRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const popoverRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
-
-    const openDropdown = useCallback(() => {
-      setSearch('');
-      setHighlightedIndex(-1);
-      setIsOpen(true);
-    }, []);
+    const [portalCoords, setPortalCoords] = useState<{
+      top: number;
+      left: number;
+      width: number;
+      openUp: boolean;
+    } | null>(null);
 
     // Filter out duplicates and separate empty/reset option
     const { emptyOption, cleanOptions } = useMemo<{
@@ -120,6 +132,32 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
 
       return { emptyOption: emptyOpt, cleanOptions: nonEmpties };
     }, [options]);
+
+    const computePortalCoords = useCallback(() => {
+      if (!usePortal || typeof window === 'undefined') return null;
+      const triggerEl = triggerRef.current;
+      if (!triggerEl) return null;
+      const rect = triggerEl.getBoundingClientRect();
+      const estimatedHeight = 260;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+      return {
+        top: openUp ? rect.top - 6 : rect.bottom + 6,
+        left: rect.left,
+        width: Math.max(rect.width, 220),
+        openUp,
+      };
+    }, [usePortal]);
+
+    const openDropdown = useCallback(() => {
+      setSearch('');
+      const selectedIdx = value
+        ? cleanOptions.findIndex((opt) => String(opt.value) === String(value))
+        : -1;
+      setHighlightedIndex(selectedIdx);
+      setPortalCoords(computePortalCoords());
+      setIsOpen(true);
+    }, [cleanOptions, value, computePortalCoords]);
 
     // Active selected option
     const selectedOption = useMemo(() => {
@@ -147,9 +185,11 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
       if (!isOpen || !isDesktop) return;
 
       const handleClickOutside = (event: MouseEvent) => {
+        const target = event.target as Node;
         if (
           containerRef.current &&
-          !containerRef.current.contains(event.target as Node)
+          !containerRef.current.contains(target) &&
+          (!popoverRef.current || !popoverRef.current.contains(target))
         ) {
           setIsOpen(false);
         }
@@ -158,6 +198,22 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isOpen, isDesktop]);
+
+    // Update fixed portal coordinates on scroll/resize while open on desktop
+    useEffect(() => {
+      if (!isOpen || !isDesktop || !usePortal) return;
+
+      const updateCoords = () => {
+        setPortalCoords(computePortalCoords());
+      };
+
+      window.addEventListener('scroll', updateCoords, true);
+      window.addEventListener('resize', updateCoords);
+      return () => {
+        window.removeEventListener('scroll', updateCoords, true);
+        window.removeEventListener('resize', updateCoords);
+      };
+    }, [isOpen, isDesktop, usePortal, computePortalCoords]);
 
     // Focus search input when desktop dropdown opens
     useEffect(() => {
@@ -187,39 +243,58 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
       [onChange],
     );
 
-    // Keyboard navigation for desktop
-    const handleTriggerKeyDown = (e: React.KeyboardEvent) => {
-      if (disabled) return;
-
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openDropdown();
-      }
-    };
-
     const handleMenuKeyDown = (e: React.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         setIsOpen(false);
         triggerRef.current?.focus();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
+        e.stopPropagation();
         setHighlightedIndex((prev) =>
           prev < filteredOptions.length - 1 ? prev + 1 : 0,
         );
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
+        e.stopPropagation();
         setHighlightedIndex((prev) =>
           prev > 0 ? prev - 1 : filteredOptions.length - 1,
         );
       } else if (e.key === 'Enter') {
         e.preventDefault();
+        e.stopPropagation();
         if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
           const item = filteredOptions[highlightedIndex];
           if (!item.disabled) {
             handleSelect(item.value);
           }
         }
+      }
+    };
+
+    // Keyboard navigation for desktop
+    const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (disabled) return;
+
+      if (isOpen && isDesktop) {
+        if (['Escape', 'ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) {
+          handleMenuKeyDown(e);
+          return;
+        }
+        if (e.key === 'Tab') {
+          setIsOpen(false);
+        }
+      }
+
+      if (onTriggerKeyDown) {
+        onTriggerKeyDown(e, isOpen);
+        if (e.defaultPrevented) return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openDropdown();
       }
     };
 
@@ -232,7 +307,11 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
     const showFloatingLabel = !!label;
 
     return (
-      <div ref={containerRef} className={`w-full space-y-1.5 ${className}`}>
+      <div
+        ref={containerRef}
+        data-select-open={isOpen ? 'true' : undefined}
+        className={`w-full space-y-1.5 ${className}`}
+      >
         {/* Hidden input for form submission compatibility */}
         <input
           ref={ref}
@@ -247,6 +326,7 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
         <div className="group relative w-full">
           {/* Main Trigger Button */}
           <button
+            id={triggerId}
             ref={triggerRef}
             type="button"
             disabled={disabled}
@@ -255,10 +335,12 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
               if (isOpen) setIsOpen(false);
               else openDropdown();
             }}
+            onFocus={onFocus}
             onKeyDown={handleTriggerKeyDown}
             aria-haspopup="listbox"
             aria-expanded={isOpen}
             aria-controls={isOpen ? `${inputId}-listbox` : undefined}
+            aria-label={!label ? ariaLabel : undefined}
             aria-labelledby={label ? `${inputId}-label` : undefined}
             aria-invalid={!!error}
             aria-activedescendant={
@@ -381,11 +463,30 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
           )}
 
           {/* Desktop Floating Popover */}
-          {isOpen && isDesktop && (
-            <div
-              onKeyDown={handleMenuKeyDown}
-              className="animate-fade-in-up absolute left-0 top-full z-[120] mt-1.5 w-full min-w-[220px] rounded-2xl border border-neutral-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:border-neutral-800/90 dark:bg-neutral-900/95"
-            >
+          {isOpen &&
+            isDesktop &&
+            (() => {
+              const popoverContent = (
+                <div
+                  ref={popoverRef}
+                  onKeyDown={handleMenuKeyDown}
+                  style={
+                    usePortal && portalCoords
+                      ? {
+                          position: 'fixed',
+                          top: portalCoords.top,
+                          left: portalCoords.left,
+                          width: portalCoords.width,
+                          transform: portalCoords.openUp ? 'translateY(-100%)' : undefined,
+                        }
+                      : undefined
+                  }
+                  className={
+                    usePortal
+                      ? 'animate-fade-in-up z-[140] min-w-[220px] rounded-2xl border border-neutral-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:border-neutral-800/90 dark:bg-neutral-900/95'
+                      : 'animate-fade-in-up absolute left-0 top-full z-[120] mt-1.5 w-full min-w-[220px] rounded-2xl border border-neutral-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:border-neutral-800/90 dark:bg-neutral-900/95'
+                  }
+                >
               {/* Optional Search Bar */}
               {showSearch && (
                 <div className="p-1 pb-1.5 border-b border-neutral-100 dark:border-neutral-800/80 mb-1">
@@ -515,7 +616,13 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
                 )}
               </div>
             </div>
-          )}
+              );
+
+              if (usePortal && typeof document !== 'undefined') {
+                return createPortal(popoverContent, document.body);
+              }
+              return popoverContent;
+            })()}
         </div>
 
         {/* Mobile Bottom Sheet Drawer (vaul) */}

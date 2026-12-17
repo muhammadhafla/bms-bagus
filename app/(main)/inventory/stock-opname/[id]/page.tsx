@@ -1764,19 +1764,19 @@ export default function StockOpnameDetailPage() {
                                 <label className="mb-1 block text-xs text-neutral-500">
                                   Alasan Selisih
                                 </label>
-                                <select
+                                <SelectInput
+                                  ariaLabel={`Alasan selisih ${item.inventory?.nama_barang || item.inventory_id}`}
                                   value={item.reason || ''}
-                                  onChange={(e) => updateItem(item.id, 'reason', e.target.value || null)}
+                                  onChange={(val) => updateItem(item.id, 'reason', val || null)}
+                                  options={[
+                                    { value: '', label: '-- Pilih Alasan --' },
+                                    ...reasonOptions,
+                                  ]}
+                                  placeholder="-- Pilih Alasan --"
                                   disabled={!isEditable}
-                                  className="focus:ring-brand-500 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
-                                >
-                                  <option value="">-- Pilih Alasan --</option>
-                                  {reasonOptions.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
+                                  searchable={false}
+                                  inputSize="sm"
+                                />
                               </div>
                             )}
                             <div>
@@ -1939,23 +1939,26 @@ export default function StockOpnameDetailPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-sm text-neutral-900 dark:text-neutral-100">
-                          <select
-                            id={`select-reason-desk-${item.id}`}
-                            aria-label={`Alasan selisih ${itemDisplayName}`}
+                          <SelectInput
+                            triggerId={`select-reason-desk-${item.id}`}
+                            ariaLabel={`Alasan selisih ${itemDisplayName}`}
                             value={item.reason || ''}
-                            onFocus={() => setSelectedRowIndex(index)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 'reason')}
-                            onChange={(e) => updateItem(item.id, 'reason', e.target.value || null)}
+                            onChange={(val) => updateItem(item.id, 'reason', val || null)}
+                            options={[
+                              { value: '', label: 'Pilih Alasan' },
+                              ...reasonOptions,
+                            ]}
+                            placeholder="Pilih Alasan"
                             disabled={!isEditable || item.difference === 0}
-                            className="focus:ring-brand-500 w-full rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-sm shadow-sm focus:ring-2 focus:outline-none focus:ring-inset disabled:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800"
-                          >
-                            <option value="">Pilih Alasan</option>
-                            {reasonOptions.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                            searchable={false}
+                            inputSize="sm"
+                            usePortal
+                            onFocus={() => setSelectedRowIndex(index)}
+                            onTriggerKeyDown={(e, dropdownOpen) => {
+                              if (dropdownOpen) return;
+                              handleCellKeyDown(e, index, 'reason');
+                            }}
+                          />
                         </td>
                         <td className="px-4 py-3 text-sm text-neutral-900 dark:text-neutral-100">
                           <input
@@ -2036,7 +2039,7 @@ export default function StockOpnameDetailPage() {
                       <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">
                         Enter
                       </kbd>{' '}
-                      Scan
+                      Scan / Buka Alasan
                     </span>
                     <span>
                       <kbd className="rounded border border-neutral-300/80 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-800">

@@ -30,6 +30,7 @@ import {
   Button,
   FilterButton,
   HorizontalScrollArea,
+  PageLoadingSpinner,
 } from '@/components/ui';
 import { RoleGuard } from '@/components/role';
 import { ReportState } from '@/components/analytics/ReportState';
@@ -196,9 +197,10 @@ const VALID_INSIGHT_SUBS: ReadonlySet<InsightSubTab> = new Set([
 
 export default function AnalyticsPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-neutral-500">Memuat analisis...</div>}>
+    <Suspense fallback={<PageLoadingSpinner message="Memuat analisis..." />}>
       <RoleGuard
         roles={['admin', 'finance']}
+        loadingFallback={<PageLoadingSpinner message="Memeriksa hak akses..." />}
         fallback={
           <div className="animate-fade-in-up flex min-h-[50vh] flex-col items-center justify-center p-12 text-center">
             <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">

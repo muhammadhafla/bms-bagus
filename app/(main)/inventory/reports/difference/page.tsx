@@ -6,7 +6,7 @@ import { stockAdjustmentApi } from '@/lib/api/stockAdjustment';
 import { unwrapApiResult } from '@/lib/api/utils';
 import { queryKeys } from '@/lib/queryKeys';
 import { IconAlertCircle, IconArrowDown, IconLock } from '@tabler/icons-react';
-import { AmbientLayout, DateRangePicker, ModernPagination } from '@/components/ui';
+import { AmbientLayout, DateRangePicker, ModernPagination, PageLoadingSpinner } from '@/components/ui';
 import { RoleGuard } from '@/components/role';
 import dynamic from 'next/dynamic';
 import { formatDateWIB } from '@/lib/utils';
@@ -26,6 +26,11 @@ export default function DifferenceReportPage() {
   return (
     <RoleGuard
       roles={['admin', 'finance']}
+      loadingFallback={
+        <AmbientLayout>
+          <PageLoadingSpinner message="Memeriksa hak akses..." />
+        </AmbientLayout>
+      }
       fallback={
         <div className="animate-fade-in-up flex min-h-[50vh] flex-col items-center justify-center p-12 text-center">
           <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">

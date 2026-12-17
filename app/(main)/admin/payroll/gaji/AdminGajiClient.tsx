@@ -693,7 +693,11 @@ export default function AdminGajiDashboard() {
   }
 
   return (
-    <RoleGuard roles={['admin', 'finance']} fallback={<FinanceAccessDenied />}>
+    <RoleGuard
+      roles={['admin', 'finance']}
+      loadingFallback={<PageLoadingSpinner message="Memeriksa hak akses..." />}
+      fallback={<FinanceAccessDenied />}
+    >
       <AdminGajiContent />
     </RoleGuard>
   );

@@ -54,6 +54,7 @@ describe('useAuthStore', () => {
       user: null,
       profile: null,
       loading: false,
+      profileLoading: false,
       initialized: false,
       isRefreshing: false,
       sessionExpiryTime: null,
@@ -250,6 +251,92 @@ describe('useAuthStore', () => {
       const ok = await useAuthStore.getState().checkAndRefreshSession();
       expect(ok).toBe(true);
       expect(refreshSessionMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('recovers missing profile in refreshSession when session is fresh and user is already set', async () => {
+      const freshExpiresAt = Math.floor(Date.now() / 1000) + 600;
+      useAuthStore.setState({
+        user: { id: 'u-1' } as any,
+        profile: null,
+        initialized: true,
+        profileLoading: false,
+      });
+      getSessionMock.mockResolvedValue({
+        data: {
+          session: {
+            user: { id: 'u-1' },
+            expires_at: freshExpiresAt,
+          },
+        },
+      });
+
+      const ok = await useAuthStore.getState().refreshSession();
+      expect(ok).toBe(true);
+      expect(useAuthStore.getState().profile).toEqual(baseProfile);
+      expect(useAuthStore.getState().profileLoading).toBe(false);
+    });
+
+    it('recovers missing profile in checkAndRefreshSession when user matches session', async () => {
+      const freshExpiresAt = Math.floor(Date.now() / 1000) + 600;
+      useAuthStore.setState({
+        user: { id: 'u-1' } as any,
+        profile: null,
+        initialized: true,
+        profileLoading: false,
+      });
+      getSessionMock.mockResolvedValueOnce({
+        data: {
+          session: {
+            user: { id: 'u-1' },
+            expires_at: freshExpiresAt,
+          },
+        },
+        error: null,
+      });
+
+      const ok = await useAuthStore.getState().checkAndRefreshSession();
+      expect(ok).toBe(true);
+      expect(useAuthStore.getState().profile).toEqual(baseProfile);
+      expect(useAuthStore.getState().profileLoading).toBe(false);
+    });
+
+    it('retries profile fetch once on INITIAL_SESSION when initial fetch returns null', async () => {
+      let authCallback!: (event: string, session: any) => Promise<void>;
+      onAuthStateChangeMock.mockImplementation((cb: any) => {
+        authCallback = cb;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      });
+      const singleMock = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: new Error('temporary error') })
+        .mockResolvedValueOnce({ data: baseProfile, error: null });
+      fromMock.mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            single: singleMock,
+          }),
+        }),
+      });
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await useAuthStore.getState().initialize();
+      await authCallback('INITIAL_SESSION', {
+        user: { id: 'u-1' },
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+      });
+
+      expect(useAuthStore.getState().initialized).toBe(true);
+      expect(useAuthStore.getState().profileLoading).toBe(true);
+
+      await vi.waitFor(
+        () => {
+          expect(useAuthStore.getState().profile).toEqual(baseProfile);
+        },
+        { timeout: 3000 },
+      );
+      expect(useAuthStore.getState().profileLoading).toBe(false);
+      expect(singleMock).toHaveBeenCalledTimes(2);
+      errSpy.mockRestore();
     });
   });
 });

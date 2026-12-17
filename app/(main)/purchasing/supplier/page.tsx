@@ -73,6 +73,7 @@ export default function SupplierPage() {
     <AmbientLayout>
       <RoleGuard
         roles={['admin', 'kepala_cabang', 'kepala_gudang']}
+        loadingFallback={<PageLoadingSpinner message="Memeriksa hak akses..." />}
         fallback={<SupplierAccessDenied />}
       >
         <SupplierContent />

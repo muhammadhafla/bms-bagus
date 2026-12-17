@@ -23,16 +23,22 @@ export async function retryWithBackoff<T>(
 
 export function isAuthError(error: unknown): boolean {
   if (!error) return false;
-  const err = error as { name?: string; message?: string };
-  const name = err.name || '';
-  const message = err.message || '';
+  const err = error as { name?: string; message?: string; code?: string; status?: number };
+  const name = (err.name || '').toLowerCase();
+  const message = (err.message || '').toLowerCase();
+  const code = (err.code || '').toLowerCase();
   return (
+    err.status === 401 ||
+    code === 'pgrst301' ||
+    code === 'pgrst302' ||
     name.includes('session') ||
     name.includes('token') ||
-    name.includes('JWT') ||
-    name.includes('Auth') ||
+    name.includes('jwt') ||
+    name.includes('auth') ||
     message.includes('session') ||
     message.includes('token') ||
-    message.includes('JWT')
+    message.includes('jwt') ||
+    message.includes('jws') ||
+    message.includes('unauthorized')
   );
 }

@@ -45,7 +45,11 @@ export default function EmployeeMutasiDetail({ params }: { params: Promise<{ id:
   }
 
   return (
-    <RoleGuard roles={['admin', 'finance']} fallback={<FinanceDetailAccessDenied />}>
+    <RoleGuard
+      roles={['admin', 'finance']}
+      loadingFallback={<PageLoadingSpinner message="Memeriksa hak akses..." />}
+      fallback={<FinanceDetailAccessDenied />}
+    >
       <EmployeeMutasiDetailContent userId={userId} />
     </RoleGuard>
   );

@@ -22,6 +22,7 @@ interface AuthState {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
+  profileLoading: boolean;
   initialized: boolean;
   isRefreshing: boolean;
   sessionExpiryTime: number | null;
@@ -78,6 +79,47 @@ const fetchProfile = async (userId: string): Promise<Profile | null> => {
 
 const MAX_RETRY = 3;
 const RETRY_DELAY = 1000;
+const PROFILE_RETRY_DELAY = 1200;
+
+async function loadProfileForUser(
+  userId: string,
+  set: (partial: Partial<AuthState>) => void,
+  get: () => AuthState,
+  options?: { allowRetry?: boolean },
+): Promise<void> {
+  const fetchId = ++profileFetchSeq;
+  if (!get().profile) {
+    set({ profileLoading: true });
+  }
+
+  try {
+    let profile = await fetchProfile(userId);
+    if (
+      !profile &&
+      options?.allowRetry !== false &&
+      fetchId === profileFetchSeq &&
+      get().user?.id === userId
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, PROFILE_RETRY_DELAY));
+      if (fetchId === profileFetchSeq && get().user?.id === userId && !get().profile) {
+        profile = await fetchProfile(userId);
+      }
+    }
+
+    if (fetchId === profileFetchSeq && get().user?.id === userId) {
+      if (profile) {
+        set({ profile, profileLoading: false });
+      } else {
+        set({ profileLoading: false });
+      }
+    }
+  } catch (err) {
+    console.error('[loadProfileForUser] Error:', err);
+    if (fetchId === profileFetchSeq) {
+      set({ profileLoading: false });
+    }
+  }
+}
 
 async function retryWithBackoff<T>(fn: () => Promise<T>, retries = MAX_RETRY): Promise<T> {
   let lastError: Error | null = null;
@@ -118,6 +160,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   profile: null,
   loading: false,
+  profileLoading: false,
   initialized: false,
   isRefreshing: false,
   sessionExpiryTime: null,
@@ -249,19 +292,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             // Jika token masih valid lebih dari 2 menit, berarti tab lain sudah berhasil me-refresh!
             if (remainingMs > 2 * 60 * 1000) {
               const currentUser = get().user;
-              if (!currentUser || currentUser.id !== currentData.session.user.id) {
+              const currentProfile = get().profile;
+              const isSameUser = currentUser?.id === currentData.session.user.id;
+              if (!isSameUser || !currentProfile) {
+                set({ profileLoading: true });
+                const fetchId = ++profileFetchSeq;
                 const profile = await fetchProfile(currentData.session.user.id);
                 set({
                   user: currentData.session.user,
-                  profile,
+                  profile:
+                    fetchId === profileFetchSeq
+                      ? (profile ?? (isSameUser ? currentProfile : null))
+                      : get().profile,
                   isRefreshing: false,
                   initialized: true,
+                  profileLoading: false,
                 });
               } else {
                 set({
                   user: currentData.session.user,
                   isRefreshing: false,
                   initialized: true,
+                  profileLoading: false,
                 });
               }
               get().setSessionExpiry(currentData.session.expires_at * 1000);
@@ -285,21 +337,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           }
 
           // Fetch profile with guard
+          const isSameUser = get().user?.id === data.session.user.id;
+          const existingProfile = isSameUser ? get().profile : null;
+          if (!existingProfile) {
+            set({ profileLoading: true });
+          }
           const fetchId = ++profileFetchSeq;
           const profile = await fetchProfile(data.session.user.id);
 
-          if (fetchId === profileFetchSeq && profile) {
+          if (fetchId === profileFetchSeq) {
             set({
               user: data.session.user,
-              profile,
+              profile: profile ?? existingProfile,
               isRefreshing: false,
               initialized: true,
+              profileLoading: false,
             });
           } else {
             set({
               user: data.session.user,
               isRefreshing: false,
               initialized: true,
+              profileLoading: false,
             });
           }
 
@@ -348,10 +407,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return await get().refreshSession();
       }
 
-      // Session exists and belongs to current user
-      if (data.session.user.id !== user.id) {
+      // Session exists and belongs to current user (or profile missing)
+      if (data.session.user.id !== user.id || !get().profile) {
+        const isSameUser = data.session.user.id === user.id;
+        if (!get().profile || !isSameUser) {
+          set({ profileLoading: true });
+        }
+        const fetchId = ++profileFetchSeq;
         const profile = await fetchProfile(data.session.user.id);
-        set({ user: data.session.user, profile });
+        if (fetchId === profileFetchSeq) {
+          set({
+            user: data.session.user,
+            profile: profile ?? (isSameUser ? get().profile : null),
+            profileLoading: false,
+          });
+        } else {
+          set({ profileLoading: false });
+        }
       }
 
       // Update expiry tracking
@@ -375,6 +447,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   cleanup: () => {
     const { authSubscription, sessionWarningTimerId, initTimeoutId } = get();
+    profileFetchSeq++;
     if (authSubscription) {
       authSubscription.unsubscribe();
     }
@@ -383,6 +456,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       authSubscription: null,
       initialized: false,
+      profileLoading: false,
       sessionWarningTimerId: null,
       initTimeoutId: null,
       isRefreshing: false,
@@ -426,13 +500,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         switch (event) {
           case 'SIGNED_OUT':
             lastUserId = null;
-            set({ user: null, profile: null, initialized: true, isRefreshing: false });
+            profileFetchSeq++;
+            set({
+              user: null,
+              profile: null,
+              initialized: true,
+              isRefreshing: false,
+              profileLoading: false,
+            });
             break;
 
           case 'TOKEN_REFRESHED':
             if (!session) {
               lastUserId = null;
-              set({ user: null, profile: null });
+              profileFetchSeq++;
+              set({ user: null, profile: null, profileLoading: false });
               return;
             }
             // Token refreshed, update user
@@ -440,15 +522,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             if (session.expires_at) {
               get().setSessionExpiry(session.expires_at * 1000);
             }
-            // Fetch profile with guard
-            const fetchId = ++profileFetchSeq;
-            fetchProfile(session.user.id)
-              .then((profile) => {
-                get()._setProfileIfLatest(fetchId, profile, session.user.id);
-              })
-              .catch((err) => {
-                console.error('Profile fetch error (TOKEN_REFRESHED):', err);
-              });
+            // Fetch profile with guard (avoid flickering if profile is already loaded)
+            void loadProfileForUser(session.user.id, set, get, { allowRetry: false });
             break;
 
           case 'SIGNED_IN':
@@ -456,28 +531,32 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             if (session?.user) {
               lastUserId = session.user.id;
               const userId = session.user.id;
-              // Set user and initialized immediately to unblock UI
+              const isSameUser = get().user?.id === userId;
+              const existingProfile = isSameUser ? get().profile : null;
+              // Set user and initialized immediately to unblock UI; mark profileLoading when profile is not yet loaded
               set({
                 user: session.user,
+                profile: existingProfile,
                 initialized: true,
                 isRefreshing: false,
+                profileLoading: !existingProfile,
               });
               // Set session expiry tracking
               if (session.expires_at) {
                 get().setSessionExpiry(session.expires_at * 1000);
               }
-              // Fetch profile with guard
-              const fetchId = ++profileFetchSeq;
-              fetchProfile(userId)
-                .then((profile) => {
-                  get()._setProfileIfLatest(fetchId, profile, userId);
-                })
-                .catch((err) => {
-                  console.error('Profile fetch error (SIGNED_IN):', err);
-                });
+              // Fetch profile with guard and automatic single retry on transient failure
+              void loadProfileForUser(userId, set, get);
             } else {
               lastUserId = null;
-              set({ user: null, profile: null, initialized: true, isRefreshing: false });
+              profileFetchSeq++;
+              set({
+                user: null,
+                profile: null,
+                initialized: true,
+                isRefreshing: false,
+                profileLoading: false,
+              });
             }
             break;
 
@@ -526,13 +605,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const timerId = setTimeout(() => {
         if (!get().initialized) {
           console.warn('Auth initialization timeout - forcing initialized');
-          set({ initialized: true, user: null, profile: null });
+          set({ initialized: true, user: null, profile: null, profileLoading: false });
         }
       }, 10000);
       set({ initTimeoutId: timerId });
     } catch (error) {
       console.error('Auth initialization error:', error);
-      set({ user: null, profile: null, initialized: true, isRefreshing: false });
+      set({ user: null, profile: null, initialized: true, isRefreshing: false, profileLoading: false });
     }
   },
 
@@ -562,9 +641,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Set user immediately so login navigation is not blocked by profile query/retry
         set({
           user: loggedInUser,
+          profile: null,
           loading: false,
           isRefreshing: false,
           initialized: true,
+          profileLoading: true,
         });
 
         // Set session expiry tracking
@@ -573,14 +654,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
 
         // Fetch profile in background for callers that stay mounted on the same page
-        const fetchId = ++profileFetchSeq;
-        fetchProfile(loggedInUser.id)
-          .then((profile) => {
-            get()._setProfileIfLatest(fetchId, profile, loggedInUser.id);
-          })
-          .catch((err) => {
-            console.error('Failed to fetch profile in signIn for user', loggedInUser.id, err);
-          });
+        void loadProfileForUser(loggedInUser.id, set, get, { allowRetry: false });
       } else {
         set({ loading: false, isRefreshing: false });
       }
@@ -602,10 +676,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     // Optimistically clear state to allow immediate redirect
+    profileFetchSeq++;
     set({
       user: null,
       profile: null,
       loading: false,
+      profileLoading: false,
       initialized: true,
       authSubscription: null,
       isRefreshing: false,

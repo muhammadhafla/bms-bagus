@@ -8,6 +8,7 @@ interface RoleGuardProps {
   roles?: (AppRole | string)[];
   role?: AppRole | string;
   fallback?: React.ReactNode;
+  loadingFallback?: React.ReactNode;
 }
 
 export const RoleGuard: React.FC<RoleGuardProps> = ({
@@ -15,13 +16,19 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
   roles,
   role,
   fallback = null,
+  loadingFallback = null,
 }) => {
   const profile = useAuthStore((state) => state.profile);
   const initialized = useAuthStore((state) => state.initialized);
+  const profileLoading = useAuthStore((state) => state.profileLoading);
   const isAdmin = useAuthStore((state) => state.isAdmin());
   const hasAnyRole = useAuthStore((state) => state.hasAnyRole);
 
-  if (!initialized || !profile) {
+  if (!initialized || (!profile && profileLoading)) {
+    return <>{loadingFallback}</>;
+  }
+
+  if (!profile) {
     return <>{fallback}</>;
   }
 

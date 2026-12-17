@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { AlasanRetur } from '@/lib/api/return';
 import { Supplier } from '@/lib/api/supplier';
-import { AmbientLayout } from '@/components/ui';
+import { AmbientLayout, PageLoadingSpinner } from '@/components/ui';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { RoleGuard } from '@/components/role';
 import { useReturnCart } from './_hooks/useReturnCart';
@@ -137,6 +137,7 @@ export default function NewReturnPage() {
       <AmbientLayout>
         <RoleGuard
           roles={['kepala_gudang', 'kepala_cabang', 'finance']}
+          loadingFallback={<PageLoadingSpinner message="Memeriksa hak akses..." />}
           fallback={
             <div className="flex min-h-[50vh] items-center justify-center p-6 text-center">
               <p className="text-sm text-neutral-500 dark:text-neutral-400">

@@ -519,7 +519,12 @@ export const ItemCart = React.memo(function ItemCart({
 
                 {canViewHpp && (
                   <td className="px-3 py-2.5 text-right font-bold text-neutral-900 tabular-nums dark:text-neutral-100">
-                    {formatCurrency(item.subtotal)}
+                    {itemDiskonNominal > 0 && currBeliGross * item.qty > item.subtotal && (
+                      <div className="text-[11px] font-medium text-neutral-400 line-through dark:text-neutral-500">
+                        {formatCurrency(currBeliGross * item.qty)}
+                      </div>
+                    )}
+                    <div>{formatCurrency(item.subtotal)}</div>
                   </td>
                 )}
                 <td className="px-3 py-2.5 text-center">
@@ -853,6 +858,11 @@ export const ItemCart = React.memo(function ItemCart({
                     <div className="mb-0.5 text-xs font-medium text-neutral-500 dark:text-neutral-400">
                       Subtotal
                     </div>
+                    {itemDiskonNominal > 0 && currBeliGross * item.qty > item.subtotal && (
+                      <div className="mb-0.5 text-[11px] font-medium text-neutral-400 line-through tabular-nums dark:text-neutral-500">
+                        {formatCurrency(currBeliGross * item.qty)}
+                      </div>
+                    )}
                     <div className="text-brand-600 dark:text-brand-400 text-lg leading-none font-black tabular-nums">
                       {formatCurrency(item.subtotal)}
                     </div>

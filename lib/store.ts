@@ -74,6 +74,7 @@ interface PembelianStore {
   setDiskonGlobal: (value: number, mode?: DiscountMode) => void;
   reset: () => void;
 
+  getTotalBruto: () => number;
   getSubtotalSebelumDiskon: () => number;
   getTotalDiskonItem: () => number;
   getDiskonGlobalNominal: () => number;
@@ -341,6 +342,10 @@ export const usePembelianStore = create<PembelianStore>()(
           diskonGlobalValue: 0,
           editId: null,
         }),
+
+      getTotalBruto: () => {
+        return get().items.reduce((sum, item) => sum + (item.harga_beli || 0) * item.qty, 0);
+      },
 
       getSubtotalSebelumDiskon: () => {
         return get().items.reduce((sum, item) => sum + item.subtotal, 0);

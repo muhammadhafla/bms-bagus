@@ -694,39 +694,35 @@ export function RiwayatPembelianTab({
                     </p>
                   </div>
                   <div className="col-span-2 mt-2 space-y-2 border-t border-neutral-200 pt-3 sm:col-span-4 dark:border-neutral-800">
-                    {((displayDetail.total_diskon ?? 0) > 0 ||
-                      (displayDetail.total_diskon_item ?? 0) > 0 ||
-                      (displayDetail.diskon_nominal ?? 0) > 0) && (
-                      <div className="space-y-1.5 text-sm">
-                        <div className="flex items-center justify-between text-neutral-600 dark:text-neutral-400">
-                          <span>Total Sebelum Diskon (Bruto)</span>
-                          <span className="font-medium tabular-nums">
-                            {formatCurrency(displayDetail.total_bruto ?? displayDetail.total ?? 0)}
+                    <div className="space-y-1.5 text-sm">
+                      <div className="flex items-center justify-between text-neutral-600 dark:text-neutral-400">
+                        <span>Total Sebelum Diskon</span>
+                        <span className="font-medium tabular-nums">
+                          {formatCurrency(displayDetail.total_bruto ?? displayDetail.total ?? 0)}
+                        </span>
+                      </div>
+                      {(displayDetail.total_diskon_item ?? 0) > 0 && (
+                        <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                          <span>Diskon Item</span>
+                          <span className="font-semibold tabular-nums">
+                            -{formatCurrency(displayDetail.total_diskon_item || 0)}
                           </span>
                         </div>
-                        {(displayDetail.total_diskon_item ?? 0) > 0 && (
-                          <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
-                            <span>Diskon Item</span>
-                            <span className="font-semibold tabular-nums">
-                              -{formatCurrency(displayDetail.total_diskon_item || 0)}
-                            </span>
-                          </div>
-                        )}
-                        {(displayDetail.diskon_nominal ?? 0) > 0 && (
-                          <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
-                            <span>
-                              Diskon Global
-                              {(displayDetail.diskon_persen ?? 0) > 0
-                                ? ` (${displayDetail.diskon_persen}%)`
-                                : ''}
-                            </span>
-                            <span className="font-semibold tabular-nums">
-                              -{formatCurrency(displayDetail.diskon_nominal || 0)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                      )}
+                      {(displayDetail.diskon_nominal ?? 0) > 0 && (
+                        <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                          <span>
+                            Diskon Global
+                            {(displayDetail.diskon_persen ?? 0) > 0
+                              ? ` (${displayDetail.diskon_persen}%)`
+                              : ''}
+                          </span>
+                          <span className="font-semibold tabular-nums">
+                            -{formatCurrency(displayDetail.diskon_nominal || 0)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
 
                     <div className="flex items-baseline justify-between">
                       <p className="text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
@@ -919,6 +915,9 @@ export function RiwayatPembelianTab({
                               const diskonItem = Number(item.diskon || 0);
                               const diskonPersen = Number(item.diskon_persen || 0);
                               const hargaNetto = Number(item.harga_final ?? hargaAwal - diskonItem);
+                              const qty = Number(item.qty || 0);
+                              const subtotalBruto = hargaAwal * qty;
+                              const subtotalNetto = hargaNetto * qty;
 
                               return (
                                 <tr
@@ -947,7 +946,12 @@ export function RiwayatPembelianTab({
                                     {formatCurrency(hargaNetto)}
                                   </td>
                                   <td className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-900 tabular-nums dark:text-neutral-100">
-                                    {formatCurrency(hargaNetto * (item.qty || 0))}
+                                    {diskonItem > 0 && subtotalBruto > subtotalNetto && (
+                                      <div className="text-[11px] font-medium text-neutral-400 line-through dark:text-neutral-500">
+                                        {formatCurrency(subtotalBruto)}
+                                      </div>
+                                    )}
+                                    <div>{formatCurrency(subtotalNetto)}</div>
                                   </td>
                                 </tr>
                               );

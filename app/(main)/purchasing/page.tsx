@@ -107,6 +107,7 @@ function PembelianPageContent() {
     updateHargaJual,
     removeItem,
     reset,
+    getTotalBruto,
     getSubtotalSebelumDiskon,
     getTotalDiskonItem,
     getDiskonGlobalNominal,
@@ -222,30 +223,19 @@ function PembelianPageContent() {
     () => gudangList.find((g) => g.is_default) || gudangList[0] || null,
     [gudangList],
   );
-  const canChooseGudang = !editId && (isAdmin() || hasRole('finance'));
 
   const effectiveGudangId = useMemo(() => {
     if (editId) {
       return gudangId || defaultGudang?.id || '';
     }
-    if (!canChooseGudang) {
-      return profile?.default_gudang_id || defaultGudang?.id || '';
-    }
-    if (gudangId && gudangList.some((g) => g.id === gudangId)) {
-      return gudangId;
-    }
     return defaultGudang?.id || '';
-  }, [editId, gudangId, canChooseGudang, profile?.default_gudang_id, defaultGudang?.id, gudangList]);
+  }, [editId, gudangId, defaultGudang?.id]);
 
   useEffect(() => {
-    if (
-      canChooseGudang &&
-      defaultGudang &&
-      (!gudangId || !gudangList.some((g) => g.id === gudangId))
-    ) {
+    if (!editId && defaultGudang && gudangId !== defaultGudang.id) {
       setGudangId(defaultGudang.id);
     }
-  }, [canChooseGudang, defaultGudang, gudangId, gudangList, setGudangId]);
+  }, [editId, defaultGudang, gudangId, setGudangId]);
 
   const selectedGudangNama = useMemo(
     () => gudangList.find((g) => g.id === effectiveGudangId)?.nama || 'Gudang Pusat',
@@ -446,6 +436,7 @@ function PembelianPageContent() {
     focusInput,
   });
 
+  const totalBruto = getTotalBruto();
   const subtotalSebelumDiskon = getSubtotalSebelumDiskon();
   const totalDiskonItem = getTotalDiskonItem();
   const diskonGlobalNominal = getDiskonGlobalNominal();
@@ -853,21 +844,6 @@ function PembelianPageContent() {
 
                 <div className="animate-fade-in-up hidden xl:block">
                   <SelectInput
-                    label="Gudang Masuk"
-                    value={effectiveGudangId}
-                    onChange={(id) => setGudangId(id || null)}
-                    disabled={!canChooseGudang}
-                    options={gudangList.map((g) => ({
-                      value: g.id,
-                      label: `${g.nama} (${g.kode_gudang})`,
-                    }))}
-                    placeholder="-- Pilih Gudang --"
-                    className="min-w-[14rem]"
-                  />
-                </div>
-
-                <div className="animate-fade-in-up hidden xl:block">
-                  <SelectInput
                     label="Supplier"
                     value={selectedSupplierId || ''}
                     onChange={(id) => {
@@ -942,6 +918,8 @@ function PembelianPageContent() {
             </div>
 
             <CheckoutPanel
+              totalSebelumDiskon={totalBruto}
+              totalDiskonItem={totalDiskonItem}
               subtotalSebelumDiskon={subtotalSebelumDiskon}
               diskonGlobalMode={diskonGlobalMode}
               diskonGlobalValue={diskonGlobalValue}
@@ -970,10 +948,6 @@ function PembelianPageContent() {
               supplierList={selectableSuppliers}
               setTotalSupplier={setTotalSupplier}
               canViewHpp={canViewHpp}
-              gudangList={gudangList}
-              selectedGudangId={effectiveGudangId}
-              onChangeGudangId={(id) => setGudangId(id || null)}
-              isGudangLocked={!canChooseGudang}
               selectedGudangNama={selectedGudangNama}
               availableReturnCredits={availableReturnCredits}
               selectedReturnIds={selectedReturnIds}
@@ -1084,15 +1058,15 @@ function PembelianPageContent() {
                   <>
                     <div className="flex justify-between border-t border-neutral-200 pt-2 text-sm dark:border-neutral-700/60">
                       <span className="text-neutral-500 dark:text-neutral-400">
-                        Subtotal Barang
+                        Total Sebelum Diskon
                       </span>
                       <span className="font-semibold text-neutral-900 tabular-nums dark:text-white">
-                        {formatCurrency(subtotalSebelumDiskon)}
+                        {formatCurrency(totalBruto)}
                       </span>
                     </div>
                     {totalDiskonItem > 0 && (
                       <div className="flex justify-between text-xs text-emerald-700 dark:text-emerald-400">
-                        <span>Total Hemat Diskon Item</span>
+                        <span>Diskon Item</span>
                         <span className="font-semibold tabular-nums">
                           -{formatCurrency(totalDiskonItem)}
                         </span>
@@ -1105,6 +1079,11 @@ function PembelianPageContent() {
                           {diskonGlobalMode === 'persen' && diskonGlobalValue > 0
                             ? ` (${diskonGlobalValue}%)`
                             : ''}
+                          {diskonGlobalMode === 'persen' && totalDiskonItem > 0 && (
+                            <span className="ml-1 text-[11px] font-normal text-neutral-400 dark:text-neutral-500">
+                              (dari subtotal {formatCurrency(subtotalSebelumDiskon)})
+                            </span>
+                          )}
                         </span>
                         <span className="font-semibold tabular-nums">
                           -{formatCurrency(diskonGlobalNominal)}

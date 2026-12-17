@@ -18,10 +18,11 @@ import { PriceInput } from '@/components/ui/PriceInput';
 import { PercentInput } from '@/components/purchasing/PercentInput';
 import { Supplier } from '@/lib/api';
 import type { AvailableReturnCredit, ReturnAllocationInput } from '@/lib/api/return';
-import type { Gudang } from '@/types/warehouse';
 import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 
 interface CheckoutPanelProps {
+  totalSebelumDiskon?: number;
+  totalDiskonItem?: number;
   subtotalSebelumDiskon: number;
   diskonGlobalMode: DiscountMode;
   diskonGlobalValue: number;
@@ -50,10 +51,6 @@ interface CheckoutPanelProps {
   supplierList: Supplier[];
   setTotalSupplier: (val: number) => void;
   canViewHpp?: boolean;
-  gudangList?: Gudang[];
-  selectedGudangId?: string;
-  onChangeGudangId?: (id: string) => void;
-  isGudangLocked?: boolean;
   selectedGudangNama?: string;
   availableReturnCredits?: AvailableReturnCredit[];
   selectedReturnIds?: string[];
@@ -69,6 +66,8 @@ interface CheckoutPanelProps {
 }
 
 export function CheckoutPanel({
+  totalSebelumDiskon,
+  totalDiskonItem = 0,
   subtotalSebelumDiskon,
   diskonGlobalMode,
   diskonGlobalValue,
@@ -97,10 +96,6 @@ export function CheckoutPanel({
   supplierList,
   setTotalSupplier,
   canViewHpp = true,
-  gudangList = [],
-  selectedGudangId = '',
-  onChangeGudangId,
-  isGudangLocked = true,
   selectedGudangNama = 'Gudang Pusat',
   availableReturnCredits = [],
   selectedReturnIds = [],
@@ -109,6 +104,7 @@ export function CheckoutPanel({
   onClearReturns,
   returnAllocationSummary,
 }: CheckoutPanelProps) {
+  const displayTotalSebelumDiskon = totalSebelumDiskon ?? subtotalSebelumDiskon;
   const totalPotonganRetur = returnAllocationSummary?.totalPotongan ?? 0;
   const totalBayarBersih = returnAllocationSummary?.totalBayarBersih ?? totalSistem;
   const allocByReturnId = new Map(
@@ -132,25 +128,43 @@ export function CheckoutPanel({
           <div className="flex flex-col gap-3">
             {canViewHpp ? (
               <div className="grid grid-cols-12 gap-3">
-                {/* Kartu 1: Subtotal & Diskon Global */}
+                {/* Kartu 1: Total Sebelum Diskon, Diskon Item & Diskon Global */}
                 <div className="col-span-5 rounded-2xl border border-white/40 bg-white/60 px-4 py-3 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium text-neutral-500 dark:text-neutral-400">
-                      Subtotal Item
+                      Total Sebelum Diskon
                     </span>
                     <span className="font-bold text-neutral-800 tabular-nums dark:text-neutral-200">
-                      {formatCurrency(subtotalSebelumDiskon)}
+                      {formatCurrency(displayTotalSebelumDiskon)}
                     </span>
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                        Diskon Global
+                  {totalDiskonItem > 0 && (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                        Diskon Item
                       </span>
-                      {diskonGlobalNominal > 0 && diskonGlobalMode === 'persen' && (
-                        <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums dark:bg-emerald-950/50 dark:text-emerald-400">
-                          -{formatCurrency(diskonGlobalNominal)}
+                      <span className="font-bold text-emerald-700 tabular-nums dark:text-emerald-400">
+                        -{formatCurrency(totalDiskonItem)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex flex-col">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                          Diskon Global
+                        </span>
+                        {diskonGlobalNominal > 0 && diskonGlobalMode === 'persen' && (
+                          <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums dark:bg-emerald-950/50 dark:text-emerald-400">
+                            -{formatCurrency(diskonGlobalNominal)}
+                          </span>
+                        )}
+                      </div>
+                      {diskonGlobalMode === 'persen' && totalDiskonItem > 0 && (
+                        <span className="text-[10px] text-neutral-400 tabular-nums dark:text-neutral-500">
+                          dari subtotal {formatCurrency(subtotalSebelumDiskon)}
                         </span>
                       )}
                     </div>
@@ -441,25 +455,12 @@ export function CheckoutPanel({
         title="Selesaikan Pembelian"
       >
         <div className="flex flex-col gap-5">
-          {!isGudangLocked && gudangList.length > 0 && onChangeGudangId ? (
-            <SelectInput
-              label="Gudang Masuk"
-              value={selectedGudangId}
-              onChange={(id) => onChangeGudangId(id)}
-              options={gudangList.map((g) => ({
-                value: g.id,
-                label: `${g.nama} (${g.kode_gudang})`,
-              }))}
-              placeholder="-- Pilih Gudang Masuk --"
-            />
-          ) : (
-            <div className="flex items-center gap-2.5 rounded-xl border border-brand-200/60 bg-brand-50/50 p-3 text-xs text-brand-900 dark:border-brand-900/40 dark:bg-brand-950/40 dark:text-brand-300">
-              <IconBuildingWarehouse size={18} className="shrink-0 text-brand-600 dark:text-brand-400" />
-              <span>
-                Penerimaan masuk ke <strong>{selectedGudangNama}</strong>.
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2.5 rounded-xl border border-brand-200/60 bg-brand-50/50 p-3 text-xs text-brand-900 dark:border-brand-900/40 dark:bg-brand-950/40 dark:text-brand-300">
+            <IconBuildingWarehouse size={18} className="shrink-0 text-brand-600 dark:text-brand-400" />
+            <span>
+              Penerimaan masuk ke <strong>{selectedGudangNama}</strong>.
+            </span>
+          </div>
 
           <div className="flex flex-col gap-4">
             <DateInput label="Tanggal" value={tanggal} onChange={setTanggal} inputSize="md" />
@@ -494,17 +495,35 @@ export function CheckoutPanel({
               <>
                 <div className="space-y-3 rounded-2xl border border-neutral-200/80 bg-neutral-50/80 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/60">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-neutral-600 dark:text-neutral-400">Subtotal Item</span>
+                    <span className="text-neutral-600 dark:text-neutral-400">
+                      Total Sebelum Diskon
+                    </span>
                     <span className="font-semibold text-neutral-900 tabular-nums dark:text-white">
-                      {formatCurrency(subtotalSebelumDiskon)}
+                      {formatCurrency(displayTotalSebelumDiskon)}
                     </span>
                   </div>
 
+                  {totalDiskonItem > 0 && (
+                    <div className="flex items-center justify-between text-sm text-emerald-700 dark:text-emerald-400">
+                      <span>Diskon Item</span>
+                      <span className="font-semibold tabular-nums">
+                        -{formatCurrency(totalDiskonItem)}
+                      </span>
+                    </div>
+                  )}
+
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
-                      <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
-                        Diskon Global
-                      </label>
+                      <div>
+                        <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                          Diskon Global
+                        </label>
+                        {diskonGlobalMode === 'persen' && totalDiskonItem > 0 && (
+                          <p className="text-[10px] text-neutral-400 tabular-nums dark:text-neutral-500">
+                            dari subtotal {formatCurrency(subtotalSebelumDiskon)}
+                          </p>
+                        )}
+                      </div>
                       {diskonGlobalNominal > 0 && (
                         <span className="text-xs font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
                           -{formatCurrency(diskonGlobalNominal)}

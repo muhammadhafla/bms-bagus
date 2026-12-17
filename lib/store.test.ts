@@ -357,6 +357,7 @@ describe('usePembelianStore', () => {
 
     it('calculates global discount (rp & %) without modifying item prices', () => {
       getStore().addItem(createMockItem({ id: '1', harga_beli: 10000, diskon: 0 }), 5);
+      expect(getStore().getTotalBruto()).toBe(50000);
       expect(getStore().getSubtotalSebelumDiskon()).toBe(50000);
 
       getStore().setDiskonGlobal(5000, 'rp');
@@ -367,6 +368,22 @@ describe('usePembelianStore', () => {
       expect(getStore().getDiskonGlobalNominal()).toBe(5000);
       expect(getStore().getTotalSistem()).toBe(45000);
       expect(getStore().items[0].harga_final).toBe(10000);
+    });
+
+    it('computes getTotalBruto separately from post-item-discount subtotal', () => {
+      getStore().addItem(createMockItem({ id: '1', harga_beli: 20000, diskon: 2000 }), 3);
+      getStore().addItem(createMockItem({ id: '2', harga_beli: 10000, diskon: 0 }), 2);
+
+      // Bruto = (20000 * 3) + (10000 * 2) = 80000
+      expect(getStore().getTotalBruto()).toBe(80000);
+      // Diskon item = 2000 * 3 = 6000
+      expect(getStore().getTotalDiskonItem()).toBe(6000);
+      // Subtotal setelah diskon item = 80000 - 6000 = 74000
+      expect(getStore().getSubtotalSebelumDiskon()).toBe(74000);
+
+      getStore().setDiskonGlobal(10, 'persen');
+      expect(getStore().getDiskonGlobalNominal()).toBe(7400);
+      expect(getStore().getTotalSistem()).toBe(66600);
     });
   });
 

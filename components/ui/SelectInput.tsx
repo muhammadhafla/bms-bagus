@@ -411,8 +411,8 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
             {/* Chevron Indicator inside trigger */}
             <IconChevronDown
               aria-hidden="true"
-              className={`pointer-events-none shrink-0 ${
-                isCompact ? 'h-4 w-4' : 'h-5 w-5'
+              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${
+                isCompact ? 'right-3 h-4 w-4' : 'right-4 h-5 w-5'
               } text-neutral-400 transition-transform duration-200 ${
                 isOpen ? 'rotate-180 text-brand-500 dark:text-brand-400' : ''
               }`}
@@ -425,7 +425,7 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
               type="button"
               onClick={handleClear}
               className={`absolute ${
-                isCompact ? 'right-7' : 'right-10'
+                isCompact ? 'right-8' : 'right-10'
               } top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-200/70 hover:text-neutral-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200`}
               title="Kosongkan pilihan"
               aria-label="Kosongkan pilihan"
@@ -440,7 +440,13 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
               id={`${inputId}-label`}
               onClick={() => triggerRef.current?.focus()}
               className={`pointer-events-none absolute ${
-                isCompact ? 'left-3 max-w-[calc(100%-2rem)]' : 'left-4 max-w-[calc(100%-4rem)]'
+                isCompact
+                  ? isClearable
+                    ? 'left-3 max-w-[calc(100%-4.5rem)]'
+                    : 'left-3 max-w-[calc(100%-3rem)]'
+                  : isClearable
+                  ? 'left-4 max-w-[calc(100%-5.25rem)]'
+                  : 'left-4 max-w-[calc(100%-4rem)]'
               } truncate transition-all tracking-wide uppercase ${
                 hasValue || isOpen
                   ? isCompact

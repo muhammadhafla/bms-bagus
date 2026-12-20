@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// Nonaktifkan probe JIT (`new Function("")`) pada Zod v4 agar tidak memicu pelanggaran CSP.
+z.config({ jitless: true });
+
 export const inventoryItemSchema = z.object({
   nama_barang: z
     .string()

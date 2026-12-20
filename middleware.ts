@@ -85,13 +85,37 @@ function buildCspReportOnlyHeader(nonce: string): string {
   );
 }
 
-function applyPageCspReportOnly(response: NextResponse, isPrefetch: boolean): NextResponse {
+interface PageCspContext {
+  nonce: string;
+  header: string;
+}
+
+function createPageCspContext(isPrefetch: boolean): PageCspContext | null {
   if (isPrefetch) {
-    return response;
+    return null;
   }
   const nonce = generateNonce();
+  return {
+    nonce,
+    header: buildCspReportOnlyHeader(nonce),
+  };
+}
+
+function createPageNextResponse(
+  request: NextRequest,
+  pageCsp: PageCspContext | null,
+): NextResponse {
+  if (!pageCsp) {
+    return NextResponse.next({ request });
+  }
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', pageCsp.nonce);
+  requestHeaders.set('Content-Security-Policy-Report-Only', pageCsp.header);
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
   response.headers.set('Reporting-Endpoints', REPORTING_ENDPOINTS_HEADER);
-  response.headers.set('Content-Security-Policy-Report-Only', buildCspReportOnlyHeader(nonce));
+  response.headers.set('Content-Security-Policy-Report-Only', pageCsp.header);
   return response;
 }
 
@@ -133,15 +157,14 @@ export async function middleware(request: NextRequest) {
 
   // 1. Lewati static assets dan path publik tanpa overhead session check
   if (isPublicPath(pathname)) {
-    const publicResponse = NextResponse.next({ request });
     if (pathname.startsWith('/api/')) {
-      return withApiVary(publicResponse);
+      return withApiVary(NextResponse.next({ request }));
     }
     const isStaticAsset = STATIC_PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
     if (!isStaticAsset) {
-      return applyPageCspReportOnly(publicResponse, isPrefetch);
+      return createPageNextResponse(request, createPageCspContext(isPrefetch));
     }
-    return publicResponse;
+    return NextResponse.next({ request });
   }
 
   // 2. Tangani rute /api/* (selain /api/auth dan /api/security/csp-report yang sudah dilewati di PUBLIC_PATHS)
@@ -168,15 +191,14 @@ export async function middleware(request: NextRequest) {
 
   if (!hasAuthCookie) {
     if (pathname === '/login') {
-      return applyPageCspReportOnly(NextResponse.next({ request }), isPrefetch);
+      return createPageNextResponse(request, createPageCspContext(isPrefetch));
     }
     return buildLoginRedirect(request, pathname);
   }
 
-  // 5. Inisialisasi response untuk menangani cookie refresh
-  let response = NextResponse.next({
-    request,
-  });
+  // 5. Inisialisasi response untuk menangani cookie refresh sekaligus meneruskan nonce CSP ke SSR
+  const pageCsp = createPageCspContext(isPrefetch);
+  let response = createPageNextResponse(request, pageCsp);
 
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -202,10 +224,8 @@ export async function middleware(request: NextRequest) {
             }
             // Update request cookies untuk downstream Server Components
             cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-            // Buat response baru dengan request yang sudah diperbarui
-            response = NextResponse.next({
-              request,
-            });
+            // Buat response baru dengan request yang sudah diperbarui (cookie + nonce CSP)
+            response = createPageNextResponse(request, pageCsp);
             // Pasang cookie baru ke response
             cookiesToSet.forEach(({ name, value, options }) =>
               response.cookies.set(name, value, options),
@@ -232,7 +252,7 @@ export async function middleware(request: NextRequest) {
         return redirectResponse;
       }
       // User belum login, izinkan akses ke /login
-      return applyPageCspReportOnly(response, isPrefetch);
+      return response;
     }
 
     // Fail-closed: tidak ada klaim sesi yang valid atau terjadi error → redirect ke login
@@ -240,11 +260,11 @@ export async function middleware(request: NextRequest) {
       return buildLoginRedirect(request, pathname, response);
     }
 
-    return applyPageCspReportOnly(response, isPrefetch);
+    return response;
   } catch (err) {
     console.error('[Middleware] Error checking auth:', err);
     if (pathname === '/login') {
-      return applyPageCspReportOnly(NextResponse.next({ request }), isPrefetch);
+      return createPageNextResponse(request, pageCsp);
     }
     return buildLoginRedirect(request, pathname);
   }

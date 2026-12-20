@@ -299,6 +299,35 @@ describe('middleware', () => {
       expect(nonce1).toBeTruthy();
       expect(nonce2).toBeTruthy();
       expect(nonce1).not.toBe(nonce2);
+
+      expect(res1.headers.get('x-middleware-request-x-nonce')).toBe(nonce1);
+      expect(res1.headers.get('x-middleware-request-content-security-policy-report-only')).toBe(
+        csp1,
+      );
+      expect(res2.headers.get('x-middleware-request-x-nonce')).toBe(nonce2);
+    });
+
+    it('preserves forwarded CSP nonce request headers when Supabase refreshes cookies', async () => {
+      getClaimsMock.mockImplementation(async (cookies) => {
+        cookies.setAll([
+          { name: 'sb-proj-auth-token', value: 'refreshed-tok', options: { path: '/' } },
+        ]);
+        return { data: { claims: { sub: 'user-123' } }, error: null };
+      });
+
+      const res = await middleware(
+        makeRequest('/inventory', { cookies: [{ name: 'sb-proj-auth-token', value: 'tok' }] }),
+      );
+      expect(res.status).toBe(200);
+      const csp = res.headers.get('Content-Security-Policy-Report-Only') ?? '';
+      const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+      expect(nonce).toBeTruthy();
+      expect(res.headers.get('Reporting-Endpoints')).toBe(
+        'csp-endpoint="/api/security/csp-report"',
+      );
+      expect(res.headers.get('x-middleware-request-x-nonce')).toBe(nonce);
+      expect(res.headers.get('x-middleware-request-content-security-policy-report-only')).toBe(csp);
+      expect(res.cookies.get('sb-proj-auth-token')?.value).toBe('refreshed-tok');
     });
 
     it('omits CSP Report-Only headers on prefetch requests', async () => {

@@ -1,5 +1,6 @@
 import type { Viewport } from 'next';
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { DarkModeProvider } from '@/components/DarkModeProvider';
@@ -45,13 +46,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Removed headers() call to allow static rendering when possible.
-  const nonce = undefined;
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
 
   return (
     <html lang="id" suppressHydrationWarning>

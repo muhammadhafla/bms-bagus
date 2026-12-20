@@ -245,6 +245,7 @@ export default function BulkPrintPage() {
 
   useHotkeys('f4', (e) => {
     e.preventDefault();
+    if (items.length === 0 || isLockedRef.current) return;
     reset();
     focusInput();
   }, { enableOnFormTags: true });
@@ -263,12 +264,14 @@ export default function BulkPrintPage() {
     setSelectedIndex(null);
   }, { enableOnFormTags: true });
 
+  const totalLabels = items.reduce((sum, item) => sum + item.qty, 0);
+
   return (
     <AmbientLayout>
-      <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-5.5rem)]">
+      <div className="flex min-h-[calc(100dvh-8rem)] flex-col lg:h-[calc(100dvh-8.75rem)] lg:min-h-0">
         {/* Header Section */}
-        <div className="mb-4 flex-shrink-0 lg:mb-6">
-          <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mb-4 flex-shrink-0 lg:mb-4">
+          <div className="mb-4 flex flex-col gap-3 lg:mb-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3 pl-2 lg:gap-4 lg:pl-0">
               <button
                 onClick={() => router.push('/dashboard')}
@@ -277,14 +280,14 @@ export default function BulkPrintPage() {
                 <IconArrowLeft className="h-6 w-6" />
               </button>
               <IconPrinter
-                className="text-brand-500 hidden h-6 w-6 shrink-0 lg:block lg:h-8 lg:w-8"
+                className="text-brand-500 hidden h-6 w-6 shrink-0 lg:block lg:h-7 lg:w-7"
                 stroke={1.5}
               />
               <div>
-                <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 lg:text-3xl dark:text-white">
+                <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 lg:text-2xl dark:text-white">
                   Cetak Massal
                 </h1>
-                <p className="mt-0.5 hidden md:block text-xs font-medium text-neutral-500 lg:mt-2 lg:text-base dark:text-neutral-400">
+                <p className="mt-0.5 hidden text-xs font-medium text-neutral-500 md:block lg:mt-0.5 lg:text-sm dark:text-neutral-400">
                   Scan barang untuk cetak label sekaligus
                 </p>
               </div>
@@ -319,7 +322,7 @@ export default function BulkPrintPage() {
             </div>
           </div>
 
-          <div className="relative z-10 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div className="relative z-30 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div className="relative max-w-2xl flex-1">
               <SharedBarcodeSearch
                 ref={searchRef}
@@ -340,7 +343,7 @@ export default function BulkPrintPage() {
         </div>
 
         {/* Main Table Area */}
-        <div className="shadow-elevated mb-28 flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:mb-6 lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
+        <div className="shadow-elevated mb-4 flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:mb-4 lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
           <ItemCart
             items={items}
             selectedIndex={selectedIndex}
@@ -357,16 +360,22 @@ export default function BulkPrintPage() {
         </div>
 
         {/* Desktop Footer Section */}
-        <div className="relative bottom-0 hidden flex-shrink-0 lg:block">
-          <div className="shadow-elevated rounded-3xl border border-white/40 bg-white/80 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/80">
+        <div className="hidden flex-shrink-0 lg:sticky lg:bottom-3 lg:z-20 lg:block">
+          <div className="shadow-elevated rounded-2xl border border-neutral-200/70 bg-white/95 px-5 py-3.5 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/95">
             <div className="flex items-center justify-between gap-4">
-              <div className="flex-1">
-                <p className="text-sm text-neutral-500">
-                  Total Macam Barang: <strong>{items.length}</strong>
+              <div className="flex flex-1 flex-wrap items-center gap-x-6 gap-y-1">
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                  Total Macam Barang:{' '}
+                  <strong className="font-bold text-neutral-900 tabular-nums dark:text-white">
+                    {items.length}
+                  </strong>
                 </p>
-                <p className="text-sm text-neutral-500">
+                <span className="h-4 w-px bg-neutral-200 dark:bg-neutral-700" aria-hidden="true" />
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
                   Total Label yang Dicetak:{' '}
-                  <strong>{items.reduce((sum, item) => sum + item.qty, 0)}</strong>
+                  <strong className="text-brand-600 dark:text-brand-400 font-bold tabular-nums">
+                    {totalLabels}
+                  </strong>
                 </p>
               </div>
 
@@ -377,6 +386,7 @@ export default function BulkPrintPage() {
                   </span>
                   <Button
                     variant="secondary"
+                    disabled={items.length === 0 || submitting}
                     onClick={() => {
                       reset();
                       focusInput();
@@ -411,12 +421,11 @@ export default function BulkPrintPage() {
           <div className="rounded-[2rem] border border-neutral-200/50 bg-white/95 p-3 shadow-[0_8px_30px_rgb(0,0,0,0.12)] backdrop-blur-xl dark:border-neutral-700/50 dark:bg-neutral-900/95 dark:shadow-[0_8px_30px_rgb(0,0,0,0.3)]">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1 pl-1">
-                <p className="truncate text-xs text-neutral-500">
-                  Total Macam Barang: <strong>{items.length}</strong>
+                <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
+                  Total Macam Barang: <strong className="tabular-nums">{items.length}</strong>
                 </p>
-                <p className="truncate text-xs text-neutral-500">
-                  Total Label Dicetak:{' '}
-                  <strong>{items.reduce((sum, item) => sum + item.qty, 0)}</strong>
+                <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
+                  Total Label Dicetak: <strong className="tabular-nums">{totalLabels}</strong>
                 </p>
               </div>
 
@@ -424,6 +433,8 @@ export default function BulkPrintPage() {
                 <div className="relative">
                   <Button
                     variant="secondary"
+                    disabled={items.length === 0 || submitting}
+                    aria-label="Reset antrean cetak"
                     onClick={() => {
                       reset();
                       focusInput();
@@ -442,8 +453,7 @@ export default function BulkPrintPage() {
                     className="shadow-brand h-10 rounded-xl !px-6"
                     leftIcon={<IconPrinter className="h-5 w-5" />}
                   >
-                    <span className="hidden sm:inline">{submitting ? '...' : 'Cetak'}</span>
-                    <span className="sm:hidden">{submitting ? '...' : 'Cetak'}</span>
+                    <span>{submitting ? '...' : 'Cetak'}</span>
                   </Button>
                 </div>
               </div>

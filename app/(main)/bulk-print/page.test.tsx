@@ -94,12 +94,14 @@ vi.mock('@/components/ui', () => ({
     children,
     onClick,
     disabled,
+    'aria-label': ariaLabel,
   }: {
     children: React.ReactNode;
     onClick?: () => void;
     disabled?: boolean;
+    'aria-label'?: string;
   }) => (
-    <button type="button" onClick={onClick} disabled={disabled}>
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={ariaLabel}>
       {children}
     </button>
   ),
@@ -319,5 +321,49 @@ describe('BulkPrintPage', () => {
 
     expect(fetchApi).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Reset and Print buttons and ignores F4 when cart is empty', async () => {
+    (useBulkPrintStore as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      items: [],
+      addItem: mockAddItem,
+      updateQty: mockUpdateQty,
+      removeItem: mockRemoveItem,
+      reset: mockReset,
+    });
+
+    render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset antrean cetak' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cetak Semua' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cetak' })).toBeDisabled();
+
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'F4', code: 'F4' });
+    });
+
+    expect(mockReset).not.toHaveBeenCalled();
+  });
+
+  it('applies lg:min-h-0 on the outer container and lg:sticky on the desktop footer', async () => {
+    const { container } = render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    const outerContainer = container.querySelector('.lg\\:min-h-0');
+    expect(outerContainer).toBeInTheDocument();
+    expect(outerContainer?.className).toContain('lg:h-[calc(100dvh-8.75rem)]');
+
+    const desktopPrintBtn = screen.getByRole('button', { name: 'Cetak Semua' });
+    const stickyFooter = desktopPrintBtn.closest('.lg\\:sticky');
+    expect(stickyFooter).toBeInTheDocument();
+    expect(stickyFooter?.className).toContain('lg:bottom-3');
   });
 });

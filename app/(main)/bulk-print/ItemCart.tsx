@@ -32,17 +32,17 @@ export function ItemCart({
 }: ItemCartProps) {
   if (items.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-neutral-400">
-        <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-[2rem] border-2 border-dashed border-neutral-200 bg-neutral-50/50 shadow-sm backdrop-blur-md sm:mb-6 sm:h-28 sm:w-28 dark:border-neutral-800 dark:bg-neutral-900/50">
-          <IconCamera className="h-10 w-10 text-neutral-400 sm:h-12 sm:w-12" stroke={1.5} />
+      <div className="flex h-full flex-col items-center justify-center overflow-y-auto px-6 py-6 text-neutral-400">
+        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-dashed border-neutral-200 bg-neutral-50/50 shadow-sm backdrop-blur-md sm:h-20 sm:w-20 sm:rounded-[1.5rem] dark:border-neutral-800 dark:bg-neutral-900/50">
+          <IconCamera className="h-8 w-8 text-neutral-400 sm:h-10 sm:w-10" stroke={1.5} />
         </div>
-        <h3 className="mb-2 text-center text-lg font-bold text-neutral-700 sm:text-xl dark:text-neutral-200">
+        <h3 className="mb-1.5 text-center text-base font-bold text-neutral-700 sm:text-lg dark:text-neutral-200">
           Belum ada barang
         </h3>
-        <p className="max-w-xs text-center text-sm leading-relaxed text-neutral-500 sm:max-w-sm sm:text-base dark:text-neutral-400">
+        <p className="max-w-xs text-center text-xs leading-relaxed text-neutral-500 sm:max-w-sm sm:text-sm dark:text-neutral-400">
           Gunakan fitur pencarian atau scan barcode untuk menambahkan barang ke daftar cetak massal.
         </p>
-        <p className="mt-6 hidden rounded-xl border border-neutral-200/50 bg-neutral-100/80 px-4 py-2.5 text-xs text-neutral-400 sm:text-sm lg:block dark:border-neutral-800/50 dark:bg-neutral-900/80">
+        <p className="mt-4 hidden rounded-xl border border-neutral-200/50 bg-neutral-100/80 px-3.5 py-2 text-xs text-neutral-400 lg:block dark:border-neutral-800/50 dark:bg-neutral-900/80">
           <span className="font-semibold text-neutral-500 dark:text-neutral-300">Shortcut:</span>{' '}
           Tekan F2 untuk mengedit baris pertama. Gunakan Enter atau Panah Atas/Bawah untuk pindah
           baris.

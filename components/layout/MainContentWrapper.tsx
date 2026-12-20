@@ -45,7 +45,7 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
           <main
             id="main-content"
             tabIndex={-1}
-            className="relative flex-1 overflow-auto rounded-none border-0 border-neutral-200/50 bg-white p-4 pb-24 shadow-none lg:rounded-[2rem] lg:border lg:p-6 lg:pb-6 lg:shadow-sm print:border-0 print:p-0 print:shadow-none dark:border-neutral-800/50 dark:bg-neutral-900"
+            className="relative flex-1 overflow-x-clip rounded-none border-0 border-neutral-200/50 bg-white p-4 pb-24 shadow-none lg:rounded-[2rem] lg:border lg:p-6 lg:pb-6 lg:shadow-sm print:border-0 print:p-0 print:shadow-none dark:border-neutral-800/50 dark:bg-neutral-900"
           >
             <InstallBanner />
             <ModuleTabs />

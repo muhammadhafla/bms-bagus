@@ -80,6 +80,9 @@ export interface TopSellingItem {
   kategori?: string;
   current_stock?: number;
   total_qty: number;
+  regular_qty?: number;
+  complimentary_qty?: number;
+  complimentary_cost?: number;
   total_profit: number;
   total_sales: number;
   margin_pct?: number;
@@ -124,6 +127,7 @@ export interface AnalyticsCsvExportParams {
   search?: string;
   tipe?: 'IN' | 'OUT' | 'ADJUSTMENT';
   stockFilter?: 'all' | 'low' | 'out';
+  itemType?: 'all' | 'regular' | 'complimentary';
 }
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -149,6 +153,9 @@ export async function downloadAnalyticsCsv(
   if (params.tipe) query.set('tipe', params.tipe);
   if (params.stockFilter && params.stockFilter !== 'all') {
     query.set('stockFilter', params.stockFilter);
+  }
+  if (params.itemType && params.itemType !== 'all') {
+    query.set('itemType', params.itemType);
   }
 
   const response = await fetch(`/api/export/analytics/csv?${query.toString()}`, {
@@ -489,12 +496,16 @@ export const reportApi = {
     pagination?: PaginationOptions,
     gudangId?: string,
     sortBy: 'qty' | 'profit' | 'sales' = 'qty',
-    options?: { search?: string; stockFilter?: 'all' | 'low' | 'out' },
+    options?: {
+      search?: string;
+      stockFilter?: 'all' | 'low' | 'out';
+      itemType?: 'all' | 'regular' | 'complimentary';
+    },
   ) {
     const { page, limit } = calculatePagination(pagination?.page, pagination?.limit);
 
     const result = await safeQuery<any[]>(async () => {
-      const res = await supabase.rpc('get_top_selling_items_v3' as any, {
+      const res = await supabase.rpc('get_top_selling_items_v4' as any, {
         p_start_date: startDate || undefined,
         p_end_date: endDate || undefined,
         p_category_id: categoryId || undefined,
@@ -502,6 +513,7 @@ export const reportApi = {
         p_sort_by: sortBy,
         p_search: options?.search || undefined,
         p_stock_filter: options?.stockFilter || 'all',
+        p_item_type: options?.itemType || 'all',
         p_page: page,
         p_limit: limit,
       });
@@ -537,6 +549,9 @@ export const reportApi = {
       kategori: row.kategori || '-',
       current_stock: Number(row.current_stock ?? 0),
       total_qty: Number(row.total_qty),
+      regular_qty: Number(row.regular_qty ?? row.total_qty ?? 0),
+      complimentary_qty: Number(row.complimentary_qty ?? 0),
+      complimentary_cost: Number(row.complimentary_cost ?? 0),
       total_sales: Number(row.total_sales),
       total_profit: Number(row.total_profit),
       margin_pct: Number(row.margin_pct ?? 0),

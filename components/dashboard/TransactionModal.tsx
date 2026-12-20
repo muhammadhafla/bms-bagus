@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { penjualanApi } from '@/lib/api/penjualan';
 import { purchasesApi } from '@/lib/api/pembelian';
 import { Button } from '@/components/ui/Button';
-import { IconCopy } from '@tabler/icons-react';
+import { IconCopy, IconGift } from '@tabler/icons-react';
 import { formatCurrency, formatDateTimeWIB } from '@/lib/utils';
 import { queryKeys } from '@/lib/queryKeys';
 
@@ -208,9 +208,17 @@ export function TransactionModal({
                       return (
                         <div key={index} className="flex items-start justify-between py-2.5">
                           <div>
-                            <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                              {item.nama_barang}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                                {item.nama_barang}
+                              </p>
+                              {item.is_complimentary && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                  <IconGift size={12} aria-hidden="true" />
+                                  Gratis / Pelengkap
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-neutral-500 dark:text-neutral-400">
                               {item.qty} x {formatCurrency(unitPrice)}
                               {itemDiskon > 0 && (

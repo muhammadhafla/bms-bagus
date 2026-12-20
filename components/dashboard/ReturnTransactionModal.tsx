@@ -22,6 +22,7 @@ import {
   IconCheck,
   IconCopy,
   IconFileExport,
+  IconGift,
   IconPackageImport,
   IconRefresh,
   IconTrash,
@@ -906,6 +907,12 @@ export function ReturnTransactionModal({
                               >
                                 {item.nama_barang}
                               </p>
+                              {item.is_complimentary && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                  <IconGift size={12} aria-hidden="true" />
+                                  Gratis / Pelengkap
+                                </span>
+                              )}
                               {item.voided_at && (
                                 <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
                                   Void

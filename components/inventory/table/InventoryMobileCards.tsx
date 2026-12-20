@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { IconChevronRight } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronRight, IconGift } from '@tabler/icons-react';
 import { InventoryItem } from '@/types/inventory';
 import { formatCurrency } from '@/lib/utils';
 import { ModernPagination } from '@/components/ui';
@@ -48,6 +48,32 @@ export function InventoryMobileCards({
                         Discontinued
                       </span>
                     )}
+                    {item.has_complimentary_items && (() => {
+                      const rules = item.complimentary_items || [];
+                      const hasDiscontinuedChild = rules.some((r) => r.child?.is_discontinued);
+                      const label =
+                        rules.length === 1
+                          ? `Bonus ${rules[0].qty}x`
+                          : rules.length > 1
+                            ? `Bonus ${rules.length}`
+                            : 'Bonus';
+                      return (
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-semibold ${
+                            hasDiscontinuedChild
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                              : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          }`}
+                        >
+                          {hasDiscontinuedChild ? (
+                            <IconAlertTriangle size={10} aria-hidden="true" />
+                          ) : (
+                            <IconGift size={10} aria-hidden="true" />
+                          )}
+                          <span>{label}</span>
+                        </span>
+                      );
+                    })()}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-mono text-xs text-neutral-500 dark:text-neutral-400">

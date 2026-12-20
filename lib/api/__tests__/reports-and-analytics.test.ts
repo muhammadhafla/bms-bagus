@@ -299,7 +299,7 @@ describe('analyticsApi, reportApi & unwrapApiResult', () => {
     });
   });
 
-  it('reportApi.getTopSellingItems calls get_top_selling_items_v3 with gudangId, sortBy, search, and stockFilter', async () => {
+  it('reportApi.getTopSellingItems calls get_top_selling_items_v4 with gudangId, sortBy, search, stockFilter, and itemType', async () => {
     rpcMock.mockResolvedValueOnce({
       data: [
         {
@@ -309,6 +309,9 @@ describe('analyticsApi, reportApi & unwrapApiResult', () => {
           kategori: 'ATK',
           current_stock: 15,
           total_qty: 10,
+          regular_qty: 8,
+          complimentary_qty: 2,
+          complimentary_cost: 4000,
           total_sales: 50000,
           total_profit: 20000,
           margin_pct: 40,
@@ -331,11 +334,14 @@ describe('analyticsApi, reportApi & unwrapApiResult', () => {
       { page: 1, limit: 50 },
       'g-1',
       'profit',
+      { itemType: 'regular' },
     );
     expect(res.error).toBeNull();
     expect(res.total).toBe(1);
     expect(res.data[0].margin_pct).toBe(40);
-    expect(rpcMock).toHaveBeenCalledWith('get_top_selling_items_v3', {
+    expect(res.data[0].regular_qty).toBe(8);
+    expect(res.data[0].complimentary_qty).toBe(2);
+    expect(rpcMock).toHaveBeenCalledWith('get_top_selling_items_v4', {
       p_start_date: '2026-12-01',
       p_end_date: '2026-12-07',
       p_category_id: 'cat-1',
@@ -343,6 +349,7 @@ describe('analyticsApi, reportApi & unwrapApiResult', () => {
       p_sort_by: 'profit',
       p_search: undefined,
       p_stock_filter: 'all',
+      p_item_type: 'regular',
       p_page: 1,
       p_limit: 50,
     });

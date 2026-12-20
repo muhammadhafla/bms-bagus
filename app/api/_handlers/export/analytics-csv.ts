@@ -32,6 +32,7 @@ const analyticsExportQuerySchema = z.object({
   search: z.string().max(120).optional(),
   tipe: z.enum(['IN', 'OUT', 'ADJUSTMENT']).optional(),
   stockFilter: z.enum(['all', 'low', 'out']).optional(),
+  itemType: z.enum(['all', 'regular', 'complimentary']).optional(),
 });
 
 function sanitizeCsvCell(val: unknown): string {
@@ -92,6 +93,7 @@ export async function GET(request: Request) {
     search: searchParams.get('search') || undefined,
     tipe: searchParams.get('tipe') || undefined,
     stockFilter: searchParams.get('stockFilter') || undefined,
+    itemType: searchParams.get('itemType') || undefined,
   });
 
   if (!parsedQuery.success) {
@@ -100,8 +102,18 @@ export async function GET(request: Request) {
     });
   }
 
-  const { type, startDate, endDate, categoryId, gudangId, sortBy, search, tipe, stockFilter } =
-    parsedQuery.data;
+  const {
+    type,
+    startDate,
+    endDate,
+    categoryId,
+    gudangId,
+    sortBy,
+    search,
+    tipe,
+    stockFilter,
+    itemType,
+  } = parsedQuery.data;
 
   const supabaseAuth = await createServerSupabaseClient();
   const {
@@ -334,7 +346,7 @@ export async function GET(request: Request) {
       } else if (type === 'top_items') {
         const safeSort =
           sortBy === 'profit' || sortBy === 'sales' || sortBy === 'qty' ? sortBy : 'qty';
-        rpcRes = (await supabaseAuth.rpc('get_top_selling_items_v3' as any, {
+        rpcRes = (await supabaseAuth.rpc('get_top_selling_items_v4' as any, {
           p_start_date: startDate || undefined,
           p_end_date: endDate || undefined,
           p_category_id: categoryId || undefined,
@@ -342,6 +354,7 @@ export async function GET(request: Request) {
           p_sort_by: safeSort,
           p_search: search || undefined,
           p_stock_filter: stockFilter || 'all',
+          p_item_type: itemType || 'all',
           p_page: page,
           p_limit: CHUNK_SIZE,
         })) as any;
@@ -432,7 +445,9 @@ export async function GET(request: Request) {
         'Nama Barang',
         'Kategori',
         'Stok Saat Ini',
-        'Qty Terjual',
+        'Qty Total',
+        'Qty Reguler',
+        'Qty Pelengkap',
         'Total Penjualan',
         'Total Profit',
         'Margin %',
@@ -445,6 +460,8 @@ export async function GET(request: Request) {
         sanitizeCsvCell(row.kategori || '-'),
         Number(row.current_stock || 0),
         Number(row.total_qty || 0),
+        Number(row.regular_qty ?? row.total_qty ?? 0),
+        Number(row.complimentary_qty ?? 0),
         Number(row.total_sales || 0),
         Number(row.total_profit || 0),
         `${Number(row.margin_pct || 0).toFixed(2)}%`,

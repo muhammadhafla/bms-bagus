@@ -4,6 +4,7 @@ import { supabase } from './client';
 import { safeQuery } from './utils';
 import { parseSearchTokens, type FilterMode } from '@/lib/utils/inventoryFilter';
 import { validateInventoryItem, validateInventoryUpdate } from '@/lib/validation';
+import { attachComplimentaryItems } from './complimentary';
 import {
   InventoryItem,
   InventoryDeletionCheck,
@@ -127,7 +128,11 @@ export const inventoryApi = {
         .from('inventory')
         .select('*, id_kategori:id_kategori(*)')
         .in('id', ids);
-      return { data: result.data, error: result.error as Error | null };
+      if (result.error || !result.data) {
+        return { data: result.data, error: result.error as Error | null };
+      }
+      const enriched = await attachComplimentaryItems(supabase, result.data as InventoryItem[]);
+      return { data: enriched, error: null };
     });
   },
 
@@ -143,6 +148,7 @@ export const inventoryApi = {
       categoryMode?: FilterMode;
       lowStockOnly?: boolean;
       activeStatus?: 'all' | 'active' | 'discontinued';
+      complimentaryFilter?: 'all' | 'with' | 'without';
       sortBy?: string;
       sortDir?: 'asc' | 'desc';
     },
@@ -193,6 +199,12 @@ export const inventoryApi = {
       query = query.eq('is_discontinued', true);
     }
 
+    if (options.complimentaryFilter === 'with') {
+      query = query.eq('has_complimentary_items', true);
+    } else if (options.complimentaryFilter === 'without') {
+      query = query.eq('has_complimentary_items', false);
+    }
+
     query = applyInventorySearchAndCategoryFilters(query, resolvedCategoryIds, options);
 
     const { data, count, error } = await query;
@@ -201,7 +213,7 @@ export const inventoryApi = {
       return { data: [], total: 0, page, limit, hasMore: false, error: error as Error };
 
     const total = count || 0;
-    const items = data as InventoryItem[];
+    const items = await attachComplimentaryItems(sb, (data || []) as InventoryItem[]);
 
     return {
       data: items,

@@ -12,8 +12,10 @@ import {
   IconBuildingWarehouse,
   IconGitMerge,
   IconBolt,
+  IconGift,
+  IconInfoCircle,
 } from '@tabler/icons-react';
-import { InventoryItem } from '@/types/inventory';
+import { InventoryItem, ComplimentaryParentRef } from '@/types/inventory';
 import { InventoryStock } from '@/types/warehouse';
 import { formatCurrency } from '@/lib/utils';
 import { AdminOnly, RoleGuard } from '@/components/role';
@@ -23,6 +25,10 @@ import SelectInput from '@/components/ui/SelectInput';
 import Button from '@/components/ui/Button';
 import { PriceInput, Spinner } from '@/components/ui';
 import { InventoryEditForm } from './useInventoryTableState';
+import {
+  ComplimentaryItemsEditor,
+  type DraftComplimentaryItem,
+} from '../ComplimentaryItemsEditor';
 
 interface InventorySlideOverModalProps {
   isOpen: boolean;
@@ -36,6 +42,11 @@ interface InventorySlideOverModalProps {
   isAdminUser: boolean;
   warehouseStocks: InventoryStock[];
   loadingWarehouseStocks: boolean;
+  complimentaryItems: DraftComplimentaryItem[];
+  setComplimentaryItems: React.Dispatch<React.SetStateAction<DraftComplimentaryItem[]>>;
+  complimentaryParentRefs: ComplimentaryParentRef[];
+  loadingComplimentary: boolean;
+  isSaving: boolean;
   isCheckingDelete: boolean;
   onSave: () => void;
   onPromptDelete: () => void;
@@ -57,6 +68,11 @@ export function InventorySlideOverModal({
   isAdminUser,
   warehouseStocks,
   loadingWarehouseStocks,
+  complimentaryItems,
+  setComplimentaryItems,
+  complimentaryParentRefs,
+  loadingComplimentary,
+  isSaving,
   isCheckingDelete,
   onSave,
   onPromptDelete,
@@ -95,10 +111,11 @@ export function InventorySlideOverModal({
                 variant="primary"
                 size="sm"
                 onClick={onSave}
-                leftIcon={<IconDeviceFloppy size={16} />}
+                disabled={isSaving}
+                leftIcon={isSaving ? <Spinner size="sm" /> : <IconDeviceFloppy size={16} />}
                 className="whitespace-nowrap"
               >
-                Simpan Perubahan
+                {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
               </Button>
             )}
           </div>
@@ -272,6 +289,57 @@ export function InventorySlideOverModal({
               </div>
             </div>
           </RoleGuard>
+
+          {selectedItem && (
+            <div className="mt-4 rounded-2xl border border-emerald-200/70 bg-emerald-50/40 p-3 sm:p-4 dark:border-emerald-900/40 dark:bg-emerald-950/20">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-emerald-800 uppercase dark:text-emerald-300">
+                  <IconGift className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  Item Pelengkap Gratis
+                </span>
+                {complimentaryItems.length > 0 && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 tabular-nums dark:bg-emerald-900/50 dark:text-emerald-300">
+                    {complimentaryItems.length} item
+                  </span>
+                )}
+              </div>
+
+              {loadingComplimentary ? (
+                <div className="space-y-2" aria-busy="true" aria-label="Memuat item pelengkap">
+                  <div className="skeleton-shimmer h-9 w-full rounded-xl" />
+                  <div className="skeleton-shimmer h-12 w-full rounded-xl" />
+                </div>
+              ) : complimentaryParentRefs.length > 0 ? (
+                <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 p-3 text-xs text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200">
+                  <IconInfoCircle className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">
+                      Digunakan sebagai pelengkap gratis untuk {complimentaryParentRefs.length} produk
+                    </p>
+                    <p className="text-[11px] leading-relaxed opacity-90">
+                      Contoh:{' '}
+                      {complimentaryParentRefs
+                        .slice(0, 3)
+                        .map((r) => `${r.parent?.nama_barang || 'Produk'} (${r.qty} pcs)`)
+                        .join(', ')}
+                      {complimentaryParentRefs.length > 3
+                        ? `, +${complimentaryParentRefs.length - 3} lainnya`
+                        : ''}
+                      . Untuk mencegah rantai bertingkat, barang ini tidak dapat memiliki pelengkap sendiri.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <ComplimentaryItemsEditor
+                  value={complimentaryItems}
+                  onChange={setComplimentaryItems}
+                  excludeIds={[selectedItem.id]}
+                  disabled={isSaving}
+                  readOnly={!canEdit}
+                />
+              )}
+            </div>
+          )}
         </div>
 
         <div className="mt-2.5 space-y-2.5 lg:col-span-5 lg:mt-0 lg:space-y-4">
@@ -447,10 +515,11 @@ export function InventorySlideOverModal({
             variant="primary"
             size="sm"
             onClick={onSave}
+            disabled={isSaving}
             className="min-h-[40px] w-full text-xs font-semibold shadow-xs sm:text-sm"
-            leftIcon={<IconDeviceFloppy size={18} />}
+            leftIcon={isSaving ? <Spinner size="sm" /> : <IconDeviceFloppy size={18} />}
           >
-            Simpan Perubahan
+            {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
           </Button>
 
           <AdminOnly>

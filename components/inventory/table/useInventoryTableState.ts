@@ -3,11 +3,16 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { InventoryItem, InventoryDeletionCheck } from '@/types/inventory';
+import {
+  InventoryItem,
+  InventoryDeletionCheck,
+  ComplimentaryParentRef,
+} from '@/types/inventory';
 import { InventoryStock } from '@/types/warehouse';
-import { inventoryApi, kategoriApi } from '@/lib/api';
+import { inventoryApi, kategoriApi, complimentaryApi } from '@/lib/api';
 import { warehouseStockApi } from '@/lib/api/warehouse';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import type { DraftComplimentaryItem } from '../ComplimentaryItemsEditor';
 
 export interface InventoryEditForm {
   nama_barang: string;
@@ -62,6 +67,7 @@ export function useInventoryTableState({
   const [mergeSourceItems, setMergeSourceItems] = useState<InventoryItem[]>([]);
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
   const [bulkCategoryModalOpen, setBulkCategoryModalOpen] = useState(false);
+  const [bulkComplimentaryModalOpen, setBulkComplimentaryModalOpen] = useState(false);
   const [bulkDiscontinueModalOpen, setBulkDiscontinueModalOpen] = useState(false);
   const [bulkDiscontinueTarget, setBulkDiscontinueTarget] = useState(true);
   const [bulkDiscontinueItems, setBulkDiscontinueItems] = useState<InventoryItem[]>([]);
@@ -73,6 +79,11 @@ export function useInventoryTableState({
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [warehouseStocks, setWarehouseStocks] = useState<InventoryStock[]>([]);
   const [loadingWarehouseStocks, setLoadingWarehouseStocks] = useState(false);
+  const [complimentaryItems, setComplimentaryItems] = useState<DraftComplimentaryItem[]>([]);
+  const [initialComplimentaryKey, setInitialComplimentaryKey] = useState('');
+  const [complimentaryParentRefs, setComplimentaryParentRefs] = useState<ComplimentaryParentRef[]>([]);
+  const [loadingComplimentary, setLoadingComplimentary] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const isAdminUser = useIsAdmin();
   const hasRole = useAuthStore((state) => state.hasRole);
@@ -185,46 +196,130 @@ export function useInventoryTableState({
         setWarehouseStocks([]);
         setLoadingWarehouseStocks(false);
       });
+
+    setLoadingComplimentary(true);
+    Promise.all([
+      complimentaryApi.getByParentId(item.id),
+      complimentaryApi.getParentReferences(item.id),
+    ])
+      .then(([childrenRes, parentRefsRes]) => {
+        const draftRows: DraftComplimentaryItem[] = (childrenRes.data || []).map((row) => ({
+          child_inventory_id: row.child_inventory_id,
+          qty: row.qty,
+          child: row.child || {
+            id: row.child_inventory_id,
+            nama_barang: 'Barang Pelengkap',
+            kode_barcode: '',
+            harga_jual: 0,
+            stok: 0,
+            is_discontinued: false,
+          },
+        }));
+        setComplimentaryItems(draftRows);
+        setInitialComplimentaryKey(
+          draftRows
+            .map((r) => `${r.child_inventory_id}:${r.qty}`)
+            .sort()
+            .join('|'),
+        );
+        setComplimentaryParentRefs(parentRefsRes.data || []);
+      })
+      .catch(() => {
+        setComplimentaryItems([]);
+        setInitialComplimentaryKey('');
+        setComplimentaryParentRefs([]);
+      })
+      .finally(() => {
+        setLoadingComplimentary(false);
+      });
   }, []);
 
   const closeSlideOver = useCallback(() => {
     setIsSlideOverOpen(false);
     setSelectedItem(null);
     setWarehouseStocks([]);
+    setComplimentaryItems([]);
+    setInitialComplimentaryKey('');
+    setComplimentaryParentRefs([]);
+    setIsSaving(false);
   }, []);
 
   const handleSave = useCallback(async () => {
-    if (!selectedItem) return;
+    if (!selectedItem || isSaving) return;
+    setIsSaving(true);
 
-    let id_kategori: string | undefined;
-    if (editForm.id_kategori) {
-      const kategoriResult = await kategoriApi.getByName(editForm.id_kategori);
-      id_kategori = kategoriResult.data?.id;
-    }
+    try {
+      let id_kategori: string | undefined;
+      if (editForm.id_kategori) {
+        const kategoriResult = await kategoriApi.getByName(editForm.id_kategori);
+        id_kategori = kategoriResult.data?.id;
+      }
 
-    const updateData: Record<string, unknown> = {
-      nama_barang: editForm.nama_barang,
-      kode_barcode: editForm.kode_barcode,
-      ...(id_kategori && { id_kategori }),
-      harga_beli_terakhir: editForm.harga_beli_terakhir,
-      harga_jual: editForm.harga_jual,
-      diskon: editForm.diskon,
-      minimum_stock: editForm.minimum_stock,
-    };
+      const updateData: Record<string, unknown> = {
+        nama_barang: editForm.nama_barang,
+        kode_barcode: editForm.kode_barcode,
+        ...(id_kategori && { id_kategori }),
+        harga_beli_terakhir: editForm.harga_beli_terakhir,
+        harga_jual: editForm.harga_jual,
+        diskon: editForm.diskon,
+        minimum_stock: editForm.minimum_stock,
+      };
 
-    const result = await inventoryApi.update(selectedItem.id, updateData);
-    if (!result.error && result.data) {
+      const result = await inventoryApi.update(selectedItem.id, updateData);
+      if (result.error || !result.data) {
+        toast.error('Gagal menyimpan perubahan');
+        return;
+      }
+
+      const currentCompKey = complimentaryItems
+        .map((r) => `${r.child_inventory_id}:${r.qty}`)
+        .sort()
+        .join('|');
+      const isComplimentaryDirty = currentCompKey !== initialComplimentaryKey;
+
+      if (canEdit && isComplimentaryDirty && complimentaryParentRefs.length === 0) {
+        const compRes = await complimentaryApi.syncForParent(
+          selectedItem.id,
+          complimentaryItems.map((r) => ({
+            child_inventory_id: r.child_inventory_id,
+            qty: r.qty,
+          })),
+        );
+        if (compRes.error) {
+          toast.error(
+            `Barang tersimpan, namun gagal menyimpan item pelengkap: ${compRes.error.message}`,
+          );
+          onRefresh?.();
+          closeSlideOver();
+          return;
+        }
+      }
+
       const updatedItem = {
         ...result.data,
         id_kategori: result.data.id_kategori || result.data.kategori,
       };
       onUpdate(selectedItem.id, updatedItem);
+      if (isComplimentaryDirty) {
+        onRefresh?.();
+      }
       toast.success('Perubahan disimpan');
-    } else {
-      toast.error('Gagal menyimpan perubahan');
+      closeSlideOver();
+    } finally {
+      setIsSaving(false);
     }
-    closeSlideOver();
-  }, [selectedItem, editForm, onUpdate, closeSlideOver]);
+  }, [
+    selectedItem,
+    isSaving,
+    editForm,
+    complimentaryItems,
+    initialComplimentaryKey,
+    complimentaryParentRefs.length,
+    canEdit,
+    onUpdate,
+    onRefresh,
+    closeSlideOver,
+  ]);
 
   const handleDelete = useCallback(async () => {
     if (!selectedItem || !onDelete) return;
@@ -276,7 +371,17 @@ export function useInventoryTableState({
     setBulkCategoryModalOpen(true);
   }, [selectedIds]);
 
+  const handleOpenBulkComplimentary = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    setBulkComplimentaryModalOpen(true);
+  }, [selectedIds]);
+
   const handleBulkCategorySuccess = useCallback(() => {
+    setSelectedIds(new Set());
+    if (onRefresh) onRefresh();
+  }, [onRefresh]);
+
+  const handleBulkComplimentarySuccess = useCallback(() => {
     setSelectedIds(new Set());
     if (onRefresh) onRefresh();
   }, [onRefresh]);
@@ -362,6 +467,8 @@ export function useInventoryTableState({
     setBulkDeleteModalOpen,
     bulkCategoryModalOpen,
     setBulkCategoryModalOpen,
+    bulkComplimentaryModalOpen,
+    setBulkComplimentaryModalOpen,
     bulkDiscontinueModalOpen,
     setBulkDiscontinueModalOpen,
     bulkDiscontinueTarget,
@@ -377,6 +484,11 @@ export function useInventoryTableState({
     setHistoryModalOpen,
     warehouseStocks,
     loadingWarehouseStocks,
+    complimentaryItems,
+    setComplimentaryItems,
+    complimentaryParentRefs,
+    loadingComplimentary,
+    isSaving,
     isAdminUser,
     canViewHPP,
     canEdit,
@@ -392,10 +504,12 @@ export function useInventoryTableState({
     handleOpenBulkMerge,
     handleOpenBulkDelete,
     handleOpenBulkCategory,
+    handleOpenBulkComplimentary,
     handleOpenBulkDiscontinue,
     handleMergeSuccess,
     handleBulkDeleteSuccess,
     handleBulkCategorySuccess,
+    handleBulkComplimentarySuccess,
     handleBulkDiscontinueSuccess,
     handleToggleDiscontinue,
   };

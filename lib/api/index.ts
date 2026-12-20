@@ -1,6 +1,11 @@
 export { supabase } from './client';
 
 export { inventoryApi } from './inventory';
+export {
+  complimentaryApi,
+  type ComplimentaryBulkMode,
+  type ComplimentaryRuleInput,
+} from './complimentary';
 export { purchasesApi, purchaseApi, type PembelianItem, type Pembelian } from './pembelian';
 export { penjualanApi, type PenjualanItem, type Penjualan } from './penjualan';
 export { returnApi, type ReturnItem, type ReturnedTransaction } from './return';

@@ -30,6 +30,47 @@ export interface InventoryItem {
   is_discontinued?: boolean | null;
   discontinued_at?: string | null;
   discontinued_by?: string | null;
+  has_complimentary_items?: boolean | null;
+  complimentary_items?: ComplimentaryRuleItem[];
+}
+
+export interface ComplimentaryChildSummary {
+  id: string;
+  nama_barang: string;
+  kode_barcode: string;
+  harga_jual: number;
+  stok: number | null;
+  is_discontinued?: boolean | null;
+}
+
+export interface ComplimentaryRuleItem {
+  id: string;
+  parent_inventory_id: string;
+  child_inventory_id: string;
+  qty: number;
+  is_active: boolean;
+  child?: ComplimentaryChildSummary | null;
+}
+
+export interface ComplimentaryParentRef {
+  id: string;
+  parent_inventory_id: string;
+  qty: number;
+  is_active: boolean;
+  parent?: {
+    id: string;
+    nama_barang: string;
+    kode_barcode: string;
+  } | null;
+}
+
+export interface BulkComplimentaryResult {
+  success: boolean;
+  mode: 'upsert' | 'replace' | 'clear';
+  updated_parents: number;
+  rules_affected: number;
+  skipped_self_refs: number;
+  skipped_as_child: number;
 }
 
 export interface InventoryFilters {
@@ -53,6 +94,7 @@ export interface InventoryDeletionCheck {
     adjustment: number;
     transfer: number;
     pengeluaran_gudang: number;
+    complimentary_child?: number;
   };
 }
 

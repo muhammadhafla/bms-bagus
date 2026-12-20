@@ -62,6 +62,7 @@ export const InventoryTable = React.memo(function InventoryTable({
         }
         bulkSnoozeRef={state.bulkSnoozeRef}
         onOpenBulkCategory={state.handleOpenBulkCategory}
+        onOpenBulkComplimentary={state.handleOpenBulkComplimentary}
         onOpenBulkMerge={state.handleOpenBulkMerge}
         onOpenBulkDelete={state.handleOpenBulkDelete}
         onOpenBulkDiscontinue={() => state.handleOpenBulkDiscontinue(true)}
@@ -99,6 +100,11 @@ export const InventoryTable = React.memo(function InventoryTable({
         isAdminUser={state.isAdminUser}
         warehouseStocks={state.warehouseStocks}
         loadingWarehouseStocks={state.loadingWarehouseStocks}
+        complimentaryItems={state.complimentaryItems}
+        setComplimentaryItems={state.setComplimentaryItems}
+        complimentaryParentRefs={state.complimentaryParentRefs}
+        loadingComplimentary={state.loadingComplimentary}
+        isSaving={state.isSaving}
         isCheckingDelete={state.isCheckingDelete}
         onSave={state.handleSave}
         onPromptDelete={state.handlePromptDelete}
@@ -140,6 +146,9 @@ export const InventoryTable = React.memo(function InventoryTable({
         selectedItemsForBulkCategory={state.selectedItems}
         kategoriList={kategoriList}
         onBulkCategorySuccess={state.handleBulkCategorySuccess}
+        bulkComplimentaryModalOpen={state.bulkComplimentaryModalOpen}
+        onCloseBulkComplimentary={() => state.setBulkComplimentaryModalOpen(false)}
+        onBulkComplimentarySuccess={state.handleBulkComplimentarySuccess}
         onRedirectToMerge={(itemsToMerge) => {
           state.setMergeSourceItems(itemsToMerge);
           state.setMergeModalOpen(true);

@@ -11,6 +11,7 @@ export interface PenjualanItem {
   harga_final: number;
   subtotal: number;
   cost_at_sale: number;
+  is_complimentary?: boolean;
 }
 
 export interface Penjualan {

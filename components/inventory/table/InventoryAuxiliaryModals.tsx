@@ -24,6 +24,10 @@ const BulkCategoryModal = dynamic(
   () => import('../BulkCategoryModal').then((mod) => mod.BulkCategoryModal),
   { ssr: false },
 );
+const BulkComplimentaryModal = dynamic(
+  () => import('../BulkComplimentaryModal').then((mod) => mod.BulkComplimentaryModal),
+  { ssr: false },
+);
 const BulkDiscontinueConfirmModal = dynamic(
   () =>
     import('../BulkDiscontinueConfirmModal').then(
@@ -55,6 +59,9 @@ interface InventoryAuxiliaryModalsProps {
   selectedItemsForBulkCategory: InventoryItem[];
   kategoriList: string[];
   onBulkCategorySuccess: () => void;
+  bulkComplimentaryModalOpen: boolean;
+  onCloseBulkComplimentary: () => void;
+  onBulkComplimentarySuccess: () => void;
   onRedirectToMerge: (itemsToMerge: InventoryItem[]) => void;
   onRedirectToDiscontinue: (itemsToDiscontinue: InventoryItem[]) => void;
   bulkDiscontinueModalOpen: boolean;
@@ -94,6 +101,9 @@ export function InventoryAuxiliaryModals({
   selectedItemsForBulkCategory,
   kategoriList,
   onBulkCategorySuccess,
+  bulkComplimentaryModalOpen,
+  onCloseBulkComplimentary,
+  onBulkComplimentarySuccess,
   onRedirectToMerge,
   onRedirectToDiscontinue,
   bulkDiscontinueModalOpen,
@@ -117,7 +127,12 @@ export function InventoryAuxiliaryModals({
       <Modal
         isOpen={!!deletionBlockedInfo}
         onClose={onCloseDeletionBlocked}
-        title="Barang Memiliki Riwayat Transaksi"
+        title={
+          (deletionBlockedInfo?.total_transactions ?? 0) === 0 &&
+          (deletionBlockedInfo?.breakdown.complimentary_child ?? 0) > 0
+            ? 'Barang Digunakan sebagai Item Pelengkap'
+            : 'Barang Memiliki Riwayat Transaksi'
+        }
         size="md"
         isBottomSheetOnMobile
       >
@@ -129,18 +144,36 @@ export function InventoryAuxiliaryModals({
                 Barang Tidak Dapat Dihapus Langsung
               </p>
               <p className="mt-1">
-                Barang <strong>&quot;{deletionBlockedInfo?.nama_barang}&quot;</strong> telah
-                tercatat dalam <strong>{deletionBlockedInfo?.total_transactions} transaksi</strong>{' '}
-                (pembelian/penjualan). Menghapus barang ini secara permanen akan merusak laporan
-                keuangan dan faktur nota supplier.
+                {(deletionBlockedInfo?.total_transactions ?? 0) === 0 &&
+                (deletionBlockedInfo?.breakdown.complimentary_child ?? 0) > 0 ? (
+                  <>
+                    Barang <strong>&quot;{deletionBlockedInfo?.nama_barang}&quot;</strong> masih
+                    terdaftar sebagai <strong>item pelengkap gratis</strong> pada{' '}
+                    <strong>{deletionBlockedInfo?.breakdown.complimentary_child} produk</strong>.
+                    Lepaskan dulu dari daftar pelengkap produk terkait sebelum menghapusnya.
+                  </>
+                ) : (
+                  <>
+                    Barang <strong>&quot;{deletionBlockedInfo?.nama_barang}&quot;</strong> telah
+                    tercatat dalam <strong>{deletionBlockedInfo?.total_transactions} transaksi</strong>{' '}
+                    (pembelian/penjualan). Menghapus barang ini secara permanen akan merusak laporan
+                    keuangan dan faktur nota supplier.
+                  </>
+                )}
               </p>
             </div>
           </div>
 
           <div className="space-y-1.5 rounded-xl border border-neutral-200/80 bg-neutral-50 p-3 text-xs dark:border-neutral-800 dark:bg-neutral-900/60">
             <p className="mb-1 font-bold text-neutral-700 dark:text-neutral-300">
-              Rincian Transaksi Terkait:
+              Rincian Keterkaitan:
             </p>
+            {deletionBlockedInfo?.breakdown.complimentary_child ? (
+              <p>
+                • Digunakan sebagai Item Pelengkap:{' '}
+                {deletionBlockedInfo.breakdown.complimentary_child} produk
+              </p>
+            ) : null}
             {deletionBlockedInfo?.breakdown.pembelian ? (
               <p>• Pembelian Supplier: {deletionBlockedInfo.breakdown.pembelian} nota</p>
             ) : null}
@@ -218,6 +251,13 @@ export function InventoryAuxiliaryModals({
         selectedItems={selectedItemsForBulkCategory}
         kategoriList={kategoriList}
         onSuccess={onBulkCategorySuccess}
+      />
+
+      <BulkComplimentaryModal
+        isOpen={bulkComplimentaryModalOpen}
+        onClose={onCloseBulkComplimentary}
+        selectedItems={selectedItemsForBulkCategory}
+        onSuccess={onBulkComplimentarySuccess}
       />
 
       <BulkDiscontinueConfirmModal

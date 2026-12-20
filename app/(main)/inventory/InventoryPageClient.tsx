@@ -88,6 +88,9 @@ export default function InventoryPageClient() {
   const [activeStatus, setActiveStatus] = useState<'all' | 'active' | 'discontinued'>(
     (searchParams.get('activeStatus') as 'all' | 'active' | 'discontinued') || 'all',
   );
+  const [complimentaryFilter, setComplimentaryFilter] = useState<'all' | 'with' | 'without'>(
+    (searchParams.get('complimentary') as 'all' | 'with' | 'without') || 'all',
+  );
   const [sortBy, setSortBy] = useState(searchParams.get('sortBy') || 'nama_barang');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(
     (searchParams.get('sortDir') as 'asc' | 'desc') || 'asc',
@@ -114,6 +117,9 @@ export default function InventoryPageClient() {
   const [tempActiveStatus, setTempActiveStatus] = useState<'all' | 'active' | 'discontinued'>(
     activeStatus,
   );
+  const [tempComplimentaryFilter, setTempComplimentaryFilter] = useState<
+    'all' | 'with' | 'without'
+  >(complimentaryFilter);
   const [tempSortBy, setTempSortBy] = useState(sortBy);
   const [tempSortDir, setTempSortDir] = useState<'asc' | 'desc'>(sortDir);
 
@@ -134,6 +140,8 @@ export default function InventoryPageClient() {
     const urlLowStock = searchParams.get('lowStockOnly') === 'true';
     const urlStatus =
       (searchParams.get('activeStatus') as 'all' | 'active' | 'discontinued') || 'all';
+    const urlComp =
+      (searchParams.get('complimentary') as 'all' | 'with' | 'without') || 'all';
     const urlSortBy = searchParams.get('sortBy') || 'nama_barang';
     const urlSortDir = (searchParams.get('sortDir') as 'asc' | 'desc') || 'asc';
     const urlPage = Number(searchParams.get('page')) || 1;
@@ -156,6 +164,7 @@ export default function InventoryPageClient() {
     }
     if (lowStockOnly !== urlLowStock) setLowStockOnly(urlLowStock);
     if (activeStatus !== urlStatus) setActiveStatus(urlStatus);
+    if (complimentaryFilter !== urlComp) setComplimentaryFilter(urlComp);
     if (sortBy !== urlSortBy) setSortBy(urlSortBy);
     if (sortDir !== urlSortDir) setSortDir(urlSortDir);
     if (page !== urlPage) setPage(urlPage);
@@ -172,6 +181,7 @@ export default function InventoryPageClient() {
     }
     if (lowStockOnly) params.set('lowStockOnly', 'true');
     if (activeStatus !== 'all') params.set('activeStatus', activeStatus);
+    if (complimentaryFilter !== 'all') params.set('complimentary', complimentaryFilter);
     if (sortBy !== 'nama_barang') params.set('sortBy', sortBy);
     if (sortDir !== 'asc') params.set('sortDir', sortDir);
     if (page > 1) params.set('page', page.toString());
@@ -190,6 +200,7 @@ export default function InventoryPageClient() {
     kategoriMode,
     lowStockOnly,
     activeStatus,
+    complimentaryFilter,
     sortBy,
     sortDir,
     page,
@@ -215,7 +226,7 @@ export default function InventoryPageClient() {
     normalizedCategoryNames.length > 0 ? kategoriMode : 'include';
 
   // Reset page when filters change
-  const filterKey = `${debouncedSearch}|${normalizedCategoryNames.join('\0')}|${effectiveCategoryMode}|${lowStockOnly}|${activeStatus}|${sortBy}|${sortDir}`;
+  const filterKey = `${debouncedSearch}|${normalizedCategoryNames.join('\0')}|${effectiveCategoryMode}|${lowStockOnly}|${activeStatus}|${complimentaryFilter}|${sortBy}|${sortDir}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (filterKey !== prevFilterKey) {
     setPrevFilterKey(filterKey);
@@ -244,6 +255,7 @@ export default function InventoryPageClient() {
       categoryMode: effectiveCategoryMode,
       lowStockOnly,
       activeStatus,
+      complimentaryFilter,
       sortBy,
       sortDir,
     }),
@@ -257,6 +269,7 @@ export default function InventoryPageClient() {
         categoryMode: effectiveCategoryMode,
         lowStockOnly,
         activeStatus,
+        complimentaryFilter,
         sortBy,
         sortDir,
       }),
@@ -336,12 +349,14 @@ export default function InventoryPageClient() {
     setKategoriMode('include');
     setLowStockOnly(false);
     setActiveStatus('all');
+    setComplimentaryFilter('all');
     setSortBy('nama_barang');
     setSortDir('asc');
     setTempSelectedKategoris([]);
     setTempKategoriMode('include');
     setTempLowStockOnly(false);
     setTempActiveStatus('all');
+    setTempComplimentaryFilter('all');
     setTempSortBy('nama_barang');
     setTempSortDir('asc');
   }, []);
@@ -351,16 +366,26 @@ export default function InventoryPageClient() {
     setTempKategoriMode(kategoriMode);
     setTempLowStockOnly(lowStockOnly);
     setTempActiveStatus(activeStatus);
+    setTempComplimentaryFilter(complimentaryFilter);
     setTempSortBy(sortBy);
     setTempSortDir(sortDir);
     setIsFilterOpen(true);
-  }, [selectedKategoris, kategoriMode, lowStockOnly, activeStatus, sortBy, sortDir]);
+  }, [
+    selectedKategoris,
+    kategoriMode,
+    lowStockOnly,
+    activeStatus,
+    complimentaryFilter,
+    sortBy,
+    sortDir,
+  ]);
 
   const handleApplyFilter = useCallback(() => {
     setSelectedKategoris(tempSelectedKategoris);
     setKategoriMode(tempSelectedKategoris.length > 0 ? tempKategoriMode : 'include');
     setLowStockOnly(tempLowStockOnly);
     setActiveStatus(tempActiveStatus);
+    setComplimentaryFilter(tempComplimentaryFilter);
     setSortBy(tempSortBy);
     setSortDir(tempSortDir);
     setIsFilterOpen(false);
@@ -369,6 +394,7 @@ export default function InventoryPageClient() {
     tempKategoriMode,
     tempLowStockOnly,
     tempActiveStatus,
+    tempComplimentaryFilter,
     tempSortBy,
     tempSortDir,
   ]);
@@ -559,6 +585,7 @@ export default function InventoryPageClient() {
                     (selectedKategoris.length > 0 ? 1 : 0) +
                     (lowStockOnly ? 1 : 0) +
                     (activeStatus !== 'all' ? 1 : 0) +
+                    (complimentaryFilter !== 'all' ? 1 : 0) +
                     (sortBy !== 'nama_barang' || sortDir !== 'asc' ? 1 : 0)
                   }
                   className="sm:h-[46px]" // override desktop height to match the search bar height
@@ -568,6 +595,7 @@ export default function InventoryPageClient() {
               {(selectedKategoris.length > 0 ||
                 excludeTerms.length > 0 ||
                 activeStatus !== 'all' ||
+                complimentaryFilter !== 'all' ||
                 lowStockOnly) && (
                 <div
                   className="no-scrollbar animate-fade-in-up flex w-full items-center gap-2 overflow-x-auto py-1 whitespace-nowrap"
@@ -659,9 +687,26 @@ export default function InventoryPageClient() {
                     </div>
                   )}
 
+                  {complimentaryFilter !== 'all' && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                      <span>
+                        {complimentaryFilter === 'with' ? 'Punya Pelengkap' : 'Tanpa Pelengkap'}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Hapus filter item pelengkap"
+                        onClick={() => setComplimentaryFilter('all')}
+                        className="text-emerald-500 transition-colors hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-emerald-200"
+                      >
+                        <IconX size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
                   {selectedKategoris.length +
                     excludeTerms.length +
                     (activeStatus !== 'all' ? 1 : 0) +
+                    (complimentaryFilter !== 'all' ? 1 : 0) +
                     (lowStockOnly ? 1 : 0) >
                     1 && (
                     <button
@@ -743,6 +788,25 @@ export default function InventoryPageClient() {
                     { value: 'all', label: 'Semua Status' },
                     { value: 'active', label: 'Hanya Barang Aktif' },
                     { value: 'discontinued', label: 'Hanya Discontinue' },
+                  ]}
+                  className="w-full"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                  Item Pelengkap Gratis:
+                </label>
+                <SelectInput
+                  value={tempComplimentaryFilter}
+                  onChange={(val) =>
+                    setTempComplimentaryFilter(val as 'all' | 'with' | 'without')
+                  }
+                  clearable={false}
+                  options={[
+                    { value: 'all', label: 'Semua Barang' },
+                    { value: 'with', label: 'Hanya Punya Pelengkap' },
+                    { value: 'without', label: 'Hanya Tanpa Pelengkap' },
                   ]}
                   className="w-full"
                 />

@@ -123,7 +123,7 @@ describe('GET /api/export/analytics/csv', () => {
     expect(text).toContain('Barang Terakhir');
   });
 
-  it('exports top_items via get_top_selling_items_v3 with sortBy, search, and stockFilter', async () => {
+  it('exports top_items via get_top_selling_items_v4 with sortBy, search, stockFilter, and itemType', async () => {
     profileMaybeSingleMock.mockResolvedValue({ data: { roles: ['admin'] } });
     rpcMock.mockResolvedValueOnce({
       data: [
@@ -134,6 +134,8 @@ describe('GET /api/export/analytics/csv', () => {
           kategori: 'ATK',
           current_stock: 5,
           total_qty: 20,
+          regular_qty: 15,
+          complimentary_qty: 5,
           total_sales: 100000,
           total_profit: 40000,
           margin_pct: 40,
@@ -145,11 +147,11 @@ describe('GET /api/export/analytics/csv', () => {
 
     const res = await exportAnalyticsCsv(
       new Request(
-        `http://localhost/api/export/analytics/csv?type=top_items&sortBy=profit&gudangId=${VALID_UUID}&search=pulpen&stockFilter=low`,
+        `http://localhost/api/export/analytics/csv?type=top_items&sortBy=profit&gudangId=${VALID_UUID}&search=pulpen&stockFilter=low&itemType=complimentary`,
       ),
     );
     expect(res.status).toBe(200);
-    expect(rpcMock).toHaveBeenCalledWith('get_top_selling_items_v3', {
+    expect(rpcMock).toHaveBeenCalledWith('get_top_selling_items_v4', {
       p_start_date: undefined,
       p_end_date: undefined,
       p_category_id: undefined,
@@ -157,12 +159,15 @@ describe('GET /api/export/analytics/csv', () => {
       p_sort_by: 'profit',
       p_search: 'pulpen',
       p_stock_filter: 'low',
+      p_item_type: 'complimentary',
       p_page: 1,
       p_limit: 1000,
     });
     const text = await res.text();
     expect(text).toContain('899123');
     expect(text).toContain('ATK');
+    expect(text).toContain('Qty Reguler');
+    expect(text).toContain('Qty Pelengkap');
   });
 
   it('exports stock mutations via get_stock_mutations_v2 with tipe and search filters', async () => {

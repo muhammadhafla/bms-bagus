@@ -46,6 +46,7 @@ export function TopItemsReportTab({
 }: TopItemsReportTabProps) {
   const [sortBy, setSortBy] = useState<'qty' | 'profit' | 'sales'>('qty');
   const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>('all');
+  const [itemType, setItemType] = useState<'all' | 'regular' | 'complimentary'>('all');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -56,7 +57,7 @@ export function TopItemsReportTab({
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const filterKey = `${startDate}|${endDate}|${categoryId}|${gudangId || ''}|${sortBy}|${stockFilter}|${debouncedSearch}`;
+  const filterKey = `${startDate}|${endDate}|${categoryId}|${gudangId || ''}|${sortBy}|${stockFilter}|${itemType}|${debouncedSearch}`;
   const [pagination, setPagination] = useState({ filterKey, page: 1 });
   const page = pagination.filterKey === filterKey ? pagination.page : 1;
   const setPage = (newPage: number) => setPagination({ filterKey, page: newPage });
@@ -73,6 +74,7 @@ export function TopItemsReportTab({
       gudangId || '',
       sortBy,
       stockFilter,
+      itemType,
       debouncedSearch,
       page,
     ]),
@@ -85,7 +87,7 @@ export function TopItemsReportTab({
           { page, limit: ITEMS_PER_PAGE },
           gudangId || undefined,
           sortBy,
-          { search: debouncedSearch || undefined, stockFilter },
+          { search: debouncedSearch || undefined, stockFilter, itemType },
         ),
         error: null,
       }),
@@ -106,6 +108,7 @@ export function TopItemsReportTab({
       gudangId || '',
       sortBy,
       stockFilter,
+      itemType,
       debouncedSearch,
       'chart-top10',
     ]),
@@ -118,7 +121,7 @@ export function TopItemsReportTab({
           { page: 1, limit: 10 },
           gudangId || undefined,
           sortBy,
-          { search: debouncedSearch || undefined, stockFilter },
+          { search: debouncedSearch || undefined, stockFilter, itemType },
         ),
         error: null,
       }),
@@ -143,6 +146,7 @@ export function TopItemsReportTab({
         sortBy,
         search: debouncedSearch || undefined,
         stockFilter,
+        itemType,
       });
       if (truncated) {
         toast.warning('Ekspor dibatasi maksimal 50.000 baris.');
@@ -233,6 +237,29 @@ export function TopItemsReportTab({
                 onClick={() => setStockFilter(opt.id)}
                 className={`rounded-lg px-2.5 py-1.5 font-medium transition-all ${
                   stockFilter === opt.id
+                    ? 'bg-white font-semibold text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex rounded-xl bg-neutral-100 p-1 text-xs dark:bg-neutral-800">
+            {(
+              [
+                { id: 'all', label: 'Semua' },
+                { id: 'regular', label: 'Reguler' },
+                { id: 'complimentary', label: 'Pelengkap Gratis' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setItemType(opt.id)}
+                className={`rounded-lg px-2.5 py-1.5 font-medium transition-all ${
+                  itemType === opt.id
                     ? 'bg-white font-semibold text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white'
                     : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
                 }`}
@@ -462,7 +489,12 @@ export function TopItemsReportTab({
                         </span>
                       </td>
                       <td className="text-brand-600 dark:text-brand-400 px-3 py-3 text-right text-sm font-bold tabular-nums">
-                        {item.total_qty}
+                        <div>{item.total_qty}</div>
+                        {itemType === 'all' && (item.complimentary_qty ?? 0) > 0 && (
+                          <div className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
+                            {item.regular_qty ?? 0} reg · {item.complimentary_qty} gratis
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-3 text-right text-sm font-medium text-neutral-700 tabular-nums dark:text-neutral-300">
                         {formatCurrency(item.total_sales)}
@@ -555,6 +587,11 @@ export function TopItemsReportTab({
                         <div className="text-brand-600 dark:text-brand-400 text-xs font-bold tabular-nums">
                           {item.total_qty}
                         </div>
+                        {itemType === 'all' && (item.complimentary_qty ?? 0) > 0 && (
+                          <div className="text-[9px] font-medium text-neutral-500 tabular-nums dark:text-neutral-400">
+                            {item.regular_qty ?? 0} reg · {item.complimentary_qty} grt
+                          </div>
+                        )}
                       </div>
                       <div>
                         <div className="text-[9px] font-semibold text-neutral-500 uppercase">

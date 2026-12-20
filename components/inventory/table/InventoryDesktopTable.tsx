@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { IconChevronRight } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronRight, IconGift } from '@tabler/icons-react';
 import { InventoryItem } from '@/types/inventory';
 import { formatCurrency } from '@/lib/utils';
 import { ModernPagination } from '@/components/ui';
@@ -129,6 +129,39 @@ export function InventoryDesktopTable({
                         Discontinued
                       </span>
                     )}
+                    {item.has_complimentary_items && (() => {
+                      const rules = item.complimentary_items || [];
+                      const hasDiscontinuedChild = rules.some((r) => r.child?.is_discontinued);
+                      const tooltip =
+                        rules.length > 0
+                          ? `Item pelengkap gratis: ${rules
+                              .map((r) => `${r.qty}x ${r.child?.nama_barang || 'Pelengkap'}`)
+                              .join(', ')}${hasDiscontinuedChild ? ' (ada pelengkap discontinue)' : ''}`
+                          : 'Memiliki item pelengkap gratis';
+                      const label =
+                        rules.length === 1
+                          ? `Bonus ${rules[0].qty}x ${(rules[0].child?.nama_barang || 'Item').slice(0, 14)}`
+                          : rules.length > 1
+                            ? `Bonus ${rules.length} item`
+                            : 'Ada Bonus';
+                      return (
+                        <span
+                          title={tooltip}
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            hasDiscontinuedChild
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                              : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          }`}
+                        >
+                          {hasDiscontinuedChild ? (
+                            <IconAlertTriangle size={11} aria-hidden="true" />
+                          ) : (
+                            <IconGift size={11} aria-hidden="true" />
+                          )}
+                          <span>{label}</span>
+                        </span>
+                      );
+                    })()}
                   </div>
                 </td>
                 <td className="px-4 py-3">

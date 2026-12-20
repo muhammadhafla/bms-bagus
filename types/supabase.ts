@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -373,6 +373,7 @@ export type Database = {
           diskon: number | null
           harga_beli_terakhir: number | null
           harga_jual: number
+          has_complimentary_items: boolean
           id: string
           id_kategori: string | null
           is_discontinued: boolean | null
@@ -395,6 +396,7 @@ export type Database = {
           diskon?: number | null
           harga_beli_terakhir?: number | null
           harga_jual: number
+          has_complimentary_items?: boolean
           id?: string
           id_kategori?: string | null
           is_discontinued?: boolean | null
@@ -416,6 +418,7 @@ export type Database = {
           diskon?: number | null
           harga_beli_terakhir?: number | null
           harga_jual?: number
+          has_complimentary_items?: boolean
           id?: string
           id_kategori?: string | null
           is_discontinued?: boolean | null
@@ -501,6 +504,72 @@ export type Database = {
           {
             foreignKeyName: "inventory_barcodes_inventory_id_fkey"
             columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "vw_katalog_publik"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_complimentary_items: {
+        Row: {
+          child_inventory_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          parent_inventory_id: string
+          qty: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          child_inventory_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          parent_inventory_id: string
+          qty: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          child_inventory_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          parent_inventory_id?: string
+          qty?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_complimentary_items_child_inventory_id_fkey"
+            columns: ["child_inventory_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_complimentary_items_child_inventory_id_fkey"
+            columns: ["child_inventory_id"]
+            isOneToOne: false
+            referencedRelation: "vw_katalog_publik"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_complimentary_items_parent_inventory_id_fkey"
+            columns: ["parent_inventory_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_complimentary_items_parent_inventory_id_fkey"
+            columns: ["parent_inventory_id"]
             isOneToOne: false
             referencedRelation: "vw_katalog_publik"
             referencedColumns: ["id"]
@@ -1923,6 +1992,7 @@ export type Database = {
           harga_jual: number
           id: string
           inventory_id: string
+          is_complimentary: boolean
           nama_barang: string
           penjualan_id: string
           qty: number
@@ -1936,6 +2006,7 @@ export type Database = {
           harga_jual: number
           id?: string
           inventory_id: string
+          is_complimentary?: boolean
           nama_barang: string
           penjualan_id: string
           qty: number
@@ -1948,6 +2019,7 @@ export type Database = {
           harga_jual?: number
           id?: string
           inventory_id?: string
+          is_complimentary?: boolean
           nama_barang?: string
           penjualan_id?: string
           qty?: number
@@ -2048,6 +2120,7 @@ export type Database = {
           harga_jual: number
           id: string
           inventory_id: string
+          is_complimentary: boolean
           nama_barang: string
           penjualan_item_id: string | null
           penjualan_return_id: string
@@ -2062,6 +2135,7 @@ export type Database = {
           harga_jual: number
           id?: string
           inventory_id: string
+          is_complimentary?: boolean
           nama_barang: string
           penjualan_item_id?: string | null
           penjualan_return_id: string
@@ -2075,6 +2149,7 @@ export type Database = {
           harga_jual?: number
           id?: string
           inventory_id?: string
+          is_complimentary?: boolean
           nama_barang?: string
           penjualan_item_id?: string | null
           penjualan_return_id?: string
@@ -3560,6 +3635,10 @@ export type Database = {
         Args: { p_ids: string[]; p_keputusan: string }
         Returns: number
       }
+      bulk_set_complimentary_items: {
+        Args: { p_items?: Json; p_mode: string; p_parent_ids: string[] }
+        Returns: Json
+      }
       bulk_update_opname_items: {
         Args: { p_items: Json; p_opname_id: string }
         Returns: Json
@@ -3882,6 +3961,17 @@ export type Database = {
           tanggal_pembelian: string
         }[]
       }
+      get_complimentary_rules_delta: {
+        Args: { p_limit?: number; p_offset?: number; p_since?: string }
+        Returns: {
+          child_inventory_id: string
+          id: string
+          is_active: boolean
+          parent_inventory_id: string
+          qty: number
+          updated_at: string
+        }[]
+      }
       get_dashboard_stats: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -3931,6 +4021,7 @@ export type Database = {
           diskon: number | null
           harga_beli_terakhir: number | null
           harga_jual: number
+          has_complimentary_items: boolean
           id: string
           id_kategori: string | null
           is_discontinued: boolean | null
@@ -4061,6 +4152,7 @@ export type Database = {
           diskon: number | null
           harga_beli_terakhir: number | null
           harga_jual: number
+          has_complimentary_items: boolean
           id: string
           id_kategori: string | null
           is_discontinued: boolean | null
@@ -4300,6 +4392,41 @@ export type Database = {
           kategori: string
           margin_pct: number
           nama_barang: string
+          revenue_share_pct: number
+          total_count: number
+          total_profit: number
+          total_qty: number
+          total_sales: number
+        }[]
+      }
+      get_top_selling_items_v4: {
+        Args: {
+          p_category_id?: string
+          p_end_date?: string
+          p_gudang_id?: string
+          p_item_type?: string
+          p_limit?: number
+          p_page?: number
+          p_search?: string
+          p_sort_by?: string
+          p_start_date?: string
+          p_stock_filter?: string
+        }
+        Returns: {
+          barcode: string
+          complimentary_cost: number
+          complimentary_qty: number
+          current_stock: number
+          days_of_supply: number
+          grand_total_profit: number
+          grand_total_qty: number
+          grand_total_sales: number
+          has_zero_cost: boolean
+          inventory_id: string
+          kategori: string
+          margin_pct: number
+          nama_barang: string
+          regular_qty: number
           revenue_share_pct: number
           total_count: number
           total_profit: number
@@ -4670,6 +4797,7 @@ export type Database = {
           diskon: number | null
           harga_beli_terakhir: number | null
           harga_jual: number
+          has_complimentary_items: boolean
           id: string
           id_kategori: string | null
           is_discontinued: boolean | null
@@ -4782,6 +4910,7 @@ export type Database = {
           diskon: number | null
           harga_beli_terakhir: number | null
           harga_jual: number
+          has_complimentary_items: boolean
           id: string
           id_kategori: string | null
           is_discontinued: boolean | null
@@ -5090,4 +5219,3 @@ export const Constants = {
     },
   },
 } as const
-

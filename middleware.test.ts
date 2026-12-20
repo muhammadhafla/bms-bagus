@@ -301,10 +301,13 @@ describe('middleware', () => {
       expect(nonce1).not.toBe(nonce2);
 
       expect(res1.headers.get('x-middleware-request-x-nonce')).toBe(nonce1);
+      expect(res1.headers.get('x-middleware-request-content-security-policy')).toBe(csp1);
       expect(res1.headers.get('x-middleware-request-content-security-policy-report-only')).toBe(
         csp1,
       );
+      expect(res1.headers.get('Content-Security-Policy')).toBeNull();
       expect(res2.headers.get('x-middleware-request-x-nonce')).toBe(nonce2);
+      expect(res2.headers.get('x-middleware-request-content-security-policy')).toBe(csp2);
     });
 
     it('preserves forwarded CSP nonce request headers when Supabase refreshes cookies', async () => {
@@ -326,7 +329,9 @@ describe('middleware', () => {
         'csp-endpoint="/api/security/csp-report"',
       );
       expect(res.headers.get('x-middleware-request-x-nonce')).toBe(nonce);
+      expect(res.headers.get('x-middleware-request-content-security-policy')).toBe(csp);
       expect(res.headers.get('x-middleware-request-content-security-policy-report-only')).toBe(csp);
+      expect(res.headers.get('Content-Security-Policy')).toBeNull();
       expect(res.cookies.get('sb-proj-auth-token')?.value).toBe('refreshed-tok');
     });
 

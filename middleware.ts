@@ -110,6 +110,13 @@ function createPageNextResponse(
   }
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', pageCsp.nonce);
+  // Set `Content-Security-Policy` di request headers (bukan hanya Report-Only) karena
+  // Next.js `app-render.js` mengevaluasi `content-security-policy || content-security-policy-report-only`.
+  // Jika proxy/platform sudah mengisi `content-security-policy` tanpa nonce atau tidak meneruskan
+  // header Report-Only pada request, Next.js akan melewatkan injeksi nonce ke tag <script>.
+  // Header response tetap hanya mengirim `Content-Security-Policy-Report-Only` dari middleware
+  // (enforced CSP response tetap dikendalikan oleh next.config.ts).
+  requestHeaders.set('Content-Security-Policy', pageCsp.header);
   requestHeaders.set('Content-Security-Policy-Report-Only', pageCsp.header);
   const response = NextResponse.next({
     request: { headers: requestHeaders },

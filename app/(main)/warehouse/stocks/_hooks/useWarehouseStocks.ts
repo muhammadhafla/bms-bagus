@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { warehouseStockApi, gudangApi } from '@/lib/api/warehouse';
-import { kategoriApi } from '@/lib/api';
+import { useKategoris } from '@/lib/hooks/useKategoris';
 import { WarehouseItemStock, Gudang } from '@/types/warehouse';
 import { useAuthStore } from '@/lib/auth';
 import { queryKeys } from '@/lib/queryKeys';
@@ -95,15 +95,11 @@ export function useWarehouseStocks() {
     return () => clearTimeout(handler);
   }, [search]);
 
-  const { data: kategoriRes } = useQuery({
-    queryKey: queryKeys.kategori.all,
-    queryFn: () => kategoriApi.getAll(),
-    staleTime: 5 * 60 * 1000,
-  });
+  const { data: kategoriRes } = useKategoris();
 
   const kategoriList = useMemo(
-    () => kategoriRes?.data || [],
-    [kategoriRes?.data],
+    () => (Array.isArray(kategoriRes) ? kategoriRes : []),
+    [kategoriRes],
   );
 
   const { data: gudangRes } = useQuery({

@@ -195,14 +195,15 @@ export function useReturnCart() {
 
   const { data: suppliers = [] } = useSuppliers();
 
-  const { data: warehouses = [] } = useQuery<Gudang[]>({
+  const { data: warehousesRes } = useQuery({
     queryKey: queryKeys.warehouse.list,
-    queryFn: async () => {
-      const res = await gudangApi.getAll({ activeOnly: true });
-      return res.data || [];
-    },
+    queryFn: () => gudangApi.getAll({ activeOnly: true }),
     staleTime: 5 * 60 * 1000,
   });
+  const warehouses: Gudang[] = useMemo(
+    () => (Array.isArray(warehousesRes?.data) ? warehousesRes.data : []),
+    [warehousesRes],
+  );
 
   const [selectedGudangId, setSelectedGudangId] = useState<string>('');
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);

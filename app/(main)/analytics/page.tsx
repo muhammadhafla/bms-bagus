@@ -306,10 +306,13 @@ function AnalyticsContent() {
 
   const { data: gudangRes } = useQuery({
     queryKey: queryKeys.warehouse.list,
-    queryFn: async () => unwrapApiResult(await gudangApi.getAll({ activeOnly: true })),
+    queryFn: () => gudangApi.getAll({ activeOnly: true }),
     staleTime: 1000 * 60 * 10,
   });
-  const gudangList: Gudang[] = useMemo(() => gudangRes || [], [gudangRes]);
+  const gudangList: Gudang[] = useMemo(
+    () => (Array.isArray(gudangRes?.data) ? gudangRes.data : []),
+    [gudangRes],
+  );
 
   const selectedGudangLabel = useMemo(() => {
     if (!selectedGudangId) return undefined;
@@ -323,7 +326,10 @@ function AnalyticsContent() {
     enabled: supportsCategoryFilter,
     staleTime: 1000 * 60 * 10,
   });
-  const categoriesList = useMemo(() => categoriesRes || [], [categoriesRes]);
+  const categoriesList = useMemo(
+    () => (Array.isArray(categoriesRes) ? categoriesRes : []),
+    [categoriesRes],
+  );
 
   const tabItems = [
     { id: 'overview', label: 'Dasbor Visual', icon: <IconDashboard className="h-4 w-4" /> },

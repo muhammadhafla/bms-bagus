@@ -2,7 +2,10 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { queryKeys } from '@/lib/queryKeys';
 import AnalyticsPage from './page';
+
+const mockSearchParams = vi.hoisted(() => ({ value: '' }));
 
 const mockAuthState = vi.hoisted(() => ({
   initialized: true,
@@ -26,7 +29,7 @@ vi.mock('@/lib/auth', () => ({
 }));
 
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mockSearchParams.value),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => '/analytics',
 }));
@@ -70,12 +73,13 @@ vi.mock('@/components/analytics/ReportState', () => ({
   ReportState: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-function renderAnalyticsPage() {
+function renderAnalyticsPage(seedCache?: (qc: QueryClient) => void) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
     },
   });
+  seedCache?.(queryClient);
   return render(
     <QueryClientProvider client={queryClient}>
       <AnalyticsPage />
@@ -89,6 +93,7 @@ describe('AnalyticsPage auth guard', () => {
     mockAuthState.initialized = true;
     mockAuthState.profileLoading = false;
     mockAuthState.profile = { id: 'u-1', roles: ['admin'] };
+    mockSearchParams.value = '';
   });
 
   it('shows loading spinner before auth initializes without flashing Akses Ditolak', () => {
@@ -127,5 +132,41 @@ describe('AnalyticsPage auth guard', () => {
 
     expect(screen.getByRole('heading', { name: 'Analisis & Laporan' })).toBeInTheDocument();
     expect(screen.queryByText('Akses Ditolak')).not.toBeInTheDocument();
+  });
+
+  it('handles wrapped ApiResponse cache shape in warehouse.list without crashing', () => {
+    renderAnalyticsPage((qc) => {
+      qc.setQueryData(queryKeys.warehouse.list, {
+        data: [{ id: 'g-1', nama: 'Gudang Utama', kode_gudang: 'GU', is_active: true }],
+        error: null,
+      });
+    });
+
+    expect(screen.getByRole('heading', { name: 'Analisis & Laporan' })).toBeInTheDocument();
+  });
+
+  it('handles array cache shape in kategori.all and guards against malformed cached data', () => {
+    mockSearchParams.value = 'type=sales';
+    renderAnalyticsPage((qc) => {
+      qc.setQueryData(queryKeys.kategori.all, [{ id: 'k-1', nama: 'Elektrik' }]);
+      qc.setQueryData(queryKeys.warehouse.list, {
+        data: [{ id: 'g-1', nama: 'Gudang Utama', kode_gudang: 'GU', is_active: true }],
+        error: null,
+      });
+    });
+
+    expect(screen.getByRole('heading', { name: 'Analisis & Laporan' })).toBeInTheDocument();
+  });
+
+  it('does not crash if kategori.all cache unexpectedly contains a wrapped object', () => {
+    mockSearchParams.value = 'type=sales';
+    renderAnalyticsPage((qc) => {
+      qc.setQueryData(queryKeys.kategori.all, {
+        data: [{ id: 'k-1', nama: 'Elektrik' }],
+        error: null,
+      });
+    });
+
+    expect(screen.getByRole('heading', { name: 'Analisis & Laporan' })).toBeInTheDocument();
   });
 });

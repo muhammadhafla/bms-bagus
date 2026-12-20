@@ -61,6 +61,7 @@ export function useInventoryTableState({
   const [mergeModalOpen, setMergeModalOpen] = useState(false);
   const [mergeSourceItems, setMergeSourceItems] = useState<InventoryItem[]>([]);
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
+  const [bulkCategoryModalOpen, setBulkCategoryModalOpen] = useState(false);
   const [bulkDiscontinueModalOpen, setBulkDiscontinueModalOpen] = useState(false);
   const [bulkDiscontinueTarget, setBulkDiscontinueTarget] = useState(true);
   const [bulkDiscontinueItems, setBulkDiscontinueItems] = useState<InventoryItem[]>([]);
@@ -270,6 +271,16 @@ export function useInventoryTableState({
     setBulkDeleteModalOpen(true);
   }, [items, selectedIds]);
 
+  const handleOpenBulkCategory = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    setBulkCategoryModalOpen(true);
+  }, [selectedIds]);
+
+  const handleBulkCategorySuccess = useCallback(() => {
+    setSelectedIds(new Set());
+    if (onRefresh) onRefresh();
+  }, [onRefresh]);
+
   const handleMergeSuccess = useCallback(() => {
     setSelectedIds(new Set());
     closeSlideOver();
@@ -349,6 +360,8 @@ export function useInventoryTableState({
     setMergeSourceItems,
     bulkDeleteModalOpen,
     setBulkDeleteModalOpen,
+    bulkCategoryModalOpen,
+    setBulkCategoryModalOpen,
     bulkDiscontinueModalOpen,
     setBulkDiscontinueModalOpen,
     bulkDiscontinueTarget,
@@ -378,9 +391,11 @@ export function useInventoryTableState({
     handlePromptDelete,
     handleOpenBulkMerge,
     handleOpenBulkDelete,
+    handleOpenBulkCategory,
     handleOpenBulkDiscontinue,
     handleMergeSuccess,
     handleBulkDeleteSuccess,
+    handleBulkCategorySuccess,
     handleBulkDiscontinueSuccess,
     handleToggleDiscontinue,
   };

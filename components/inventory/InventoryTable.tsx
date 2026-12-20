@@ -54,12 +54,14 @@ export const InventoryTable = React.memo(function InventoryTable({
         activeSelectedCount={state.activeSelectedCount}
         discontinuedSelectedCount={state.discontinuedSelectedCount}
         isAdminUser={state.isAdminUser}
+        canEdit={state.canEdit}
         isBulkSnoozing={state.isBulkSnoozing}
         showBulkSnoozeOpts={state.showBulkSnoozeOpts}
         onToggleBulkSnoozeOpts={() =>
           state.setShowBulkSnoozeOpts((prev) => !prev)
         }
         bulkSnoozeRef={state.bulkSnoozeRef}
+        onOpenBulkCategory={state.handleOpenBulkCategory}
         onOpenBulkMerge={state.handleOpenBulkMerge}
         onOpenBulkDelete={state.handleOpenBulkDelete}
         onOpenBulkDiscontinue={() => state.handleOpenBulkDiscontinue(true)}
@@ -133,6 +135,11 @@ export const InventoryTable = React.memo(function InventoryTable({
         onCloseBulkDelete={() => state.setBulkDeleteModalOpen(false)}
         selectedItemsForBulkDelete={state.selectedItems}
         onBulkDeleteSuccess={state.handleBulkDeleteSuccess}
+        bulkCategoryModalOpen={state.bulkCategoryModalOpen}
+        onCloseBulkCategory={() => state.setBulkCategoryModalOpen(false)}
+        selectedItemsForBulkCategory={state.selectedItems}
+        kategoriList={kategoriList}
+        onBulkCategorySuccess={state.handleBulkCategorySuccess}
         onRedirectToMerge={(itemsToMerge) => {
           state.setMergeSourceItems(itemsToMerge);
           state.setMergeModalOpen(true);

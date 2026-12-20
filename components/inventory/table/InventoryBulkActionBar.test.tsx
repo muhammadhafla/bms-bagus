@@ -11,10 +11,12 @@ function renderBar(
     activeSelectedCount: 3,
     discontinuedSelectedCount: 0,
     isAdminUser: true,
+    canEdit: true,
     isBulkSnoozing: false,
     showBulkSnoozeOpts: false,
     onToggleBulkSnoozeOpts: vi.fn(),
     bulkSnoozeRef: { current: null },
+    onOpenBulkCategory: vi.fn(),
     onOpenBulkMerge: vi.fn(),
     onOpenBulkDelete: vi.fn(),
     onOpenBulkDiscontinue: vi.fn(),
@@ -40,12 +42,14 @@ describe('InventoryBulkActionBar', () => {
     const onClearSelection = vi.fn();
     renderBar({
       isAdminUser: false,
+      canEdit: false,
       selectedCount: 2,
       activeSelectedCount: 1,
       discontinuedSelectedCount: 1,
       onClearSelection,
     });
 
+    expect(screen.queryByRole('button', { name: /Ganti Kategori/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Discontinue/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Aktifkan/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Gabung Massal/i })).toBeNull();
@@ -54,6 +58,22 @@ describe('InventoryBulkActionBar', () => {
     expect(screen.getByRole('button', { name: /Snooze Massal/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Batal Pilih/i }));
     expect(onClearSelection).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Ganti Kategori for non-admin users with canEdit (e.g. kepala_cabang)', () => {
+    const onOpenBulkCategory = vi.fn();
+    renderBar({
+      isAdminUser: false,
+      canEdit: true,
+      onOpenBulkCategory,
+    });
+
+    const catBtn = screen.getByRole('button', { name: 'Ganti Kategori' });
+    expect(catBtn).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Hapus Massal/i })).toBeNull();
+
+    fireEvent.click(catBtn);
+    expect(onOpenBulkCategory).toHaveBeenCalledTimes(1);
   });
 
   it('shows only Discontinue Massal when all selected items are active', () => {

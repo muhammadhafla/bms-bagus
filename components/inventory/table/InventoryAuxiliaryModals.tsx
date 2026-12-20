@@ -20,6 +20,10 @@ const BulkDeleteConfirmModal = dynamic(
   () => import('../BulkDeleteConfirmModal').then((mod) => mod.BulkDeleteConfirmModal),
   { ssr: false },
 );
+const BulkCategoryModal = dynamic(
+  () => import('../BulkCategoryModal').then((mod) => mod.BulkCategoryModal),
+  { ssr: false },
+);
 const BulkDiscontinueConfirmModal = dynamic(
   () =>
     import('../BulkDiscontinueConfirmModal').then(
@@ -46,6 +50,11 @@ interface InventoryAuxiliaryModalsProps {
   onCloseBulkDelete: () => void;
   selectedItemsForBulkDelete: InventoryItem[];
   onBulkDeleteSuccess: () => void;
+  bulkCategoryModalOpen: boolean;
+  onCloseBulkCategory: () => void;
+  selectedItemsForBulkCategory: InventoryItem[];
+  kategoriList: string[];
+  onBulkCategorySuccess: () => void;
   onRedirectToMerge: (itemsToMerge: InventoryItem[]) => void;
   onRedirectToDiscontinue: (itemsToDiscontinue: InventoryItem[]) => void;
   bulkDiscontinueModalOpen: boolean;
@@ -80,6 +89,11 @@ export function InventoryAuxiliaryModals({
   onCloseBulkDelete,
   selectedItemsForBulkDelete,
   onBulkDeleteSuccess,
+  bulkCategoryModalOpen,
+  onCloseBulkCategory,
+  selectedItemsForBulkCategory,
+  kategoriList,
+  onBulkCategorySuccess,
   onRedirectToMerge,
   onRedirectToDiscontinue,
   bulkDiscontinueModalOpen,
@@ -196,6 +210,14 @@ export function InventoryAuxiliaryModals({
         onSuccess={onBulkDeleteSuccess}
         onRedirectToMerge={onRedirectToMerge}
         onRedirectToDiscontinue={onRedirectToDiscontinue}
+      />
+
+      <BulkCategoryModal
+        isOpen={bulkCategoryModalOpen}
+        onClose={onCloseBulkCategory}
+        selectedItems={selectedItemsForBulkCategory}
+        kategoriList={kategoriList}
+        onSuccess={onBulkCategorySuccess}
       />
 
       <BulkDiscontinueConfirmModal

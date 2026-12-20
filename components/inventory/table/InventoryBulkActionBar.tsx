@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { IconBan, IconCheck, IconGitMerge, IconTrash, IconX } from '@tabler/icons-react';
+import { IconBan, IconCategory, IconCheck, IconGitMerge, IconTrash, IconX } from '@tabler/icons-react';
 import Button from '@/components/ui/Button';
 
 interface InventoryBulkActionBarProps {
@@ -9,10 +9,12 @@ interface InventoryBulkActionBarProps {
   activeSelectedCount: number;
   discontinuedSelectedCount: number;
   isAdminUser: boolean;
+  canEdit: boolean;
   isBulkSnoozing: boolean;
   showBulkSnoozeOpts: boolean;
   onToggleBulkSnoozeOpts: () => void;
   bulkSnoozeRef: React.RefObject<HTMLDivElement | null>;
+  onOpenBulkCategory: () => void;
   onOpenBulkMerge: () => void;
   onOpenBulkDelete: () => void;
   onOpenBulkDiscontinue: () => void;
@@ -26,10 +28,12 @@ export function InventoryBulkActionBar({
   activeSelectedCount,
   discontinuedSelectedCount,
   isAdminUser,
+  canEdit,
   isBulkSnoozing,
   showBulkSnoozeOpts,
   onToggleBulkSnoozeOpts,
   bulkSnoozeRef,
+  onOpenBulkCategory,
   onOpenBulkMerge,
   onOpenBulkDelete,
   onOpenBulkDiscontinue,
@@ -57,6 +61,18 @@ export function InventoryBulkActionBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
+        {canEdit && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onOpenBulkCategory}
+            leftIcon={<IconCategory size={16} />}
+            className="shadow-2xs whitespace-nowrap"
+          >
+            Ganti Kategori
+          </Button>
+        )}
+
         {isAdminUser && (
           <>
             {activeSelectedCount > 0 && (

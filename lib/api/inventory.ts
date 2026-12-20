@@ -525,6 +525,27 @@ export const inventoryApi = {
     );
   },
 
+  async updateCategoryBatch(ids: string[], kategoriId: string) {
+    if (!ids || ids.length === 0) {
+      return { data: { updated_count: 0 }, error: null };
+    }
+
+    return safeQuery<{ updated_count: number }>(
+      async () => {
+        const result = await supabase
+          .from('inventory')
+          .update({ id_kategori: kategoriId })
+          .in('id', ids)
+          .select('id');
+        return {
+          data: result.data ? { updated_count: result.data.length } : null,
+          error: result.error as Error | null,
+        };
+      },
+      { isMutation: true },
+    );
+  },
+
   async getPurchaseHistory(inventory_id: string, options: { page?: number; limit?: number } = {}) {
     const page = Math.max(1, options.page || 1);
     const limit = Math.min(100, Math.max(1, options.limit || 10));

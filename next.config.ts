@@ -28,29 +28,6 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ['recharts', '@tabler/icons-react'],
   },
   async headers() {
-    const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL
-      ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname
-      : '*.supabase.co';
-
-    const scriptSrc =
-      process.env.NODE_ENV === 'production'
-        ? "script-src 'self' 'unsafe-inline';"
-        : "script-src 'self' 'unsafe-inline' 'unsafe-eval';";
-
-    const cspHeader = `
-      default-src 'self';
-      base-uri 'none';
-      object-src 'none';
-      frame-ancestors 'none';
-      form-action 'self';
-      ${scriptSrc}
-      style-src 'self' 'unsafe-inline';
-      img-src 'self' data: https:;
-      connect-src 'self' https://${supabaseHost} wss://${supabaseHost} https://vitals.vercel-insights.com https://va.vercel-scripts.com;
-    `
-      .replace(/\s{2,}/g, ' ')
-      .trim();
-
     return [
       {
         source: '/:path*',
@@ -58,10 +35,6 @@ const nextConfig: NextConfig = {
           {
             key: 'Strict-Transport-Security',
             value: 'max-age=31536000; includeSubDomains',
-          },
-          {
-            key: 'Content-Security-Policy',
-            value: cspHeader,
           },
           {
             key: 'X-Frame-Options',

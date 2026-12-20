@@ -44,9 +44,35 @@ function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname.startsWith(path));
 }
 
+function buildEnforcedCspHeader(): string {
+  const supabaseHost = getSupabaseHost();
+  const scriptSrc =
+    process.env.NODE_ENV === 'production'
+      ? "script-src 'self' 'unsafe-inline'"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+  return (
+    [
+      "default-src 'self'",
+      "base-uri 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      scriptSrc,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: https:",
+      `connect-src 'self' https://${supabaseHost} wss://${supabaseHost} https://vitals.vercel-insights.com https://va.vercel-scripts.com`,
+    ].join('; ') + ';'
+  );
+}
+
+function withEnforcedCsp(res: NextResponse): NextResponse {
+  res.headers.set('Content-Security-Policy', buildEnforcedCspHeader());
+  return res;
+}
+
 function withApiVary(res: NextResponse): NextResponse {
   res.headers.set('Vary', API_VARY_HEADER);
-  return res;
+  return withEnforcedCsp(res);
 }
 
 function generateNonce(): string {
@@ -110,12 +136,12 @@ function createPageNextResponse(
   }
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', pageCsp.nonce);
-  // Set `Content-Security-Policy` di request headers (bukan hanya Report-Only) karena
-  // Next.js `app-render.js` mengevaluasi `content-security-policy || content-security-policy-report-only`.
-  // Jika proxy/platform sudah mengisi `content-security-policy` tanpa nonce atau tidak meneruskan
-  // header Report-Only pada request, Next.js akan melewatkan injeksi nonce ke tag <script>.
-  // Header response tetap hanya mengirim `Content-Security-Policy-Report-Only` dari middleware
-  // (enforced CSP response tetap dikendalikan oleh next.config.ts).
+  // Set `Content-Security-Policy` di request headers (bukan di response headers halaman) karena:
+  // 1. Next.js `app-render.js` membaca `content-security-policy || content-security-policy-report-only`.
+  // 2. `resolve-routes.js:428` menyalin header response middleware ke `req.headers`, sehingga
+  //    menaruh CSP statis tanpa nonce di response halaman akan menimpa nonce request header.
+  // 3. CSP statis dipindahkan dari next.config.ts agar tidak bentrok di layer routing Edge Vercel;
+  //    setelah Vercel terverifikasi 27/27 nonce, Report-Only siap dipromosikan ke enforced CSP.
   requestHeaders.set('Content-Security-Policy', pageCsp.header);
   requestHeaders.set('Content-Security-Policy-Report-Only', pageCsp.header);
   const response = NextResponse.next({
@@ -171,7 +197,7 @@ export async function middleware(request: NextRequest) {
     if (!isStaticAsset) {
       return createPageNextResponse(request, createPageCspContext(isPrefetch));
     }
-    return NextResponse.next({ request });
+    return withEnforcedCsp(NextResponse.next({ request }));
   }
 
   // 2. Tangani rute /api/* (selain /api/auth dan /api/security/csp-report yang sudah dilewati di PUBLIC_PATHS)

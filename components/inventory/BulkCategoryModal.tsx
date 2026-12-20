@@ -1,9 +1,16 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { IconCategory, IconInfoCircle } from '@tabler/icons-react';
+import {
+  IconCategory,
+  IconCheck,
+  IconChevronDown,
+  IconInfoCircle,
+  IconSearch,
+  IconX,
+} from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { Modal, SelectInput, Button, Spinner } from '@/components/ui';
+import { Modal, Button, Spinner } from '@/components/ui';
 import { InventoryItem } from '@/types/inventory';
 import { inventoryApi, kategoriApi } from '@/lib/api';
 
@@ -32,22 +39,26 @@ export function BulkCategoryModal({
   nested = false,
 }: BulkCategoryModalProps) {
   const [selectedKategori, setSelectedKategori] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSelectedItems, setShowSelectedItems] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) {
       setSelectedKategori('');
+      setSearchQuery('');
+      setShowSelectedItems(false);
       setIsSubmitting(false);
     }
   }, [isOpen]);
 
-  const kategoriOptions = useMemo(
-    () =>
-      kategoriList
-        .toSorted()
-        .map((k) => ({ value: k, label: k })),
-    [kategoriList],
-  );
+  const sortedCategories = useMemo(() => kategoriList.toSorted(), [kategoriList]);
+
+  const filteredCategories = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sortedCategories;
+    return sortedCategories.filter((k) => k.toLowerCase().includes(q));
+  }, [sortedCategories, searchQuery]);
 
   const eligibleItems = useMemo(() => {
     if (!selectedKategori) return [];
@@ -152,46 +163,82 @@ export function BulkCategoryModal({
           </div>
         </div>
 
-        <SelectInput
-          label="Kategori Tujuan"
-          value={selectedKategori}
-          onChange={setSelectedKategori}
-          options={kategoriOptions}
-          placeholder="Pilih kategori..."
-          searchPlaceholder="Cari kategori..."
-          emptyMessage="Belum ada kategori tersedia"
-          disabled={isSubmitting}
-        />
+        <div className="space-y-2">
+          <label
+            htmlFor="bulk-category-search"
+            className="block text-xs font-semibold tracking-wider text-neutral-600 uppercase dark:text-neutral-400"
+          >
+            Kategori Tujuan
+          </label>
 
-        <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-2xl border border-neutral-200/80 bg-neutral-50/60 p-3 dark:border-neutral-800 dark:bg-neutral-900/50">
-          {selectedItems.map((item) => {
-            const currentKategori = getCategoryName(item);
-            const isSameCategory =
-              Boolean(selectedKategori) && currentKategori === selectedKategori;
-
-            return (
-              <div
-                key={item.id}
-                className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
-                  isSameCategory
-                    ? 'border-neutral-200 bg-neutral-100/70 opacity-65 dark:border-neutral-700/40 dark:bg-neutral-800/40'
-                    : 'border-neutral-100 bg-white dark:border-neutral-700/50 dark:bg-neutral-800'
-                }`}
+          <div className="relative">
+            <IconSearch
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400"
+            />
+            <input
+              id="bulk-category-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari kategori..."
+              disabled={isSubmitting}
+              className="w-full rounded-xl border border-neutral-200 bg-white py-2 pr-9 pl-9 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Hapus pencarian kategori"
+                onClick={() => setSearchQuery('')}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-neutral-900 dark:text-white">
-                    {item.nama_barang}
-                  </p>
-                  <p className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
-                    {item.kode_barcode || '-'}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 dark:bg-neutral-700/70 dark:text-neutral-300">
-                  {currentKategori || '-'}
-                </span>
-              </div>
-            );
-          })}
+                <IconX size={14} />
+              </button>
+            )}
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Kategori Tujuan"
+            className="max-h-56 space-y-1 overflow-y-auto rounded-2xl border border-neutral-200/80 bg-neutral-50/60 p-2 dark:border-neutral-800 dark:bg-neutral-900/50"
+          >
+            {sortedCategories.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                Belum ada kategori tersedia
+              </p>
+            ) : filteredCategories.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                Kategori tidak ditemukan
+              </p>
+            ) : (
+              filteredCategories.map((kat) => {
+                const isSelected = selectedKategori === kat;
+                return (
+                  <button
+                    key={kat}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    disabled={isSubmitting}
+                    onClick={() => setSelectedKategori(kat)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-50 ${
+                      isSelected
+                        ? 'bg-brand-50 font-semibold text-brand-700 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:text-brand-300 dark:ring-brand-800'
+                        : 'text-neutral-700 hover:bg-white dark:text-neutral-200 dark:hover:bg-neutral-800/80'
+                    }`}
+                  >
+                    <span className="truncate">{kat}</span>
+                    {isSelected && (
+                      <IconCheck
+                        size={16}
+                        className="shrink-0 text-brand-600 dark:text-brand-400"
+                      />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
 
         {skippedItems.length > 0 && (
@@ -204,6 +251,60 @@ export function BulkCategoryModal({
             </span>
           </div>
         )}
+
+        <div className="rounded-2xl border border-neutral-200/80 bg-neutral-50/40 dark:border-neutral-800 dark:bg-neutral-900/30">
+          <button
+            type="button"
+            aria-expanded={showSelectedItems}
+            onClick={() => setShowSelectedItems((prev) => !prev)}
+            className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-neutral-400 dark:hover:text-white"
+          >
+            <span>
+              {showSelectedItems
+                ? `Sembunyikan daftar ${selectedItems.length} barang`
+                : `Lihat daftar ${selectedItems.length} barang dipilih`}
+            </span>
+            <IconChevronDown
+              size={16}
+              className={`shrink-0 transition-transform ${
+                showSelectedItems ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {showSelectedItems && (
+            <div className="max-h-40 space-y-1.5 overflow-y-auto border-t border-neutral-200/80 p-2.5 dark:border-neutral-800">
+              {selectedItems.map((item) => {
+                const currentKategori = getCategoryName(item);
+                const isSameCategory =
+                  Boolean(selectedKategori) && currentKategori === selectedKategori;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      isSameCategory
+                        ? 'border-neutral-200 bg-neutral-100/70 opacity-65 dark:border-neutral-700/40 dark:bg-neutral-800/40'
+                        : 'border-neutral-100 bg-white dark:border-neutral-700/50 dark:bg-neutral-800'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-neutral-900 dark:text-white">
+                        {item.nama_barang}
+                      </p>
+                      <p className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+                        {item.kode_barcode || '-'}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 dark:bg-neutral-700/70 dark:text-neutral-300">
+                      {currentKategori || '-'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         <div className="flex gap-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
           <Button

@@ -42,38 +42,6 @@ vi.mock('@/components/ui', async (importOriginal) => {
           {children}
         </div>
       ) : null,
-    SelectInput: ({
-      label,
-      value,
-      onChange,
-      options,
-      placeholder,
-      disabled,
-    }: {
-      label?: string;
-      value: string;
-      onChange: (val: string) => void;
-      options: Array<{ value: string; label: string }>;
-      placeholder?: string;
-      disabled?: boolean;
-    }) => (
-      <label>
-        <span>{label}</span>
-        <select
-          aria-label={label}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          disabled={disabled}
-        >
-          <option value="">{placeholder}</option>
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </label>
-    ),
   };
 });
 
@@ -95,7 +63,7 @@ describe('BulkCategoryModal', () => {
     vi.clearAllMocks();
   });
 
-  it('disables submit button when no category is selected', () => {
+  it('disables submit button when no category is selected and has no empty option', () => {
     render(
       <BulkCategoryModal
         isOpen
@@ -105,8 +73,33 @@ describe('BulkCategoryModal', () => {
       />,
     );
 
+    expect(screen.queryByText(/Tanpa Kategori/i)).toBeNull();
     const submitBtn = screen.getByRole('button', { name: 'Terapkan' });
     expect((submitBtn as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('filters inline categories by search query and toggles selected items list', () => {
+    render(
+      <BulkCategoryModal
+        isOpen
+        onClose={vi.fn()}
+        selectedItems={[makeItem({ nama_barang: 'Pulpen Hitam' })]}
+        kategoriList={['Alat Tulis', 'Buku', 'Mainan']}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Cari kategori...'), {
+      target: { value: 'buk' },
+    });
+    expect(screen.getByRole('radio', { name: 'Buku' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Mainan' })).toBeNull();
+
+    // Selected items list starts collapsed
+    expect(screen.queryByText('Pulpen Hitam')).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lihat daftar 1 barang dipilih/i }),
+    );
+    expect(screen.getByText('Pulpen Hitam')).toBeTruthy();
   });
 
   it('skips items already in target category (both object and string shapes) and disables when all match', () => {
@@ -128,9 +121,7 @@ describe('BulkCategoryModal', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Kategori Tujuan'), {
-      target: { value: 'Alat Tulis' },
-    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Alat Tulis' }));
 
     expect(
       screen.getByText(
@@ -176,9 +167,7 @@ describe('BulkCategoryModal', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Kategori Tujuan'), {
-      target: { value: 'Buku' },
-    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Buku' }));
 
     expect(
       screen.getByText(
@@ -230,9 +219,7 @@ describe('BulkCategoryModal', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Kategori Tujuan'), {
-      target: { value: 'Buku' },
-    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Buku' }));
     fireEvent.click(screen.getByRole('button', { name: 'Terapkan (1)' }));
 
     await waitFor(() => {

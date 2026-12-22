@@ -1,10 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { kategoriApi } from '@/lib/api';
 import { generateAutoBarcode, replaceAutoBarcodePrefix } from '@/lib/utils';
-import { IconCheck, IconX, IconBarcode, IconSearch, IconAlertCircle } from '@tabler/icons-react';
+import { IconCheck, IconAlertCircle } from '@tabler/icons-react';
 import { PriceInput } from '@/components/ui/PriceInput';
-import { Button, Modal, MobileAutocompleteSheet, TextInput } from '@/components/ui';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { Button, Modal, SelectInput, TextInput } from '@/components/ui';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useKategoris } from '@/lib/hooks/useKategoris';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
@@ -42,12 +41,17 @@ export function NewItemDialog({
   const [harga_jual, setHargaJual] = useState(0);
   const { submitting, isLockedRef, runWithLock } = useSubmitLock();
   const { data: kategoriResponse } = useKategoris();
-  const kategoriList = kategoriResponse?.map((k) => k.nama) || [];
-  const [showKategoriSuggestions, setShowKategoriSuggestions] = useState(false);
-  const [filteredKategori, setFilteredKategori] = useState<string[]>([]);
-  const [kategoriSelectedIndex, setKategoriSelectedIndex] = useState<number>(-1);
-  const [showMobileKategori, setShowMobileKategori] = useState(false);
-  const isDesktop = useMediaQuery('(min-width: 640px)');
+  const kategoriOptions = useMemo(() => {
+    const names = Array.from(
+      new Set((kategoriResponse ?? []).map((k) => k.nama.trim()).filter(Boolean)),
+    ).toSorted((a, b) => a.localeCompare(b, 'id'));
+
+    if (names.length === 0) {
+      return [{ value: 'Umum', label: 'Umum' }];
+    }
+
+    return names.map((nama) => ({ value: nama, label: nama }));
+  }, [kategoriResponse]);
 
   const marginWarning = harga_beli > 0 && harga_jual > 0 && harga_beli >= harga_jual;
 
@@ -88,32 +92,11 @@ export function NewItemDialog({
   };
 
   const updateKategori = (nextKategori: string) => {
-    setKategori(nextKategori);
+    const normalized = nextKategori || 'Umum';
+    setKategori(normalized);
     if (isAutoBarcode) {
-      setBarcode((prev) => replaceAutoBarcodePrefix(prev, nextKategori));
+      setBarcode((prev) => replaceAutoBarcodePrefix(prev, normalized));
     }
-  };
-
-  const handleKategoriChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    updateKategori(value);
-    setKategoriSelectedIndex(-1);
-
-    if (value.trim().length > 0) {
-      const filtered = kategoriList
-        .filter((k) => k.toLowerCase().includes(value.toLowerCase()))
-        .slice(0, 5);
-      setFilteredKategori(filtered);
-      setShowKategoriSuggestions(filtered.length > 0);
-    } else {
-      setShowKategoriSuggestions(false);
-    }
-  };
-
-  const handleSelectKategori = (nama: string) => {
-    updateKategori(nama);
-    setShowKategoriSuggestions(false);
-    setKategoriSelectedIndex(-1);
   };
 
   const handleSubmit = async (e: React.FormEvent | Event) => {
@@ -123,8 +106,12 @@ export function NewItemDialog({
     await runWithLock(async () => {
       const finalKategori = kategori.trim() || 'Umum';
       const finalBarcode = barcode.trim() || generateAutoBarcode(finalKategori);
-      const kategoriResult = await kategoriApi.getOrCreate(finalKategori);
-      const id_kategori = kategoriResult.data?.id;
+      const matchedKategori = kategoriResponse?.find((k) => k.nama === finalKategori);
+      let id_kategori = matchedKategori?.id;
+      if (!id_kategori) {
+        const kategoriResult = await kategoriApi.getOrCreate(finalKategori);
+        id_kategori = kategoriResult.data?.id;
+      }
 
       await onSubmit({
         nama_barang: nama_barang.trim(),
@@ -149,7 +136,13 @@ export function NewItemDialog({
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !document.querySelector('[data-select-open="true"]')
+      ) {
+        onClose();
+      }
     };
     if (open) document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
@@ -168,8 +161,10 @@ export function NewItemDialog({
             e.preventDefault();
             const form = e.currentTarget;
             const focusable = Array.from(
-              form.querySelectorAll('input, button[type="submit"]'),
-            ).filter((el) => !(el as HTMLInputElement).disabled) as HTMLElement[];
+              form.querySelectorAll(
+                'input:not([type="hidden"]):not([disabled]), button[aria-haspopup="listbox"]:not([disabled]), button[type="submit"]:not([disabled])',
+              ),
+            ) as HTMLElement[];
             const index = focusable.indexOf(e.target as HTMLElement);
             if (index > -1 && index < focusable.length - 1) {
               focusable[index + 1].focus();
@@ -201,80 +196,17 @@ export function NewItemDialog({
           )}
         </div>
 
-        <div className="relative mb-5">
-          <TextInput
+        <div className="mb-5">
+          <SelectInput
             label="Kategori"
-            placeholder="Masukkan nama kategori"
             value={kategori}
-            onChange={isDesktop ? handleKategoriChange : undefined}
-            onClick={() => {
-              if (!isDesktop) setShowMobileKategori(true);
-            }}
-            readOnly={!isDesktop}
-            onFocus={() => {
-              if (isDesktop && kategoriList.length > 0) {
-                setShowKategoriSuggestions(true);
-                if (kategori.trim().length === 0) {
-                  setFilteredKategori(kategoriList.slice(0, 5));
-                }
-              }
-            }}
-            onBlur={
-              isDesktop ? () => setTimeout(() => setShowKategoriSuggestions(false), 200) : undefined
-            }
-            onKeyDown={
-              isDesktop
-                ? (e) => {
-                    if (!showKategoriSuggestions) return;
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      setKategoriSelectedIndex((prev) =>
-                        Math.min(prev + 1, filteredKategori.length - 1),
-                      );
-                    } else if (e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      setKategoriSelectedIndex((prev) => Math.max(prev - 1, -1));
-                    } else if (e.key === 'Enter') {
-                      e.preventDefault();
-                      if (
-                        kategoriSelectedIndex >= 0 &&
-                        kategoriSelectedIndex < filteredKategori.length
-                      ) {
-                        handleSelectKategori(filteredKategori[kategoriSelectedIndex]);
-                      }
-                    }
-                  }
-                : undefined
-            }
-            className={!isDesktop ? 'cursor-pointer' : ''}
-            autoComplete="off"
+            onChange={updateKategori}
+            options={kategoriOptions}
+            placeholder="Pilih kategori"
+            searchPlaceholder="Cari kategori..."
+            emptyMessage="Kategori tidak ditemukan"
+            required
           />
-
-          {isDesktop && showKategoriSuggestions && (
-            <div className="absolute top-full right-0 left-0 z-10 mt-1 overflow-hidden rounded-xl border border-white/40 bg-white/95 shadow-lg backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/95">
-              {filteredKategori.map((nama, idx) => (
-                <button
-                  key={nama}
-                  type="button"
-                  onClick={() => handleSelectKategori(nama)}
-                  className={`w-full px-4 py-2.5 text-left text-sm text-neutral-900 transition-colors hover:bg-neutral-100/50 dark:text-neutral-100 dark:hover:bg-neutral-800/50 ${kategoriSelectedIndex === idx ? 'bg-neutral-100/50 dark:bg-neutral-800/50' : ''}`}
-                >
-                  {nama}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {!isDesktop && (
-            <MobileAutocompleteSheet
-              isOpen={showMobileKategori}
-              onClose={() => setShowMobileKategori(false)}
-              options={kategoriList}
-              onSelect={(selected) => {
-                updateKategori(selected);
-              }}
-            />
-          )}
         </div>
 
         <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">

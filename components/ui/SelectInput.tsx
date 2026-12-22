@@ -217,13 +217,24 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
       };
     }, [isOpen, isDesktop, usePortal, computePortalCoords]);
 
-    // Focus search input when desktop dropdown opens
+    // Focus search input when desktop dropdown opens and keep popover visible in scrollable containers
     useEffect(() => {
-      if (isOpen && isDesktop && showSearch) {
-        const timeoutId = setTimeout(() => searchInputRef.current?.focus(), 50);
-        return () => clearTimeout(timeoutId);
-      }
+      if (!isOpen || !isDesktop) return;
+      const timeoutId = setTimeout(() => {
+        if (showSearch) {
+          searchInputRef.current?.focus();
+        }
+        popoverRef.current?.scrollIntoView?.({ block: 'nearest' });
+      }, 50);
+      return () => clearTimeout(timeoutId);
     }, [isOpen, isDesktop, showSearch]);
+
+    // Keep keyboard-highlighted option scrolled into view on desktop
+    useEffect(() => {
+      if (!isOpen || !isDesktop || highlightedIndex < 0) return;
+      const optionEl = document.getElementById(`${inputId}-option-${highlightedIndex}`);
+      optionEl?.scrollIntoView?.({ block: 'nearest' });
+    }, [isOpen, isDesktop, highlightedIndex, inputId]);
 
     // Handle selection
     const handleSelect = useCallback(
@@ -249,17 +260,21 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        e.nativeEvent?.stopPropagation?.();
+        e.nativeEvent?.stopImmediatePropagation?.();
         setIsOpen(false);
         triggerRef.current?.focus();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
+        if (filteredOptions.length === 0) return;
         setHighlightedIndex((prev) =>
           prev < filteredOptions.length - 1 ? prev + 1 : 0,
         );
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         e.stopPropagation();
+        if (filteredOptions.length === 0) return;
         setHighlightedIndex((prev) =>
           prev > 0 ? prev - 1 : filteredOptions.length - 1,
         );
@@ -272,6 +287,8 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
             handleSelect(item.value);
           }
         }
+      } else if (e.key === 'Tab') {
+        setIsOpen(false);
       }
     };
 
@@ -507,7 +524,18 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
                       ref={searchInputRef}
                       type="text"
                       value={search}
-                      onChange={(e) => setSearch(e.target.value)}
+                      onChange={(e) => {
+                        const nextSearch = e.target.value;
+                        setSearch(nextSearch);
+                        if (nextSearch.trim()) {
+                          setHighlightedIndex(0);
+                        } else {
+                          const selectedIdx = value
+                            ? cleanOptions.findIndex((opt) => String(opt.value) === String(value))
+                            : -1;
+                          setHighlightedIndex(selectedIdx);
+                        }
+                      }}
                       placeholder={searchPlaceholder}
                       aria-label={searchPlaceholder}
                       aria-activedescendant={
@@ -524,7 +552,14 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
                       <button
                         type="button"
                         aria-label="Hapus pencarian"
-                        onClick={() => setSearch('')}
+                        onClick={() => {
+                          setSearch('');
+                          const selectedIdx = value
+                            ? cleanOptions.findIndex((opt) => String(opt.value) === String(value))
+                            : -1;
+                          setHighlightedIndex(selectedIdx);
+                          searchInputRef.current?.focus();
+                        }}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded dark:hover:text-neutral-200"
                       >
                         <IconX size={14} aria-hidden="true" />

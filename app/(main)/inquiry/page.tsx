@@ -350,7 +350,8 @@ function InquiryListContent() {
       target: 'draft' as StatusFilterValue,
       icon: IconFileText,
       accent: 'text-neutral-800 dark:text-neutral-100',
-      iconColor: 'text-neutral-400 dark:text-neutral-500',
+      iconColor: 'text-neutral-500 dark:text-neutral-400',
+      iconBg: 'bg-neutral-100 dark:bg-neutral-800',
       activeClass:
         'border-neutral-400 bg-neutral-100/80 ring-1 ring-neutral-300 dark:border-neutral-500 dark:bg-neutral-800/70 dark:ring-neutral-600',
     },
@@ -361,7 +362,8 @@ function InquiryListContent() {
       target: 'sent' as StatusFilterValue,
       icon: IconSend,
       accent: 'text-accent-indigo-700 dark:text-accent-indigo-300',
-      iconColor: 'text-accent-indigo-500/80 dark:text-accent-indigo-400',
+      iconColor: 'text-accent-indigo-600 dark:text-accent-indigo-400',
+      iconBg: 'bg-accent-indigo-50 dark:bg-accent-indigo-950/60',
       activeClass:
         'border-accent-indigo-500 bg-accent-indigo-50/70 ring-1 ring-accent-indigo-200 dark:border-accent-indigo-400 dark:bg-accent-indigo-950/40 dark:ring-accent-indigo-800',
     },
@@ -372,7 +374,8 @@ function InquiryListContent() {
       target: 'quoted' as StatusFilterValue,
       icon: IconMessageCheck,
       accent: 'text-accent-amber-700 dark:text-accent-amber-300',
-      iconColor: 'text-accent-amber-500/80 dark:text-accent-amber-400',
+      iconColor: 'text-accent-amber-600 dark:text-accent-amber-400',
+      iconBg: 'bg-accent-amber-50 dark:bg-accent-amber-950/60',
       activeClass:
         'border-accent-amber-500 bg-accent-amber-50/70 ring-1 ring-accent-amber-200 dark:border-accent-amber-400 dark:bg-accent-amber-950/40 dark:ring-accent-amber-800',
     },
@@ -383,7 +386,8 @@ function InquiryListContent() {
       target: 'partial_converted' as StatusFilterValue,
       icon: IconCircleCheck,
       accent: 'text-accent-teal-700 dark:text-accent-teal-300',
-      iconColor: 'text-accent-teal-500/80 dark:text-accent-teal-400',
+      iconColor: 'text-accent-teal-600 dark:text-accent-teal-400',
+      iconBg: 'bg-accent-teal-50 dark:bg-accent-teal-950/60',
       activeClass:
         'border-accent-teal-500 bg-accent-teal-50/70 ring-1 ring-accent-teal-200 dark:border-accent-teal-400 dark:bg-accent-teal-950/40 dark:ring-accent-teal-800',
     },
@@ -421,7 +425,7 @@ function InquiryListContent() {
 
   return (
     <AmbientLayout>
-      <div className="w-full space-y-5">
+      <div className="w-full space-y-4">
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -440,7 +444,7 @@ function InquiryListContent() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href="/purchasing/inquiry/new?source=low-stock"
+              href="/inquiry/new?source=low-stock"
               className={getButtonClassName({ variant: 'secondary', size: 'sm' })}
             >
               <IconAlertTriangle size={16} stroke={1.75} aria-hidden="true" />
@@ -452,7 +456,7 @@ function InquiryListContent() {
               )}
             </Link>
             <Link
-              href="/purchasing/inquiry/new"
+              href="/inquiry/new"
               className={getButtonClassName({ variant: 'primary', size: 'sm' })}
             >
               <IconPlus size={16} stroke={2} aria-hidden="true" />
@@ -462,7 +466,7 @@ function InquiryListContent() {
         </div>
 
         {/* KPI Status Strip */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
           {kpis.map((kpi) => {
             const Icon = kpi.icon;
             const isActive = !overdueOnly && statusFilter === kpi.target;
@@ -472,33 +476,36 @@ function InquiryListContent() {
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => handleToggleKpi(kpi.target)}
-                className={`group focus-visible:ring-brand-500 rounded-2xl border p-4 text-left transition-all outline-none focus-visible:ring-2 active:scale-[0.99] ${
+                className={`group focus-visible:ring-brand-500 flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-all outline-none focus-visible:ring-2 active:scale-[0.99] ${
                   isActive
                     ? kpi.activeClass
                     : 'border-neutral-200 bg-white hover:border-neutral-300 hover:shadow-xs dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                <span
+                  className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:flex ${
+                    isActive ? 'bg-white/75 dark:bg-neutral-900/60' : kpi.iconBg
+                  }`}
+                >
+                  <Icon size={16} stroke={1.75} className={kpi.iconColor} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs leading-tight font-semibold text-neutral-700 dark:text-neutral-200">
                     {kpi.label}
                   </div>
-                  <Icon
-                    size={18}
-                    stroke={1.6}
-                    className={`shrink-0 ${kpi.iconColor}`}
-                    aria-hidden="true"
-                  />
+                  <div className="mt-0.5 truncate text-[11px] leading-tight text-neutral-500 dark:text-neutral-400">
+                    {kpi.sublabel}
+                  </div>
                 </div>
                 {isCountsLoading ? (
-                  <div className="mt-2 h-7 w-10 animate-pulse rounded-md bg-neutral-200 dark:bg-neutral-700" />
+                  <div className="h-6 w-8 shrink-0 animate-pulse rounded-md bg-neutral-200 dark:bg-neutral-700" />
                 ) : (
-                  <div className={`mt-1 text-2xl font-bold tabular-nums ${kpi.accent}`}>
+                  <span
+                    className={`shrink-0 text-xl leading-none font-bold tabular-nums ${kpi.accent}`}
+                  >
                     {kpi.value}
-                  </div>
+                  </span>
                 )}
-                <div className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                  {kpi.sublabel}
-                </div>
               </button>
             );
           })}
@@ -741,14 +748,14 @@ function InquiryListContent() {
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <Link
-                href="/purchasing/inquiry/new"
+                href="/inquiry/new"
                 className={getButtonClassName({ variant: 'primary', size: 'sm' })}
               >
                 <IconPlus size={16} stroke={2} aria-hidden="true" />
                 <span>Buat Inquiry</span>
               </Link>
               <Link
-                href="/purchasing/inquiry/new?source=low-stock"
+                href="/inquiry/new?source=low-stock"
                 className={getButtonClassName({ variant: 'secondary', size: 'sm' })}
               >
                 <IconAlertTriangle size={16} stroke={1.75} aria-hidden="true" />
@@ -783,7 +790,7 @@ function InquiryListContent() {
                     const aging = getInquiryAgingMeta(inq);
                     const isGroup = (inq.group_size ?? 1) > 1;
                     const { totalCount, pills } = renderItemProgress(inq);
-                    const detailHref = `/purchasing/inquiry/${inq.id}`;
+                    const detailHref = `/inquiry/${inq.id}`;
 
                     return (
                       <tr
@@ -898,7 +905,7 @@ function InquiryListContent() {
                 return (
                   <Link
                     key={inq.id}
-                    href={`/purchasing/inquiry/${inq.id}`}
+                    href={`/inquiry/${inq.id}`}
                     className="focus-visible:ring-brand-500 block w-full rounded-2xl border border-neutral-200 bg-white p-4 text-left transition-colors active:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-800 dark:bg-neutral-900"
                   >
                     <div className="flex items-start justify-between gap-2">

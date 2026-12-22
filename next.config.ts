@@ -27,6 +27,20 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ['recharts', '@tabler/icons-react'],
   },
+  async redirects() {
+    return [
+      {
+        source: '/purchasing/inquiry',
+        destination: '/inquiry',
+        permanent: true,
+      },
+      {
+        source: '/purchasing/inquiry/:path*',
+        destination: '/inquiry/:path*',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

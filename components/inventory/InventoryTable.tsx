@@ -48,10 +48,10 @@ export const InventoryTable = React.memo(function InventoryTable({
     const ids = state.selectedItems.map((it) => it.id);
     if (ids.length === 0) return;
     if (ids.length <= 20) {
-      router.push(`/purchasing/inquiry/new?addItemIds=${encodeURIComponent(ids.join(','))}`);
+      router.push(`/inquiry/new?addItemIds=${encodeURIComponent(ids.join(','))}`);
     } else if (typeof window !== 'undefined') {
       window.sessionStorage.setItem(INQUIRY_HANDOFF_STORAGE_KEY, JSON.stringify(ids));
-      router.push('/purchasing/inquiry/new?handoff=1');
+      router.push('/inquiry/new?handoff=1');
     }
   };
 

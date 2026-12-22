@@ -143,8 +143,31 @@ describe('Navigation & Sidebar Restructuring', () => {
     expect(getModuleTabsByPathname('/inventory/stock-opname/123', adminPerms)).toBeNull();
     expect(getModuleTabsByPathname('/admin/payroll/gaji/emp-1', adminPerms)).toBeNull();
     expect(getModuleTabsByPathname('/inventory/stock-opname', staffGudangPerms)).toBeNull();
-    expect(
-      getModuleTabsByPathname('/inventory/stock-opname', adminPerms)?.tabs.map((t) => t.href),
-    ).toEqual(['/inventory/stock-opname', '/inventory/reports/difference']);
+    expect(getModuleTabsByPathname('/inventory/stock-opname', adminPerms)?.tabs.map((t) => t.href)).toEqual(
+      ['/inventory/stock-opname', '/inventory/reports/difference'],
+    );
+  });
+
+  it('separates Inquiry Supplier from Pembelian Stok as its own sidebar item without ModuleTabs', () => {
+    const operasionalHrefs = getSidebarItemsForSection('operasional', adminPerms).map((i) => i.href);
+    expect(operasionalHrefs).toContain('/purchasing');
+    expect(operasionalHrefs).toContain('/inquiry');
+
+    expect(getModuleTabsByPathname('/purchasing', adminPerms)).toBeNull();
+    expect(getModuleTabsByPathname('/inquiry', adminPerms)).toBeNull();
+
+    const purchasingItem = APP_NAVIGATION_ITEMS.find((i) => i.id === 'nav-purchasing')!;
+    const inquiryItem = APP_NAVIGATION_ITEMS.find((i) => i.id === 'nav-purchasing-inquiry')!;
+
+    expect(isSidebarItemActive(purchasingItem, '/purchasing')).toBe(true);
+    expect(isSidebarItemActive(purchasingItem, '/inquiry')).toBe(false);
+    expect(isSidebarItemActive(purchasingItem, '/inquiry/abc-123')).toBe(false);
+
+    expect(isSidebarItemActive(inquiryItem, '/inquiry')).toBe(true);
+    expect(isSidebarItemActive(inquiryItem, '/inquiry/abc-123')).toBe(true);
+    expect(isSidebarItemActive(inquiryItem, '/purchasing')).toBe(false);
+
+    expect(getActiveSectionByPathname('/inquiry')).toBe('operasional');
+    expect(getActiveSectionByPathname('/inquiry/abc-123')).toBe('operasional');
   });
 });

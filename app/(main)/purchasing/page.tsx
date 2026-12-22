@@ -566,7 +566,7 @@ function PembelianPageContent() {
                 {
                   action: {
                     label: 'Buka Inquiry',
-                    onClick: () => router.push(`/purchasing/inquiry/${activeInquiry.inquiryId}`),
+                    onClick: () => router.push(`/inquiry/${activeInquiry.inquiryId}`),
                   },
                 },
               );

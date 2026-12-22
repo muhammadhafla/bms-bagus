@@ -12,7 +12,7 @@ let mockSearchParams = new URLSearchParams();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  usePathname: () => '/purchasing/inquiry',
+  usePathname: () => '/inquiry',
   useSearchParams: () => mockSearchParams,
 }));
 
@@ -213,7 +213,7 @@ describe('InquiryListPage', () => {
     renderPage();
 
     const rowLink = await screen.findByRole('link', { name: 'INQ/202612/0001' });
-    expect(rowLink).toHaveAttribute('href', '/purchasing/inquiry/inq-1');
+    expect(rowLink).toHaveAttribute('href', '/inquiry/inq-1');
     expect(screen.getAllByText(/Menunggu \d+ hr/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('1/1 dibalas').length).toBeGreaterThanOrEqual(1);
 

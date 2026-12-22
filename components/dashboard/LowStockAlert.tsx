@@ -69,7 +69,7 @@ function LowStockItemRow({ item }: { item: LowStockItem }) {
 
         <div className="flex items-center gap-1 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100">
           <Link
-            href={`/purchasing/inquiry/new?addItemIds=${item.id}`}
+            href={`/inquiry/new?addItemIds=${item.id}`}
             className="hover:bg-brand-100 dark:hover:bg-brand-900/30 text-brand-600 dark:text-brand-400 rounded-md p-1.5 transition-colors"
             title="Buat Inquiry"
           >

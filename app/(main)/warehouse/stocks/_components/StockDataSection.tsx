@@ -57,7 +57,7 @@ export function StockDataSection({
   const buildInquiryHref = (inventoryId: string) => {
     const qs = new URLSearchParams({ addItemIds: inventoryId });
     if (activeGudangId) qs.set('gudangId', activeGudangId);
-    return `/purchasing/inquiry/new?${qs.toString()}`;
+    return `/inquiry/new?${qs.toString()}`;
   };
 
   return (

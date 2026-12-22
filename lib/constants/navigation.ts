@@ -44,7 +44,6 @@ export type NavSection =
   | 'settings';
 
 export type ModuleTabGroup =
-  | 'pembelian'
   | 'produk-kategori'
   | 'stok-opname'
   | 'label-cetak'
@@ -98,25 +97,20 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     id: 'nav-purchasing',
     href: '/purchasing',
     title: 'Pembelian Stok',
-    tabLabel: 'Pembelian Stok',
     subtitle: 'Pengadaan barang dari supplier & stok masuk',
     icon: IconShoppingCart,
     section: 'operasional',
-    tabGroup: 'pembelian',
     keywords: ['pembelian', 'purchasing', 'transaksi baru', 'order supplier', 'beli stok'],
     isAllowedForRole: (p) => p.isAdminUser || p.isKepalaGudang || p.isFinanceUser,
   },
   {
     id: 'nav-purchasing-inquiry',
-    href: '/purchasing/inquiry',
+    href: '/inquiry',
     title: 'Inquiry Supplier',
-    tabLabel: 'Inquiry Supplier',
     subtitle: 'Daftar permintaan harga, perbandingan supplier, dan konversi ke pembelian',
     icon: IconClipboardList,
     section: 'operasional',
-    showInSidebar: false,
-    tabGroup: 'pembelian',
-    detailPathPrefixes: ['/purchasing/inquiry/'],
+    detailPathPrefixes: ['/inquiry/'],
     keywords: ['inquiry', 'rfq', 'pesanan supplier', 'tanya harga', 'order list', 'stok menipis'],
     isAllowedForRole: (p) => p.isAdminUser || p.isKepalaGudang || p.isFinanceUser,
   },

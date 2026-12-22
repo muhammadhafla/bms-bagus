@@ -287,6 +287,16 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
           {logs.map((row) => {
             const sizeText = formatBytes(row.total_bytes);
             const hasDetails = Boolean(row.error_message || row.error_code);
+            const meta = row.meta ?? {};
+            const thinkingLevel =
+              typeof meta.thinkingLevel === 'string' ? meta.thinkingLevel : null;
+            const thinkingBudget =
+              typeof meta.thinkingBudget === 'number' ? meta.thinkingBudget : null;
+            const thoughtsTokens =
+              typeof meta.thoughtsTokenCount === 'number' ? meta.thoughtsTokenCount : null;
+            const outputTokens =
+              typeof meta.candidatesTokenCount === 'number' ? meta.candidatesTokenCount : null;
+            const thinkingFallback = meta.thinkingFallback === true;
 
             return (
               <div
@@ -332,6 +342,20 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
                   {row.item_count != null && (
                     <span className="font-medium text-emerald-700 dark:text-emerald-400">
                       {row.item_count} item terbaca
+                    </span>
+                  )}
+                  {(thinkingLevel || thinkingBudget != null) && (
+                    <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                      think:{' '}
+                      {thinkingLevel ?? `${thinkingBudget} tok`}
+                      {thinkingFallback ? ' (fallback)' : ''}
+                    </span>
+                  )}
+                  {(thoughtsTokens != null || outputTokens != null) && (
+                    <span className="font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
+                      {outputTokens != null ? `out ${outputTokens}` : ''}
+                      {outputTokens != null && thoughtsTokens != null ? ' · ' : ''}
+                      {thoughtsTokens != null ? `reason ${thoughtsTokens}` : ''} tok
                     </span>
                   )}
                   {row.error_code && (

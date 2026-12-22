@@ -8,12 +8,16 @@ import {
   GEMINI_RESPONSE_SCHEMA,
   ocrInvoiceResultSchema,
   ocrRequestSchema,
+  type OcrMode,
 } from '@/lib/utils/ocr-invoice';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const DEFAULT_TIMEOUT_MS = 45_000;
 const ACCURATE_TIMEOUT_MS = 55_000;
+const MAX_OUTPUT_TOKENS = 16_384;
+const SMALL_SINGLE_IMAGE_BYTES = 500_000;
+const MIN_FALLBACK_REMAINING_MS = 10_000;
 
 const requestLogByUser = new Map<string, number[]>();
 
@@ -52,6 +56,117 @@ function stripMarkdownCodeFence(raw: string): string {
   const trimmed = raw.trim();
   const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   return match ? match[1].trim() : trimmed;
+}
+
+export interface GeminiGenerationConfigResult {
+  generationConfig: Record<string, unknown>;
+  thinkingMeta: {
+    thinkingLevel?: string;
+    thinkingBudget?: number;
+  };
+}
+
+/**
+ * Bangun `generationConfig` aman lintas generasi model Gemini.
+ * - Gemini 4 / Helium / Hydrogen default ke thinking `HIGH`, yang mudah timeout 45s
+ *   pada ekstraksi JSON terstruktur nota tulisan tangan. Turunkan ke `LOW` (default)
+ *   atau `MEDIUM` (accurate) agar jauh lebih cepat namun tetap akurat.
+ * - `temperature` diabaikan pada Gemini 4 sehingga hanya dikirim untuk model non-Gemini-4.
+ */
+export function buildGeminiGenerationConfig(
+  modelUsed: string,
+  mode: OcrMode,
+): GeminiGenerationConfigResult {
+  const normalized = modelUsed.toLowerCase();
+  const isGemini4Family =
+    normalized.includes('gemini-4') ||
+    normalized.includes('helium') ||
+    normalized.includes('hydrogen');
+  const supportsThinkingLevel = isGemini4Family || normalized.includes('gemini-3');
+
+  const generationConfig: Record<string, unknown> = {
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    responseMimeType: 'application/json',
+    responseSchema: GEMINI_RESPONSE_SCHEMA,
+  };
+
+  if (!isGemini4Family) {
+    generationConfig.temperature = 0.1;
+  }
+
+  if (supportsThinkingLevel) {
+    const thinkingLevel = mode === 'accurate' ? 'MEDIUM' : 'LOW';
+    generationConfig.thinkingConfig = { thinkingLevel };
+    return { generationConfig, thinkingMeta: { thinkingLevel } };
+  }
+
+  if (normalized.includes('gemini-2.5')) {
+    const thinkingBudget = mode === 'accurate' ? 1024 : 0;
+    generationConfig.thinkingConfig = { thinkingBudget };
+    return { generationConfig, thinkingMeta: { thinkingBudget } };
+  }
+
+  return { generationConfig, thinkingMeta: {} };
+}
+
+interface GeminiResponseMeta {
+  finishReason: string | null;
+  promptTokenCount: number | null;
+  candidatesTokenCount: number | null;
+  thoughtsTokenCount: number | null;
+  totalTokenCount: number | null;
+}
+
+function extractGeminiResponseMeta(payload: unknown): GeminiResponseMeta {
+  if (!payload || typeof payload !== 'object') {
+    return {
+      finishReason: null,
+      promptTokenCount: null,
+      candidatesTokenCount: null,
+      thoughtsTokenCount: null,
+      totalTokenCount: null,
+    };
+  }
+  const obj = payload as {
+    candidates?: Array<{ finishReason?: unknown }>;
+    usageMetadata?: {
+      promptTokenCount?: unknown;
+      candidatesTokenCount?: unknown;
+      thoughtsTokenCount?: unknown;
+      totalTokenCount?: unknown;
+    };
+  };
+  const num = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const finishReason =
+    typeof obj.candidates?.[0]?.finishReason === 'string'
+      ? obj.candidates[0].finishReason
+      : null;
+
+  return {
+    finishReason,
+    promptTokenCount: num(obj.usageMetadata?.promptTokenCount),
+    candidatesTokenCount: num(obj.usageMetadata?.candidatesTokenCount),
+    thoughtsTokenCount: num(obj.usageMetadata?.thoughtsTokenCount),
+    totalTokenCount: num(obj.usageMetadata?.totalTokenCount),
+  };
+}
+
+function isThinkingConfigError(status: number, body: string): boolean {
+  if (status !== 400) return false;
+  return /thinking(?:_?config|_?level|_?budget)/i.test(body);
+}
+
+function buildTimeoutUserMessage(
+  timeoutSec: number,
+  modelUsed: string,
+  imageCount: number,
+  totalBytes: number,
+): string {
+  if (imageCount === 1 && totalBytes < SMALL_SINGLE_IMAGE_BYTES) {
+    return `Waktu tunggu scan nota habis (${timeoutSec} detik) pada model ${modelUsed}. Coba ulangi atau pilih model lain di Pengaturan OCR.`;
+  }
+  return `Waktu tunggu scan nota habis (${timeoutSec} detik) pada model ${modelUsed}. Coba gunakan foto lebih sedikit, resolusi lebih ringan, atau pilih model lain di Pengaturan OCR.`;
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -131,6 +246,7 @@ export async function POST(request: Request): Promise<Response> {
   const modelUsed = mode === 'accurate' ? config.modelAccurate : config.modelDefault;
   const timeoutMs = mode === 'accurate' ? ACCURATE_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
   const totalBytes = images.reduce((sum, img) => sum + estimateBase64DecodedBytes(img.data), 0);
+  const { generationConfig, thinkingMeta } = buildGeminiGenerationConfig(modelUsed, mode);
   const logBase = {
     userId: user.id,
     eventType: 'scan' as const,
@@ -142,6 +258,7 @@ export async function POST(request: Request): Promise<Response> {
       promptHintCount: itemHints?.length ?? 0,
       hasCustomNote: Boolean(customNote?.trim()),
       hasSupplierHint: Boolean(supplierNameHint?.trim()),
+      ...thinkingMeta,
     },
   };
 
@@ -171,32 +288,55 @@ export async function POST(request: Request): Promise<Response> {
       modelUsed,
     )}:generateContent`;
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': config.apiKey,
-      },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema: GEMINI_RESPONSE_SCHEMA,
+    const callGemini = (cfg: Record<string, unknown>) =>
+      fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': config.apiKey!,
         },
-      }),
-      signal: controller.signal,
-      cache: 'no-store',
-    });
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: cfg,
+        }),
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+
+    let res = await callGemini(generationConfig);
+    let thinkingFallback = false;
+    let cachedErrorBody: string | null = null;
 
     if (!res.ok) {
-      const upstreamBody = await res.text().catch(() => '');
+      cachedErrorBody = await res.text().catch(() => '');
+      const remainingMs = timeoutMs - (Date.now() - startedAt);
+      if (
+        'thinkingConfig' in generationConfig &&
+        isThinkingConfigError(res.status, cachedErrorBody) &&
+        remainingMs > MIN_FALLBACK_REMAINING_MS
+      ) {
+        const fallbackConfig = { ...generationConfig };
+        delete fallbackConfig.thinkingConfig;
+        thinkingFallback = true;
+        cachedErrorBody = null;
+        res = await callGemini(fallbackConfig);
+      }
+    }
+
+    const requestMeta = {
+      ...logBase.meta,
+      ...(thinkingFallback ? { thinkingFallback: true } : {}),
+    };
+
+    if (!res.ok) {
+      const upstreamBody = cachedErrorBody ?? (await res.text().catch(() => ''));
       const durationMs = Date.now() - startedAt;
       // Penting: JANGAN pernah mengembalikan 401 untuk error upstream Gemini
       // karena fetchApi() di browser akan auto-redirect ke /login saat menerima 401!
       if (res.status === 429) {
         await recordOcrLog({
           ...logBase,
+          meta: requestMeta,
           status: 'error',
           httpStatus: 429,
           upstreamStatus: res.status,
@@ -214,6 +354,7 @@ export async function POST(request: Request): Promise<Response> {
       if (res.status === 404) {
         await recordOcrLog({
           ...logBase,
+          meta: requestMeta,
           status: 'error',
           httpStatus: 404,
           upstreamStatus: res.status,
@@ -231,6 +372,7 @@ export async function POST(request: Request): Promise<Response> {
       if (res.status === 401 || res.status === 403) {
         await recordOcrLog({
           ...logBase,
+          meta: requestMeta,
           status: 'error',
           httpStatus: 502,
           upstreamStatus: res.status,
@@ -249,6 +391,7 @@ export async function POST(request: Request): Promise<Response> {
       if (res.status === 504) {
         await recordOcrLog({
           ...logBase,
+          meta: requestMeta,
           status: 'timeout',
           httpStatus: 504,
           upstreamStatus: res.status,
@@ -265,6 +408,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       await recordOcrLog({
         ...logBase,
+        meta: requestMeta,
         status: 'error',
         httpStatus: 502,
         upstreamStatus: res.status,
@@ -281,10 +425,49 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const geminiJson = (await res.json()) as unknown;
+    const responseMeta = extractGeminiResponseMeta(geminiJson);
+    const enrichedMeta = {
+      ...requestMeta,
+      ...(responseMeta.finishReason ? { finishReason: responseMeta.finishReason } : {}),
+      ...(responseMeta.promptTokenCount != null
+        ? { promptTokenCount: responseMeta.promptTokenCount }
+        : {}),
+      ...(responseMeta.candidatesTokenCount != null
+        ? { candidatesTokenCount: responseMeta.candidatesTokenCount }
+        : {}),
+      ...(responseMeta.thoughtsTokenCount != null
+        ? { thoughtsTokenCount: responseMeta.thoughtsTokenCount }
+        : {}),
+      ...(responseMeta.totalTokenCount != null
+        ? { totalTokenCount: responseMeta.totalTokenCount }
+        : {}),
+    };
+
+    if (responseMeta.finishReason === 'MAX_TOKENS') {
+      await recordOcrLog({
+        ...logBase,
+        meta: enrichedMeta,
+        status: 'error',
+        httpStatus: 502,
+        upstreamStatus: res.status,
+        durationMs: Date.now() - startedAt,
+        errorCode: 'TRUNCATED_RESPONSE',
+        errorMessage: 'Hasil pembacaan nota terpotong karena melebihi batas token output (MAX_TOKENS).',
+      });
+      return NextResponse.json(
+        {
+          error:
+            'Hasil pembacaan nota terlalu panjang dan terpotong (MAX_TOKENS). Coba scan per halaman atau gunakan mode Standar.',
+        },
+        { status: 502 },
+      );
+    }
+
     const rawText = extractGeminiText(geminiJson);
     if (!rawText) {
       await recordOcrLog({
         ...logBase,
+        meta: enrichedMeta,
         status: 'error',
         httpStatus: 502,
         upstreamStatus: res.status,
@@ -306,6 +489,7 @@ export async function POST(request: Request): Promise<Response> {
     } catch {
       await recordOcrLog({
         ...logBase,
+        meta: enrichedMeta,
         status: 'error',
         httpStatus: 502,
         upstreamStatus: res.status,
@@ -325,6 +509,7 @@ export async function POST(request: Request): Promise<Response> {
     if (!validated.success) {
       await recordOcrLog({
         ...logBase,
+        meta: enrichedMeta,
         status: 'error',
         httpStatus: 502,
         upstreamStatus: res.status,
@@ -345,6 +530,7 @@ export async function POST(request: Request): Promise<Response> {
     const durationMs = Date.now() - startedAt;
     await recordOcrLog({
       ...logBase,
+      meta: enrichedMeta,
       status: 'success',
       httpStatus: 200,
       upstreamStatus: res.status,
@@ -363,17 +549,18 @@ export async function POST(request: Request): Promise<Response> {
   } catch (err) {
     const durationMs = Date.now() - startedAt;
     if (err instanceof Error && err.name === 'AbortError') {
+      const timeoutSec = Math.round(timeoutMs / 1000);
       await recordOcrLog({
         ...logBase,
         status: 'timeout',
         httpStatus: 504,
         durationMs,
         errorCode: 'TIMEOUT',
-        errorMessage: `Waktu tunggu scan nota habis (${Math.round(timeoutMs / 1000)} detik) pada model ${modelUsed}.`,
+        errorMessage: `Waktu tunggu scan nota habis (${timeoutSec} detik) pada model ${modelUsed}.`,
       });
       return NextResponse.json(
         {
-          error: `Waktu tunggu scan nota habis (${Math.round(timeoutMs / 1000)} detik). Coba gunakan foto lebih sedikit atau resolusi lebih ringan.`,
+          error: buildTimeoutUserMessage(timeoutSec, modelUsed, images.length, totalBytes),
         },
         { status: 504 },
       );

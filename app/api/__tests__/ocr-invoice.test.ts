@@ -19,7 +19,12 @@ vi.mock('@/lib/api/ocr-logs.server', () => ({
   recordOcrLog: recordOcrLogMock,
 }));
 
-import { GET, POST, __resetOcrRateLimitForTests } from '../_handlers/purchasing/ocr-invoice';
+import {
+  GET,
+  POST,
+  __resetOcrRateLimitForTests,
+  buildGeminiGenerationConfig,
+} from '../_handlers/purchasing/ocr-invoice';
 import { GEMINI_RESPONSE_SCHEMA } from '@/lib/utils/ocr-invoice';
 
 const validPayload = {
@@ -185,12 +190,96 @@ describe('POST /api/purchasing/ocr-invoice', () => {
     expect(defaultInit.headers['x-goog-api-key']).toBe('AIzaTestSecretKey1234');
     const sentBody = JSON.parse(defaultInit.body);
     expect(sentBody.generationConfig.responseSchema).toEqual(GEMINI_RESPONSE_SCHEMA);
+    expect(sentBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'LOW' });
+    expect(sentBody.generationConfig.temperature).toBeUndefined();
+    expect(sentBody.generationConfig.maxOutputTokens).toBe(16384);
 
     const accurateRes = await POST(makeRequest({ ...validPayload, mode: 'accurate' }));
     expect(accurateRes.status).toBe(200);
     const accurateJson = await accurateRes.json();
     expect(accurateJson.meta.modelUsed).toBe('gemini-4-carbon');
     expect(String(fetchMock.mock.calls[1][0])).toContain('/models/gemini-4-carbon:generateContent');
+    const accurateBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(accurateBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'MEDIUM' });
+    expect(accurateBody.generationConfig.temperature).toBeUndefined();
+  });
+
+  it('builds safe thinkingConfig across Gemini 4, Helium, 2.5, and legacy models', () => {
+    expect(buildGeminiGenerationConfig('gemini-4-neon', 'default')).toEqual({
+      generationConfig: expect.objectContaining({ thinkingConfig: { thinkingLevel: 'LOW' } }),
+      thinkingMeta: { thinkingLevel: 'LOW' },
+    });
+    expect(buildGeminiGenerationConfig('gemini-4-neon', 'accurate').generationConfig.thinkingConfig).toEqual({
+      thinkingLevel: 'MEDIUM',
+    });
+    expect(buildGeminiGenerationConfig('gemini-2.5-flash', 'default')).toEqual({
+      generationConfig: expect.objectContaining({
+        temperature: 0.1,
+        thinkingConfig: { thinkingBudget: 0 },
+      }),
+      thinkingMeta: { thinkingBudget: 0 },
+    });
+    expect(buildGeminiGenerationConfig('gemini-2.5-flash', 'accurate').generationConfig.thinkingConfig).toEqual({
+      thinkingBudget: 1024,
+    });
+    const legacy = buildGeminiGenerationConfig('gemini-2.0-flash', 'default');
+    expect(legacy.generationConfig.temperature).toBe(0.1);
+    expect(legacy.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  it('retries once without thinkingConfig on HTTP 400 thinking error and handles MAX_TOKENS', async () => {
+    const fallbackFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: 'Unknown field thinkingLevel' } }), {
+          status: 400,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(validOcrJson) }] } }],
+            usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 250, thoughtsTokenCount: 40, totalTokenCount: 410 },
+          }),
+          { status: 200 },
+        ),
+      );
+    global.fetch = fallbackFetch as typeof fetch;
+
+    const okRes = await POST(makeRequest(validPayload));
+    expect(okRes.status).toBe(200);
+    expect(fallbackFetch).toHaveBeenCalledTimes(2);
+    const secondBody = JSON.parse(fallbackFetch.mock.calls[1][1].body);
+    expect(secondBody.generationConfig.thinkingConfig).toBeUndefined();
+    expect(recordOcrLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'success',
+        meta: expect.objectContaining({
+          thinkingFallback: true,
+          thoughtsTokenCount: 40,
+          candidatesTokenCount: 250,
+          finishReason: 'STOP',
+        }),
+      }),
+    );
+
+    global.fetch = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"items":[' }] } }],
+          usageMetadata: { candidatesTokenCount: 16384 },
+        }),
+        { status: 200 },
+      ),
+    ) as typeof fetch;
+    const truncRes = await POST(makeRequest(validPayload));
+    expect(truncRes.status).toBe(502);
+    expect(recordOcrLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCode: 'TRUNCATED_RESPONSE',
+        meta: expect.objectContaining({ finishReason: 'MAX_TOKENS' }),
+      }),
+    );
   });
 
   it('maps Gemini errors (429, 404, 401/403, timeout, invalid JSON) to non-401 HTTP statuses', async () => {
@@ -205,7 +294,11 @@ describe('POST /api/purchasing/ocr-invoice', () => {
     expect((await POST(makeRequest(validPayload))).status).toBe(502);
 
     global.fetch = vi.fn().mockRejectedValueOnce(Object.assign(new Error('timeout'), { name: 'AbortError' })) as typeof fetch;
-    expect((await POST(makeRequest(validPayload))).status).toBe(504);
+    const timeoutRes = await POST(makeRequest(validPayload));
+    expect(timeoutRes.status).toBe(504);
+    const timeoutJson = await timeoutRes.json();
+    expect(timeoutJson.error).toContain('gemini-helium');
+    expect(timeoutJson.error).not.toContain('foto lebih sedikit');
     expect(recordOcrLogMock).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: 'scan',

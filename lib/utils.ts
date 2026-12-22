@@ -198,13 +198,92 @@ export const stringSimilarity = (a: string, b: string): number => {
   return Math.round(((maxLength - distance) / maxLength) * 100);
 };
 
+const BARCODE_ALPHABET = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 34 chars, tanpa O & I
+const BARCODE_BASE = BARCODE_ALPHABET.length; // 34
+const BARCODE_REJECTION_LIMIT = Math.floor(256 / BARCODE_BASE) * BARCODE_BASE; // 238
+const AUTO_BARCODE_SUFFIX_LENGTH = 8;
+
 /**
- * Generate auto barcode with format AUTO-XXXXXX
+ * Derive uppercase barcode prefix from category name.
+ * Empty or "Umum" -> "UM"; single word -> first 2 chars; multi-word -> initials (max 3).
  */
-export const generateAutoBarcode = (): string => {
-  const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `AUTO-${timestamp}-${random}`;
+export const getCategoryBarcodePrefix = (categoryName?: string | null): string => {
+  const cleaned = (categoryName ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]+/g, ' ')
+    .trim();
+
+  if (!cleaned || cleaned === 'UMUM') return 'UM';
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 1) {
+    return words[0].slice(0, 2);
+  }
+
+  return words
+    .slice(0, 3)
+    .map((word) => word[0])
+    .join('');
+};
+
+const encodeTimestampTailBase34 = (timestamp: number, length: number): string => {
+  let n = Math.floor(Math.abs(timestamp));
+  const chars: string[] = [];
+  for (let i = 0; i < length; i++) {
+    chars.unshift(BARCODE_ALPHABET[n % BARCODE_BASE]);
+    n = Math.floor(n / BARCODE_BASE);
+  }
+  return chars.join('');
+};
+
+const generateRandomBase34 = (length: number): string => {
+  const chars: string[] = [];
+  const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+
+  if (cryptoObj?.getRandomValues) {
+    const buffer = new Uint8Array(length * 2);
+    while (chars.length < length) {
+      cryptoObj.getRandomValues(buffer);
+      for (let i = 0; i < buffer.length && chars.length < length; i++) {
+        const value = buffer[i];
+        if (value < BARCODE_REJECTION_LIMIT) {
+          chars.push(BARCODE_ALPHABET[value % BARCODE_BASE]);
+        }
+      }
+    }
+    return chars.join('');
+  }
+
+  while (chars.length < length) {
+    chars.push(BARCODE_ALPHABET[Math.floor(Math.random() * BARCODE_BASE)]);
+  }
+  return chars.join('');
+};
+
+/**
+ * Generate auto barcode with format [PREFIX]-[8 CHAR]
+ * Prefix derived from category name (default UM).
+ * Suffix = 3-char timestamp tail + 5-char random using 34-char alphabet (no O/I).
+ */
+export const generateAutoBarcode = (categoryName?: string | null): string => {
+  const prefix = getCategoryBarcodePrefix(categoryName);
+  const timestampTail = encodeTimestampTailBase34(Date.now(), 3);
+  const randomPart = generateRandomBase34(AUTO_BARCODE_SUFFIX_LENGTH - 3);
+  return `${prefix}-${timestampTail}${randomPart}`;
+};
+
+/**
+ * Replace prefix of an existing auto-generated barcode while preserving its 8-char suffix.
+ */
+export const replaceAutoBarcodePrefix = (
+  barcode: string,
+  categoryName?: string | null,
+): string => {
+  const match = barcode.match(/^[A-Z0-9]{1,3}-([0-9A-HJ-NP-Z]{8})$/);
+  if (!match) {
+    return generateAutoBarcode(categoryName);
+  }
+  return `${getCategoryBarcodePrefix(categoryName)}-${match[1]}`;
 };
 
 /**

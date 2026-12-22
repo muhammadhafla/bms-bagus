@@ -772,6 +772,7 @@ function PembelianPageContent() {
           nama_barang: data.nama_barang,
           kode_barcode: data.barcode,
           id_kategori: data.id_kategori,
+          kategori: data.kategori,
           harga_beli_terakhir: data.harga_beli,
           harga_jual: data.harga_jual,
           diskon: data.diskon,

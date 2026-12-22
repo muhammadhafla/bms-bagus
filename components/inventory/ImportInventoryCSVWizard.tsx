@@ -239,6 +239,7 @@ export default function ImportInventoryCSVWizard({
         nama_barang: item.nama_barang,
         kode_barcode: item.kode_barcode || undefined,
         id_kategori: item.kategori ? catMap.get(item.kategori.toLowerCase()) : undefined,
+        kategori: item.kategori || undefined,
         harga_jual: item.harga_jual,
         harga_beli: item.harga_beli,
         stok: item.stok,

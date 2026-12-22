@@ -11,6 +11,8 @@ import {
   levenshteinDistance,
   stringSimilarity,
   generateAutoBarcode,
+  getCategoryBarcodePrefix,
+  replaceAutoBarcodePrefix,
   sanitizeSearchQuery,
   parseUTCDate,
   formatDateWIB,
@@ -278,17 +280,58 @@ describe('stringSimilarity', () => {
   });
 });
 
-describe('generateAutoBarcode', () => {
-  it('should generate barcode with AUTO- prefix and alphanumeric parts', () => {
-    const barcode = generateAutoBarcode();
-    expect(barcode).toMatch(/^AUTO-[A-Z0-9]+-[A-Z0-9]+$/);
+describe('getCategoryBarcodePrefix', () => {
+  it('returns UM for empty or Umum category', () => {
+    expect(getCategoryBarcodePrefix()).toBe('UM');
+    expect(getCategoryBarcodePrefix(null)).toBe('UM');
+    expect(getCategoryBarcodePrefix('')).toBe('UM');
+    expect(getCategoryBarcodePrefix('   ')).toBe('UM');
+    expect(getCategoryBarcodePrefix('Umum')).toBe('UM');
+    expect(getCategoryBarcodePrefix('umum')).toBe('UM');
+    expect(getCategoryBarcodePrefix('---')).toBe('UM');
   });
 
-  it('should generate unique barcodes across multiple calls', () => {
-    const b1 = generateAutoBarcode();
-    const b2 = generateAutoBarcode();
-    expect(b1).not.toBe(b2);
-    expect(b1.startsWith('AUTO-')).toBe(true);
+  it('derives prefix from single-word and multi-word category names', () => {
+    expect(getCategoryBarcodePrefix('Sandal')).toBe('SA');
+    expect(getCategoryBarcodePrefix('A')).toBe('A');
+    expect(getCategoryBarcodePrefix('Alat Tulis')).toBe('AT');
+    expect(getCategoryBarcodePrefix('Alat Tulis Kantor')).toBe('ATK');
+    expect(getCategoryBarcodePrefix('Alat Tulis Kantor Sekolah')).toBe('ATK');
+    expect(getCategoryBarcodePrefix('Makanan & Minuman')).toBe('MM');
+  });
+});
+
+describe('generateAutoBarcode', () => {
+  it('should generate UM-[8 CHAR] without O or I by default', () => {
+    for (let i = 0; i < 200; i++) {
+      const barcode = generateAutoBarcode();
+      expect(barcode).toMatch(/^UM-[0-9A-HJ-NP-Z]{8}$/);
+      expect(barcode).not.toMatch(/[OI]/);
+    }
+  });
+
+  it('should generate category-prefixed barcodes and remain unique', () => {
+    expect(generateAutoBarcode('Sandal')).toMatch(/^SA-[0-9A-HJ-NP-Z]{8}$/);
+    expect(generateAutoBarcode('Alat Tulis')).toMatch(/^AT-[0-9A-HJ-NP-Z]{8}$/);
+    expect(generateAutoBarcode('Alat Tulis Kantor')).toMatch(/^ATK-[0-9A-HJ-NP-Z]{8}$/);
+    expect(generateAutoBarcode('Makanan & Minuman')).toMatch(/^MM-[0-9A-HJ-NP-Z]{8}$/);
+    expect(generateAutoBarcode('---')).toMatch(/^UM-[0-9A-HJ-NP-Z]{8}$/);
+
+    const generated = new Set(Array.from({ length: 50 }, () => generateAutoBarcode('Umum')));
+    expect(generated.size).toBe(50);
+  });
+});
+
+describe('replaceAutoBarcodePrefix', () => {
+  it('replaces prefix while preserving valid 8-char suffix', () => {
+    expect(replaceAutoBarcodePrefix('UM-R7K8J2PX', 'Alat Tulis')).toBe('AT-R7K8J2PX');
+    expect(replaceAutoBarcodePrefix('AT-R7K8J2PX', 'Alat Tulis Kantor')).toBe('ATK-R7K8J2PX');
+    expect(replaceAutoBarcodePrefix('ATK-R7K8J2PX', '')).toBe('UM-R7K8J2PX');
+  });
+
+  it('generates a fresh valid barcode for non-auto or invalid suffix inputs', () => {
+    expect(replaceAutoBarcodePrefix('8991234567890', 'Sandal')).toMatch(/^SA-[0-9A-HJ-NP-Z]{8}$/);
+    expect(replaceAutoBarcodePrefix('UM-123456OI', 'Sandal')).toMatch(/^SA-[0-9A-HJ-NP-Z]{8}$/);
   });
 });
 

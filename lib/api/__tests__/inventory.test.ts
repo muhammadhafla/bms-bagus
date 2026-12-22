@@ -305,4 +305,68 @@ describe('inventoryApi', () => {
       'id_kategori.is.null,id_kategori.not.in.(cat-1,cat-2)',
     );
   });
+
+  it('uses category-prefixed auto barcode fallback on create when kode_barcode is empty or whitespace', async () => {
+    let insertedPayload: any = null;
+    fromMock.mockReturnValueOnce({
+      insert: (payload: any) => {
+        insertedPayload = payload;
+        return {
+          select: () => ({
+            single: vi.fn().mockResolvedValue({ data: { id: 'inv-new', ...payload }, error: null }),
+          }),
+        };
+      },
+    });
+
+    await inventoryApi.create({
+      nama_barang: 'Pulpen Gel',
+      kode_barcode: '   ',
+      kategori: 'Alat Tulis Kantor',
+    });
+
+    expect(insertedPayload.kode_barcode).toMatch(/^ATK-[0-9A-HJ-NP-Z]{8}$/);
+  });
+
+  it('generates unique category-prefixed barcodes in createBatch and upsertBatch', async () => {
+    let batchInsertPayload: any[] = [];
+    fromMock.mockReturnValueOnce({
+      insert: (payload: any[]) => {
+        batchInsertPayload = payload;
+        return {
+          select: vi.fn().mockResolvedValue({ data: payload, error: null }),
+        };
+      },
+    });
+
+    await inventoryApi.createBatch([
+      { nama_barang: 'Item 1', kategori: 'Umum', harga_beli: 1000, harga_jual: 2000 },
+      { nama_barang: 'Item 2', kategori: 'Sandal', harga_beli: 1000, harga_jual: 2000 },
+      { nama_barang: 'Item 3', kode_barcode: '8990001', kategori: 'Sandal', harga_beli: 1000, harga_jual: 2000 },
+    ]);
+
+    expect(batchInsertPayload[0].kode_barcode).toMatch(/^UM-[0-9A-HJ-NP-Z]{8}$/);
+    expect(batchInsertPayload[1].kode_barcode).toMatch(/^SA-[0-9A-HJ-NP-Z]{8}$/);
+    expect(batchInsertPayload[2].kode_barcode).toBe('8990001');
+    expect(new Set(batchInsertPayload.map((r) => r.kode_barcode)).size).toBe(3);
+
+    let upsertPayload: any[] = [];
+    fromMock.mockReturnValueOnce({
+      upsert: (payload: any[]) => {
+        upsertPayload = payload;
+        return {
+          select: vi.fn().mockResolvedValue({ data: payload, error: null }),
+        };
+      },
+    });
+
+    await inventoryApi.upsertBatch([
+      { nama_barang: 'Upsert 1', kategori: 'Alat Tulis', harga_beli: 1000, harga_jual: 2000 },
+      { nama_barang: 'Upsert 2', harga_beli: 1000, harga_jual: 2000 },
+    ]);
+
+    expect(upsertPayload[0].kode_barcode).toMatch(/^AT-[0-9A-HJ-NP-Z]{8}$/);
+    expect(upsertPayload[1].kode_barcode).toMatch(/^UM-[0-9A-HJ-NP-Z]{8}$/);
+    expect(new Set(upsertPayload.map((r) => r.kode_barcode)).size).toBe(2);
+  });
 });

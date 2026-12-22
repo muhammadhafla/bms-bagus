@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { kategoriApi } from '@/lib/api';
-import { generateAutoBarcode } from '@/lib/utils';
+import { generateAutoBarcode, replaceAutoBarcodePrefix } from '@/lib/utils';
 import { IconCheck, IconX, IconBarcode, IconSearch, IconAlertCircle } from '@tabler/icons-react';
 import { PriceInput } from '@/components/ui/PriceInput';
 import { Button, Modal, MobileAutocompleteSheet, TextInput } from '@/components/ui';
@@ -37,6 +37,7 @@ export function NewItemDialog({
   const [nama_barang, setNamaBarang] = useState('');
   const [kategori, setKategori] = useState('Umum');
   const [barcode, setBarcode] = useState('');
+  const [isAutoBarcode, setIsAutoBarcode] = useState(false);
   const [harga_beli, setHargaBeli] = useState(0);
   const [harga_jual, setHargaJual] = useState(0);
   const { submitting, isLockedRef, runWithLock } = useSubmitLock();
@@ -59,14 +60,17 @@ export function NewItemDialog({
       setKategori('Umum');
       setHargaBeli(initialHargaBeli && initialHargaBeli > 0 ? initialHargaBeli : 0);
       setHargaJual(0);
-      setBarcode(initialBarcode && initialBarcode.trim() ? initialBarcode : '');
+      const hasInitialBarcode = Boolean(initialBarcode && initialBarcode.trim());
+      setBarcode(hasInitialBarcode ? initialBarcode! : '');
+      setIsAutoBarcode(!hasInitialBarcode);
     }
   }
 
   useEffect(() => {
     if (open && !(initialBarcode && initialBarcode.trim())) {
       const timer = setTimeout(() => {
-        setBarcode((prev) => (prev ? prev : generateAutoBarcode()));
+        setBarcode((prev) => (prev ? prev : generateAutoBarcode('Umum')));
+        setIsAutoBarcode(true);
       }, 0);
       return () => clearTimeout(timer);
     }
@@ -75,15 +79,24 @@ export function NewItemDialog({
   const handleBarcodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     if (value.trim() === '') {
-      setBarcode(generateAutoBarcode());
+      setBarcode(generateAutoBarcode(kategori));
+      setIsAutoBarcode(true);
     } else {
       setBarcode(value);
+      setIsAutoBarcode(false);
+    }
+  };
+
+  const updateKategori = (nextKategori: string) => {
+    setKategori(nextKategori);
+    if (isAutoBarcode) {
+      setBarcode((prev) => replaceAutoBarcodePrefix(prev, nextKategori));
     }
   };
 
   const handleKategoriChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
-    setKategori(value);
+    updateKategori(value);
     setKategoriSelectedIndex(-1);
 
     if (value.trim().length > 0) {
@@ -98,7 +111,7 @@ export function NewItemDialog({
   };
 
   const handleSelectKategori = (nama: string) => {
-    setKategori(nama);
+    updateKategori(nama);
     setShowKategoriSuggestions(false);
     setKategoriSelectedIndex(-1);
   };
@@ -108,13 +121,15 @@ export function NewItemDialog({
     if (marginWarning || !nama_barang.trim()) return;
 
     await runWithLock(async () => {
-      const kategoriResult = await kategoriApi.getOrCreate(kategori.trim());
+      const finalKategori = kategori.trim() || 'Umum';
+      const finalBarcode = barcode.trim() || generateAutoBarcode(finalKategori);
+      const kategoriResult = await kategoriApi.getOrCreate(finalKategori);
       const id_kategori = kategoriResult.data?.id;
 
       await onSubmit({
         nama_barang: nama_barang.trim(),
-        barcode,
-        kategori,
+        barcode: finalBarcode,
+        kategori: finalKategori,
         id_kategori,
         harga_beli,
         harga_jual,
@@ -179,7 +194,7 @@ export function NewItemDialog({
             onChange={handleBarcodeChange}
             className="font-mono"
           />
-          {barcode.startsWith('AUTO-') && (
+          {isAutoBarcode && barcode.trim().length > 0 && (
             <p className="text-brand-600 dark:text-brand-400 mt-1.5 flex items-center gap-1 text-xs">
               <IconCheck size={14} /> Barcode dihasilkan otomatis oleh sistem
             </p>
@@ -256,7 +271,7 @@ export function NewItemDialog({
               onClose={() => setShowMobileKategori(false)}
               options={kategoriList}
               onSelect={(selected) => {
-                setKategori(selected);
+                updateKategori(selected);
               }}
             />
           )}

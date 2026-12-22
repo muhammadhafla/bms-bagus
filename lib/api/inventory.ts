@@ -5,6 +5,16 @@ import { safeQuery } from './utils';
 import { parseSearchTokens, type FilterMode } from '@/lib/utils/inventoryFilter';
 import { validateInventoryItem, validateInventoryUpdate } from '@/lib/validation';
 import { attachComplimentaryItems } from './complimentary';
+import { generateAutoBarcode } from '@/lib/utils';
+
+function generateUniqueBatchBarcode(categoryName: string | undefined, used: Set<string>): string {
+  let candidate = generateAutoBarcode(categoryName);
+  while (used.has(candidate)) {
+    candidate = generateAutoBarcode(categoryName);
+  }
+  used.add(candidate);
+  return candidate;
+}
 import {
   InventoryItem,
   InventoryDeletionCheck,
@@ -365,7 +375,7 @@ export const inventoryApi = {
           .from('inventory')
           .insert({
             nama_barang: data.nama_barang,
-            kode_barcode: data.kode_barcode || 'AUTO-' + Date.now(),
+            kode_barcode: data.kode_barcode?.trim() || generateAutoBarcode(data.kategori),
             id_kategori: data.id_kategori || null,
             created_by: user.id,
             harga_beli_terakhir: data.harga_beli_terakhir ?? 0,
@@ -701,6 +711,7 @@ export const inventoryApi = {
       nama_barang: string;
       kode_barcode?: string;
       id_kategori?: string;
+      kategori?: string;
       harga_jual: number;
       harga_beli: number;
     }[],
@@ -714,9 +725,13 @@ export const inventoryApi = {
 
     return safeQuery<InventoryItem[]>(
       async () => {
-        const payload = items.map((item, index) => ({
+        const usedBarcodes = new Set<string>(
+          items.map((item) => item.kode_barcode?.trim()).filter(Boolean) as string[],
+        );
+        const payload = items.map((item) => ({
           nama_barang: item.nama_barang,
-          kode_barcode: item.kode_barcode || 'AUTO-' + Date.now() + index,
+          kode_barcode:
+            item.kode_barcode?.trim() || generateUniqueBatchBarcode(item.kategori, usedBarcodes),
           id_kategori: item.id_kategori || null,
           created_by: user.id,
           harga_beli_terakhir: item.harga_beli,
@@ -743,6 +758,7 @@ export const inventoryApi = {
       nama_barang: string;
       kode_barcode?: string;
       id_kategori?: string;
+      kategori?: string;
       harga_jual: number;
       harga_beli: number;
       stok?: number;
@@ -758,10 +774,14 @@ export const inventoryApi = {
 
     return safeQuery<InventoryItem[]>(
       async () => {
-        const payload = items.map((item, index) => {
+        const usedBarcodes = new Set<string>(
+          items.map((item) => item.kode_barcode?.trim()).filter(Boolean) as string[],
+        );
+        const payload = items.map((item) => {
           return {
             nama_barang: item.nama_barang.trim(),
-            kode_barcode: item.kode_barcode || 'AUTO-' + Date.now() + index,
+            kode_barcode:
+              item.kode_barcode?.trim() || generateUniqueBatchBarcode(item.kategori, usedBarcodes),
             id_kategori: item.id_kategori || null,
             created_by: user.id,
             updated_by: user.id,

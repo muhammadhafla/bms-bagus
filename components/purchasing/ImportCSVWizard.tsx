@@ -239,6 +239,7 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
           nama_barang: name,
           kode_barcode: itemData.barcode.trim() || undefined,
           id_kategori: itemData.id_kategori || undefined,
+          kategori: itemData.kategori || undefined,
           harga_jual: itemData.harga_jual,
           harga_beli: originalData?.harga_beli || 0,
         };

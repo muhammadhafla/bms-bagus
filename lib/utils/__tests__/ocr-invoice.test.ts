@@ -2,11 +2,15 @@ import { describe, it, expect } from 'vitest';
 import {
   buildConsonantSkeleton,
   buildOcrInvoicePrompt,
+  buildPreviousPageContext,
+  extractCleanAliasKey,
   extractModelCodes,
   GEMINI_RESPONSE_SCHEMA,
   matchOcrItemsWithCatalog,
   matchOcrSupplier,
+  normalizeOcrAlias,
   OCR_MAX_IMAGES,
+  OCR_MAX_PROMPT_ALIASES,
   OCR_MAX_TOTAL_BYTES,
   ocrInvoiceResultSchema,
   ocrRequestSchema,
@@ -275,5 +279,59 @@ describe('hybrid catalog matcher', () => {
     ];
     expect(matchOcrSupplier('berlin jaya', suppliers)?.id).toBe('sup-1');
     expect(matchOcrSupplier('tidak dikenal sama sekali xyz', suppliers)).toBeNull();
+  });
+
+  it('normalizes aliases, extracts clean keys without qty/price, and matches active vs discontinued aliases', () => {
+    expect(normalizeOcrAlias('  "PPN STD H."  ')).toBe('ppn std h');
+    expect(extractCleanAliasKey('Dlx 663B', 'Dlx 663B 12x19.500 = 234.000')).toBe('Dlx 663B');
+    expect(extractCleanAliasKey('', 'Dlx 663B 12x19.500 = 234.000')).toBe('Dlx 663B');
+
+    const [activeHit] = matchOcrItemsWithCatalog(
+      [{ nama_barang: 'Dlx-X', harga_beli: 19500 }],
+      catalog,
+      5,
+      [{ raw_alias: 'Dlx-X', normalized_alias: 'dlx-x', inventory_id: '1' }],
+    );
+    expect(activeHit.status).toBe('exact');
+    expect(activeHit.bestCandidate?.item.id).toBe('1');
+    expect(activeHit.bestCandidate?.matchReasons).toContain('Alias supplier');
+
+    const [discHit] = matchOcrItemsWithCatalog(
+      [{ nama_barang: 'SDL LM', harga_beli: 15000 }],
+      catalog,
+      5,
+      [{ raw_alias: 'SDL LM', normalized_alias: 'sdl lm', inventory_id: '5' }],
+    );
+    expect(discHit.status).toBe('ambiguous');
+    expect(discHit.bestCandidate?.isDiscontinued).toBe(true);
+    expect(discHit.bestCandidate?.matchReasons).toContain('Alias · Discontinued');
+  });
+
+  it('builds compact previous page context and caps prompt supplier aliases', () => {
+    const ctx = buildPreviousPageContext(
+      [
+        { included: true, page_index: 0, nama_barang: 'Dulux 663B', qty: 10, harga_beli: 20000, is_highlighted: true },
+        { included: true, page_index: 1, nama_barang: 'Ignored Page 2', qty: 5, harga_beli: 10000, is_highlighted: false },
+      ],
+      { supplierName: 'BERLIN', nomorNota: 'INV-12', tanggal: '2026-12-22' },
+      1,
+    );
+    expect(ctx).toContain('Jumlah item sebelumnya: 1');
+    expect(ctx).toContain('Subtotal sementara: Rp 200.000');
+    expect(ctx).toContain('Qty stabilo sebelumnya: 10');
+    expect(ctx).not.toContain('Ignored Page 2');
+
+    const manyAliases = Array.from({ length: OCR_MAX_PROMPT_ALIASES + 5 }, (_, i) => ({
+      alias: `AL-${i}`,
+      targetName: `Item ${i}`,
+    }));
+    const prompt = buildOcrInvoicePrompt({
+      supplierAliases: manyAliases,
+      previousContext: ctx,
+    });
+    expect(prompt).toContain('KAMUS SINGKATAN SUPPLIER');
+    expect(prompt).toContain(`AL-${OCR_MAX_PROMPT_ALIASES - 1}`);
+    expect(prompt).not.toContain(`AL-${OCR_MAX_PROMPT_ALIASES + 2}`);
+    expect(prompt).toContain('KONTEKS HALAMAN SEBELUMNYA');
   });
 });

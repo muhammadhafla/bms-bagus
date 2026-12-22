@@ -30,12 +30,15 @@ export interface OcrPhotoEntry {
   encodedQuality: number;
 }
 
+export type OcrFileSource = 'picker' | 'camera' | 'drop';
+
 interface OcrUploadStepProps {
   photos: OcrPhotoEntry[];
   mode: OcrMode;
   onModeChange: (mode: OcrMode) => void;
   deferAutoScan: boolean;
   onDeferAutoScanChange: (defer: boolean) => void;
+  isCameraQueueMode?: boolean;
   modelDefault?: string | null;
   modelAccurate?: string | null;
   customNote: string;
@@ -45,10 +48,11 @@ interface OcrUploadStepProps {
   hasSupplierContext: boolean;
   supplierName: string;
   itemHintsCount: number;
+  supplierAliasesCount?: number;
   isAdmin: boolean;
   isProcessingImages: boolean;
   isNotConfiguredError: boolean;
-  onAddFiles: (files: File[]) => void;
+  onAddFiles: (files: File[], source: OcrFileSource) => void;
   onRotatePhoto: (id: string) => void;
   onToggleContrast: (id: string) => void;
   onMovePhoto: (id: string, direction: -1 | 1) => void;
@@ -74,6 +78,7 @@ export function OcrUploadStep({
   onModeChange,
   deferAutoScan,
   onDeferAutoScanChange,
+  isCameraQueueMode = false,
   modelDefault,
   modelAccurate,
   customNote,
@@ -83,6 +88,7 @@ export function OcrUploadStep({
   hasSupplierContext,
   supplierName,
   itemHintsCount,
+  supplierAliasesCount = 0,
   isAdmin,
   isProcessingImages,
   isNotConfiguredError,
@@ -134,15 +140,15 @@ export function OcrUploadStep({
     setIsDragging(false);
     const files = Array.from(e.dataTransfer?.files ?? []);
     if (files.length > 0) {
-      onAddFiles(files);
+      onAddFiles(files, 'drop');
     }
   };
 
-  const handleInputFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleInputFiles = (source: 'picker' | 'camera') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (files.length > 0) {
-      onAddFiles(files);
+      onAddFiles(files, source);
     }
   };
 
@@ -174,7 +180,7 @@ export function OcrUploadStep({
         multiple
         className="hidden"
         aria-label="Pilih file foto nota"
-        onChange={handleInputFiles}
+        onChange={handleInputFiles('picker')}
       />
       <input
         ref={cameraInputRef}
@@ -183,7 +189,7 @@ export function OcrUploadStep({
         capture="environment"
         className="hidden"
         aria-label="Ambil foto nota dengan kamera"
-        onChange={handleInputFiles}
+        onChange={handleInputFiles('camera')}
       />
 
       {/* Empty State: compact instant drop/paste/camera zone */}
@@ -296,10 +302,14 @@ export function OcrUploadStep({
                 type="button"
                 disabled={!canAddMore || isProcessingImages}
                 onClick={() => cameraInputRef.current?.click()}
-                className="btn-press inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-700 hover:border-brand-400 disabled:opacity-40 sm:hidden dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+                className={`btn-press inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40 sm:hidden ${
+                  isCameraQueueMode
+                    ? 'bg-brand-600 text-white hover:bg-brand-700'
+                    : 'border border-neutral-300 bg-white text-neutral-700 hover:border-brand-400 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200'
+                }`}
               >
                 <IconCamera size={15} />
-                Kamera
+                {isCameraQueueMode ? 'Foto Lagi' : 'Kamera'}
               </button>
               <button
                 type="button"
@@ -414,11 +424,12 @@ export function OcrUploadStep({
       )}
 
       {/* Active context pills (compact, non-intrusive) */}
-      {(hasSupplierContext || customNote.trim() || deferAutoScan) && (
+      {(hasSupplierContext || customNote.trim() || deferAutoScan || supplierAliasesCount > 0) && (
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {hasSupplierContext && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-              Supplier: <strong>{supplierName}</strong> ({itemHintsCount} hints)
+              Supplier: <strong>{supplierName}</strong> ({itemHintsCount} hints
+              {supplierAliasesCount > 0 ? ` · ${supplierAliasesCount} alias` : ''})
             </span>
           )}
           {customNote.trim() && (

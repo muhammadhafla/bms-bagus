@@ -242,7 +242,15 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const { mode, images, supplierNameHint, itemHints, customNote } = parsedReq.data;
+  const {
+    mode,
+    images,
+    supplierNameHint,
+    itemHints,
+    customNote,
+    previousContext,
+    supplierAliases,
+  } = parsedReq.data;
   const modelUsed = mode === 'accurate' ? config.modelAccurate : config.modelDefault;
   const timeoutMs = mode === 'accurate' ? ACCURATE_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
   const totalBytes = images.reduce((sum, img) => sum + estimateBase64DecodedBytes(img.data), 0);
@@ -256,7 +264,9 @@ export async function POST(request: Request): Promise<Response> {
     totalBytes,
     meta: {
       promptHintCount: itemHints?.length ?? 0,
+      promptAliasCount: supplierAliases?.length ?? 0,
       hasCustomNote: Boolean(customNote?.trim()),
+      hasPreviousContext: Boolean(previousContext?.trim()),
       hasSupplierHint: Boolean(supplierNameHint?.trim()),
       ...thinkingMeta,
     },
@@ -267,6 +277,8 @@ export async function POST(request: Request): Promise<Response> {
     itemHints,
     customNote,
     pageCount: images.length,
+    previousContext,
+    supplierAliases,
   });
 
   const parts = [

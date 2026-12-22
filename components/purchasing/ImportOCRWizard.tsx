@@ -15,19 +15,25 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
 import { inventoryApi, kategoriApi, purchasesApi } from '@/lib/api';
+import { ocrAliasesApi, type SupplierOcrAlias, type UpsertSupplierOcrAliasInput } from '@/lib/api/ocr-aliases';
 import { fetchApi } from '@/lib/fetchApi';
 import { useAuthStore } from '@/lib/auth';
 import {
+  buildPreviousPageContext,
+  extractCleanAliasKey,
   matchOcrItemsWithCatalog,
   matchOcrSupplier,
+  normalizeOcrAlias,
   OCR_MAX_IMAGES,
+  OCR_MAX_PROMPT_ALIASES,
   type OcrInvoiceResult,
   type OcrMode,
+  type SupplierOcrAliasRule,
 } from '@/lib/utils/ocr-invoice';
-import { isSupportedOcrImageFile, prepareOcrImage } from '@/lib/utils/ocr-image';
+import { isSupportedOcrImageFile, prepareOcrImage, type PreparedOcrImage } from '@/lib/utils/ocr-image';
 import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 import type { InventoryItem } from '@/types/inventory';
-import { OcrUploadStep, type OcrPhotoEntry } from './ocr/OcrUploadStep';
+import { OcrUploadStep, type OcrFileSource, type OcrPhotoEntry } from './ocr/OcrUploadStep';
 import {
   OcrReviewStep,
   isRowNeedsCheck,
@@ -84,6 +90,12 @@ function getStorageKey(supplierId: string): string {
   return `${CUSTOM_NOTE_STORAGE_PREFIX}${supplierId}`;
 }
 
+function computePhotoFingerprint(prepared: PreparedOcrImage): string {
+  const b64 = prepared.base64;
+  const mid = Math.floor(b64.length / 2);
+  return `${prepared.sizeBytes}:${b64.slice(0, 64)}:${b64.slice(mid, mid + 64)}:${b64.slice(-64)}`;
+}
+
 function extractImageFilesFromClipboard(e: ClipboardEvent): File[] {
   const items = Array.from(e.clipboardData?.items ?? []);
   const files: File[] = [];
@@ -119,6 +131,123 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
+function toAliasRules(aliases: SupplierOcrAlias[]): SupplierOcrAliasRule[] {
+  return aliases.map((a) => ({
+    raw_alias: a.raw_alias,
+    normalized_alias: a.normalized_alias,
+    inventory_id: a.inventory_id,
+    usage_count: a.usage_count,
+  }));
+}
+
+function buildPromptAliases(aliases: SupplierOcrAlias[]) {
+  return aliases
+    .filter((a) => a.inventory?.nama_barang && !a.inventory.is_discontinued)
+    .slice(0, OCR_MAX_PROMPT_ALIASES)
+    .map((a) => ({
+      alias: a.raw_alias,
+      targetName: a.inventory!.nama_barang,
+    }));
+}
+
+function computeHeaderTotal(
+  rows: OcrReviewRow[],
+  diskonGlobalMode: DiscountMode,
+  diskonGlobalValue: number,
+): number {
+  const active = rows.filter((r) => r.included);
+  const gross = active.reduce((sum, r) => sum + r.qty * r.harga_beli, 0);
+  const itemDisc = active.reduce((sum, r) => {
+    if (r.diskon_value <= 0) return sum;
+    if (r.diskon_mode === 'persen') return sum + r.qty * r.harga_beli * (r.diskon_value / 100);
+    return sum + r.qty * r.diskon_value;
+  }, 0);
+  const globalDisc =
+    diskonGlobalValue <= 0
+      ? 0
+      : diskonGlobalMode === 'persen'
+        ? Math.max(0, gross - itemDisc) * (diskonGlobalValue / 100)
+        : diskonGlobalValue;
+  return Math.round(Math.max(0, gross - itemDisc - globalDisc));
+}
+
+function mapExtractedItemsToRows(
+  extractedItems: OcrInvoiceResult['items'],
+  catalog: InventoryItem[],
+  categories: Array<{ id: string; nama: string }>,
+  supplierAliases: SupplierOcrAlias[],
+  pageIndexOverride?: { mode: 'offset'; offset: number } | { mode: 'fixed'; pageIndex: number },
+): OcrReviewRow[] {
+  const matchResults = matchOcrItemsWithCatalog(
+    extractedItems,
+    catalog,
+    5,
+    toAliasRules(supplierAliases),
+  );
+  const defaultCat =
+    categories.find((c) => c.nama.toLowerCase() === 'umum') ?? categories[0] ?? null;
+  const stamp = Date.now();
+
+  return extractedItems.map((item, index) => {
+    const matchResult = matchResults[index] ?? {
+      status: 'unmatched' as const,
+      bestCandidate: null,
+      candidates: [],
+    };
+    const hargaBeli = item.harga_beli ?? 0;
+    const isExactActive =
+      matchResult.status === 'exact' &&
+      matchResult.bestCandidate !== null &&
+      !matchResult.bestCandidate.isDiscontinued;
+    const matchedByAlias = Boolean(
+      matchResult.bestCandidate?.matchReasons.some((r) => r.toLowerCase().includes('alias')),
+    );
+    const resolvedPageIndex =
+      pageIndexOverride?.mode === 'fixed'
+        ? pageIndexOverride.pageIndex
+        : pageIndexOverride?.mode === 'offset'
+          ? pageIndexOverride.offset + (item.page_index ?? 0)
+          : item.page_index ?? 0;
+
+    return {
+      rowId: `ocr-${stamp}-${resolvedPageIndex}-${index}`,
+      included: true,
+      page_index: resolvedPageIndex,
+      nama_barang: item.nama_barang,
+      raw_text: item.raw_text || '',
+      satuan_raw: item.satuan_raw,
+      qty: item.qty ?? 1,
+      harga_beli: hargaBeli,
+      is_highlighted: Boolean(item.is_highlighted),
+      highlight_color: item.highlight_color,
+      diskon_mode: item.diskon_mode || 'rp',
+      diskon_value: item.diskon_value || 0,
+      subtotal_nota: item.subtotal_nota,
+      confidence: item.confidence || 'medium',
+      catatan: item.catatan,
+      matchResult,
+      resolution: isExactActive ? 'existing' : 'pending',
+      selectedInventoryId: isExactActive ? matchResult.bestCandidate!.item.id : null,
+      wasManuallyMatched: false,
+      matchedByAlias: isExactActive && matchedByAlias,
+      newItemDraft: {
+        nama_barang: item.nama_barang,
+        harga_jual: Math.round(hargaBeli * 1.2),
+        barcode: '',
+        kategori: defaultCat?.nama || 'Umum',
+        id_kategori: defaultCat?.id || null,
+      },
+    };
+  });
+}
+
+interface RunScanOptions {
+  scanMode?: 'full' | 'append' | 'single_page';
+  newPhotos?: OcrPhotoEntry[];
+  allPhotos?: OcrPhotoEntry[];
+  pageIndex?: number;
+}
+
 export default function ImportOCRWizard({
   open,
   initialFiles,
@@ -132,17 +261,17 @@ export default function ImportOCRWizard({
   const [photos, setPhotos] = useState<OcrPhotoEntry[]>([]);
   const [mode, setMode] = useState<OcrMode>('default');
   const [deferAutoScan, setDeferAutoScan] = useState(false);
+  const [isCameraQueueMode, setIsCameraQueueMode] = useState(false);
   const [hasEnteredReview, setHasEnteredReview] = useState(false);
-  const [hasManualEdits, setHasManualEdits] = useState(false);
   const [reviewTab, setReviewTab] = useState<OcrReviewFilterTab>('all');
   const [activePreviewPage, setActivePreviewPage] = useState(0);
   const [headerExpanded, setHeaderExpanded] = useState(false);
   const [jumpTarget, setJumpTarget] = useState<{ rowId: string; seq: number } | null>(null);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
-  const [pendingRescanPhotos, setPendingRescanPhotos] = useState<OcrPhotoEntry[] | null>(null);
 
   const [customNote, setCustomNote] = useState('');
   const [rememberCustomNote, setRememberCustomNote] = useState(true);
+  const [supplierAliases, setSupplierAliases] = useState<SupplierOcrAlias[]>([]);
   const [isProcessingImages, setIsProcessingImages] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -184,15 +313,27 @@ export default function ImportOCRWizard({
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
   const initialFilesHandledRef = useRef(false);
   const photosRef = useRef<OcrPhotoEntry[]>([]);
+  const rowsRef = useRef<OcrReviewRow[]>([]);
+  const headerRef = useRef<OcrHeaderState>(header);
   const catalogRef = useRef<InventoryItem[]>([]);
   const categoriesRef = useRef<Array<{ id: string; nama: string }>>([]);
   const itemHintsRef = useRef<string[]>([]);
+  const supplierAliasesRef = useRef<SupplierOcrAlias[]>([]);
+  const loadedAliasSupplierIdRef = useRef<string | null>(null);
+  const customNoteManuallyEditedRef = useRef(false);
+  const manualHeaderFieldsRef = useRef<Set<keyof OcrHeaderState>>(new Set());
   const referenceReadyRef = useRef<Promise<void> | null>(null);
   const jumpSeqRef = useRef(0);
 
   useEffect(() => {
     photosRef.current = photos;
   }, [photos]);
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+  useEffect(() => {
+    headerRef.current = header;
+  }, [header]);
   useEffect(() => {
     catalogRef.current = catalog;
   }, [catalog]);
@@ -202,10 +343,13 @@ export default function ImportOCRWizard({
   useEffect(() => {
     itemHintsRef.current = itemHints;
   }, [itemHints]);
+  useEffect(() => {
+    supplierAliasesRef.current = supplierAliases;
+  }, [supplierAliases]);
 
   const selectedSupplier = useMemo(
-    () => suppliers.find((s) => s.id === currentHeader.supplierId) ?? null,
-    [suppliers, currentHeader.supplierId],
+    () => suppliers.find((s) => s.id === (header.supplierId || currentHeader.supplierId)) ?? null,
+    [suppliers, header.supplierId, currentHeader.supplierId],
   );
 
   const viewState: 'empty' | 'queued' | 'review' =
@@ -235,22 +379,96 @@ export default function ImportOCRWizard({
     }
   }, [showCloseConfirm]);
 
-  // Load catalog, categories, supplier hints & saved custom note on open
+  /**
+   * Re-match pending / non-manual rows against a supplier's alias dictionary at 0 AI token cost.
+   */
+  const loadAndRematchSupplierAliases = useCallback(
+    async (supplierId: string, options?: { rematchExistingRows?: boolean }) => {
+      if (!supplierId || loadedAliasSupplierIdRef.current === supplierId) return;
+      loadedAliasSupplierIdRef.current = supplierId;
+
+      try {
+        const ctx = await ocrAliasesApi.getSupplierOcrContext(supplierId);
+        setSupplierAliases(ctx.aliases);
+        supplierAliasesRef.current = ctx.aliases;
+
+        // Load DB custom note unless user already typed manually
+        if (!customNoteManuallyEditedRef.current) {
+          if (ctx.customNote) {
+            setCustomNote(ctx.customNote);
+          } else {
+            try {
+              const localSaved = localStorage.getItem(getStorageKey(supplierId));
+              if (localSaved) setCustomNote(localSaved);
+            } catch {
+              // ignore storage errors
+            }
+          }
+        }
+
+        if (options?.rematchExistingRows && ctx.aliases.length > 0 && rowsRef.current.length > 0) {
+          const rules = toAliasRules(ctx.aliases);
+          let rematchedCount = 0;
+          setRows((prev) => {
+            const toMatch = prev.filter((r) => !r.wasManuallyMatched && r.resolution !== 'new');
+            if (toMatch.length === 0) return prev;
+            const results = matchOcrItemsWithCatalog(toMatch, catalogRef.current, 5, rules);
+            const resultByRowId = new Map(toMatch.map((r, i) => [r.rowId, results[i]]));
+
+            return prev.map((row) => {
+              const res = resultByRowId.get(row.rowId);
+              if (!res) return row;
+              const isAliasHit = Boolean(
+                res.bestCandidate?.matchReasons.some((m) => m.toLowerCase().includes('alias')),
+              );
+              if (!isAliasHit) return row;
+              const isExactActive =
+                res.status === 'exact' &&
+                res.bestCandidate !== null &&
+                !res.bestCandidate.isDiscontinued;
+              if (isExactActive && row.resolution === 'pending') {
+                rematchedCount += 1;
+              }
+              return {
+                ...row,
+                matchResult: res,
+                resolution: isExactActive ? 'existing' : 'pending',
+                selectedInventoryId: isExactActive ? res.bestCandidate!.item.id : null,
+                matchedByAlias: isExactActive,
+              };
+            });
+          });
+          if (rematchedCount > 0) {
+            toast.success(`${rematchedCount} barang otomatis cocok dari alias supplier.`);
+          }
+        }
+      } catch (err) {
+        console.error('[ImportOCRWizard] Gagal memuat konteks alias supplier:', err);
+      }
+    },
+    [],
+  );
+
+  // Load catalog, categories, supplier hints & OCR alias context on open
   useEffect(() => {
     if (!open) {
       initialFilesHandledRef.current = false;
       referenceReadyRef.current = null;
+      loadedAliasSupplierIdRef.current = null;
+      customNoteManuallyEditedRef.current = false;
+      manualHeaderFieldsRef.current = new Set();
       setPhotos([]);
       setMode('default');
       setDeferAutoScan(false);
+      setIsCameraQueueMode(false);
       setHasEnteredReview(false);
-      setHasManualEdits(false);
       setReviewTab('all');
       setActivePreviewPage(0);
       setHeaderExpanded(false);
       setJumpTarget(null);
       setShowCloseConfirm(false);
-      setPendingRescanPhotos(null);
+      setSupplierAliases([]);
+      supplierAliasesRef.current = [];
       setError(null);
       setIsNotConfiguredError(false);
       setRows([]);
@@ -264,17 +482,7 @@ export default function ImportOCRWizard({
     }
 
     let cancelled = false;
-
-    if (currentHeader.supplierId) {
-      try {
-        const saved = localStorage.getItem(getStorageKey(currentHeader.supplierId));
-        setCustomNote(saved || '');
-      } catch {
-        setCustomNote('');
-      }
-    } else {
-      setCustomNote('');
-    }
+    setCustomNote('');
 
     const loadRefPromise = Promise.all([
       inventoryApi.getAllForMatching(),
@@ -282,6 +490,9 @@ export default function ImportOCRWizard({
       currentHeader.supplierId
         ? purchasesApi.getSupplierItemHints(currentHeader.supplierId)
         : Promise.resolve([]),
+      currentHeader.supplierId
+        ? ocrAliasesApi.getSupplierOcrContext(currentHeader.supplierId)
+        : Promise.resolve({ customNote: '', aliases: [] as SupplierOcrAlias[] }),
       fetchApi('/api/purchasing/ocr-invoice', { method: 'GET', cache: 'no-store' })
         .then(async (res) => {
           if (!res.ok) return null;
@@ -292,7 +503,7 @@ export default function ImportOCRWizard({
         })
         .catch(() => null),
     ])
-      .then(([catalogRes, catRes, hints, modelConfig]) => {
+      .then(([catalogRes, catRes, hints, ocrCtx, modelConfig]) => {
         if (cancelled) return;
         if (catalogRes.data) {
           setCatalog(catalogRes.data);
@@ -304,6 +515,23 @@ export default function ImportOCRWizard({
         }
         setItemHints(hints);
         itemHintsRef.current = hints;
+        if (currentHeader.supplierId) {
+          loadedAliasSupplierIdRef.current = currentHeader.supplierId;
+          setSupplierAliases(ocrCtx.aliases);
+          supplierAliasesRef.current = ocrCtx.aliases;
+          if (!customNoteManuallyEditedRef.current) {
+            if (ocrCtx.customNote) {
+              setCustomNote(ocrCtx.customNote);
+            } else {
+              try {
+                const localSaved = localStorage.getItem(getStorageKey(currentHeader.supplierId));
+                setCustomNote(localSaved || '');
+              } catch {
+                setCustomNote('');
+              }
+            }
+          }
+        }
         if (modelConfig) {
           setOcrModels({
             default: modelConfig.modelDefault || null,
@@ -323,26 +551,46 @@ export default function ImportOCRWizard({
   }, [open, currentHeader.supplierId]);
 
   const runScan = useCallback(
-    async (targetMode: OcrMode, overridePhotos?: OcrPhotoEntry[]) => {
-      const activePhotos = overridePhotos ?? photosRef.current;
-      if (activePhotos.length === 0) {
+    async (targetMode: OcrMode, options: RunScanOptions = {}) => {
+      const scanMode = options.scanMode ?? 'full';
+      const allPhotos = options.allPhotos ?? photosRef.current;
+
+      let photosToSend: OcrPhotoEntry[];
+      let singlePageIndex = 0;
+      let appendOffset = 0;
+
+      if (scanMode === 'append') {
+        photosToSend = options.newPhotos ?? [];
+        appendOffset = Math.max(0, allPhotos.length - photosToSend.length);
+      } else if (scanMode === 'single_page') {
+        singlePageIndex = Math.max(0, Math.min(options.pageIndex ?? 0, allPhotos.length - 1));
+        photosToSend = allPhotos[singlePageIndex] ? [allPhotos[singlePageIndex]] : [];
+      } else {
+        photosToSend = allPhotos;
+      }
+
+      if (photosToSend.length === 0) {
         setError('Tambahkan minimal 1 foto nota terlebih dahulu.');
         return;
       }
 
       setHasEnteredReview(true);
+      setIsCameraQueueMode(false);
       setIsScanning(true);
       setError(null);
       setIsNotConfiguredError(false);
-      setPendingRescanPhotos(null);
 
-      // Persist or clear custom note in localStorage per supplierId
-      if (currentHeader.supplierId) {
+      // Persist custom note to DB (cross-device) & localStorage fallback
+      const effectiveSupplierIdForNote = headerRef.current.supplierId || currentHeader.supplierId;
+      if (effectiveSupplierIdForNote && customNoteManuallyEditedRef.current) {
+        const trimmed = customNote.trim();
         try {
-          if (rememberCustomNote && customNote.trim()) {
-            localStorage.setItem(getStorageKey(currentHeader.supplierId), customNote.trim());
+          if (rememberCustomNote && trimmed) {
+            localStorage.setItem(getStorageKey(effectiveSupplierIdForNote), trimmed);
+            void ocrAliasesApi.updateSupplierOcrCustomNote(effectiveSupplierIdForNote, trimmed);
           } else if (!rememberCustomNote) {
-            localStorage.removeItem(getStorageKey(currentHeader.supplierId));
+            localStorage.removeItem(getStorageKey(effectiveSupplierIdForNote));
+            void ocrAliasesApi.updateSupplierOcrCustomNote(effectiveSupplierIdForNote, '');
           }
         } catch {
           // ignore storage quota errors
@@ -353,44 +601,67 @@ export default function ImportOCRWizard({
         // Avoid redundant double re-encoding when target dimension & quality already match
         const targetMaxDim = getMaxDimensionForMode(targetMode);
         const targetQuality = getQualityForMode(targetMode);
-        let didReencode = false;
-        const preparedPhotos: OcrPhotoEntry[] = [];
-        for (const photo of activePhotos) {
+        const reencodedById = new Map<string, OcrPhotoEntry>();
+        const preparedToSend: OcrPhotoEntry[] = [];
+
+        for (const photo of photosToSend) {
           if (photo.encodedMaxDim === targetMaxDim && photo.encodedQuality === targetQuality) {
-            preparedPhotos.push(photo);
+            preparedToSend.push(photo);
           } else {
-            didReencode = true;
             const prepared = await prepareOcrImage(photo.file, {
               maxDimension: targetMaxDim,
               quality: targetQuality,
               rotation: photo.rotation,
               highContrast: photo.highContrast,
             });
-            preparedPhotos.push({
+            const updated: OcrPhotoEntry = {
               ...photo,
               prepared,
               encodedMaxDim: targetMaxDim,
               encodedQuality: targetQuality,
-            });
+            };
+            preparedToSend.push(updated);
+            reencodedById.set(photo.id, updated);
           }
         }
-        if (didReencode || overridePhotos) {
-          setPhotos(preparedPhotos);
-          photosRef.current = preparedPhotos;
+
+        if (reencodedById.size > 0 || options.allPhotos) {
+          const syncedAll = allPhotos.map((p) => reencodedById.get(p.id) ?? p);
+          setPhotos(syncedAll);
+          photosRef.current = syncedAll;
         }
 
-        // Wait briefly for reference hints if still loading? Run OCR in parallel with catalog load!
+        // Build compact text snapshot (~80–150 tokens) for append or single-page rescan
+        let previousContext: string | undefined;
+        if (scanMode === 'append' || scanMode === 'single_page') {
+          const prevSupName = suppliers.find((s) => s.id === headerRef.current.supplierId)?.nama;
+          previousContext = buildPreviousPageContext(
+            rowsRef.current,
+            {
+              supplierName: prevSupName || selectedSupplier?.nama,
+              nomorNota: headerRef.current.nomorNota,
+              tanggal: headerRef.current.tanggal,
+            },
+            scanMode === 'single_page' ? singlePageIndex : undefined,
+          );
+        }
+
+        const promptAliases = buildPromptAliases(supplierAliasesRef.current);
+
+        // Call Gemini in parallel with reference data loading on first scan
         const resPromise = fetchApi('/api/purchasing/ocr-invoice', {
           method: 'POST',
           body: JSON.stringify({
             mode: targetMode,
-            images: preparedPhotos.map((p) => ({
+            images: preparedToSend.map((p) => ({
               mimeType: p.prepared.mimeType,
               data: p.prepared.base64,
             })),
             supplierNameHint: selectedSupplier?.nama || undefined,
             itemHints: itemHintsRef.current.length > 0 ? itemHintsRef.current : undefined,
             customNote: customNote.trim() || undefined,
+            previousContext,
+            supplierAliases: promptAliases.length > 0 ? promptAliases : undefined,
           }),
         });
 
@@ -414,117 +685,178 @@ export default function ImportOCRWizard({
         }
 
         const extracted = json.data;
-        const currentCatalog = catalogRef.current;
-        const currentCategories = categoriesRef.current;
-        const matchResults = matchOcrItemsWithCatalog(extracted.items, currentCatalog, 5);
-        const defaultCat =
-          currentCategories.find((c) => c.nama.toLowerCase() === 'umum') ??
-          currentCategories[0] ??
-          null;
+        const pageOverride =
+          scanMode === 'append'
+            ? ({ mode: 'offset', offset: appendOffset } as const)
+            : scanMode === 'single_page'
+              ? ({ mode: 'fixed', pageIndex: singlePageIndex } as const)
+              : undefined;
 
-        const mappedRows: OcrReviewRow[] = extracted.items.map((item, index) => {
-          const matchResult = matchResults[index] ?? {
-            status: 'unmatched' as const,
-            bestCandidate: null,
-            candidates: [],
-          };
-          const hargaBeli = item.harga_beli ?? 0;
-          const isExactActive =
-            matchResult.status === 'exact' &&
-            matchResult.bestCandidate !== null &&
-            !matchResult.bestCandidate.isDiscontinued;
+        const newMappedRows = mapExtractedItemsToRows(
+          extracted.items,
+          catalogRef.current,
+          categoriesRef.current,
+          supplierAliasesRef.current,
+          pageOverride,
+        );
 
-          return {
-            rowId: `ocr-${Date.now()}-${index}`,
-            included: true,
-            page_index: item.page_index ?? 0,
-            nama_barang: item.nama_barang,
-            raw_text: item.raw_text || '',
-            satuan_raw: item.satuan_raw,
-            qty: item.qty ?? 1,
-            harga_beli: hargaBeli,
-            is_highlighted: Boolean(item.is_highlighted),
-            highlight_color: item.highlight_color,
-            diskon_mode: item.diskon_mode || 'rp',
-            diskon_value: item.diskon_value || 0,
-            subtotal_nota: item.subtotal_nota,
-            confidence: item.confidence || 'medium',
-            catatan: item.catatan,
-            matchResult,
-            resolution: isExactActive ? 'existing' : 'pending',
-            selectedInventoryId: isExactActive ? matchResult.bestCandidate!.item.id : null,
-            newItemDraft: {
-              nama_barang: item.nama_barang,
-              harga_jual: Math.round(hargaBeli * 1.2),
-              barcode: '',
-              kategori: defaultCat?.nama || 'Umum',
-              id_kategori: defaultCat?.id || null,
-            },
-          };
-        });
+        let mergedRows: OcrReviewRow[];
+        if (scanMode === 'append') {
+          mergedRows = [...rowsRef.current, ...newMappedRows];
+        } else if (scanMode === 'single_page') {
+          const kept = rowsRef.current.filter((r) => r.page_index !== singlePageIndex);
+          mergedRows = [...kept, ...newMappedRows].sort((a, b) => a.page_index - b.page_index);
+        } else {
+          mergedRows = newMappedRows;
+          manualHeaderFieldsRef.current = new Set();
+        }
 
         const matchedSupplier = matchOcrSupplier(extracted.supplier_nama, suppliers);
-        const nextHeader: OcrHeaderState = {
-          tanggal: extracted.tanggal || currentHeader.tanggal,
-          applyTanggal: Boolean(extracted.tanggal && !currentHeader.tanggal),
-          nomorNota: extracted.nomor_nota || '',
-          applyNomorNota: Boolean(extracted.nomor_nota && !currentHeader.nomorNota.trim()),
-          supplierId: matchedSupplier?.id || currentHeader.supplierId || '',
-          applySupplier: Boolean(matchedSupplier && !currentHeader.supplierId),
-          diskonGlobalMode: extracted.diskon_global_mode || 'rp',
-          diskonGlobalValue: extracted.diskon_global_value || 0,
-          applyDiskonGlobal: Boolean(
-            (extracted.diskon_global_value || 0) > 0 && currentHeader.diskonGlobalValue <= 0,
-          ),
-          totalSupplier: extracted.total_nota ?? 0,
-          applyTotalSupplier: Boolean(
-            (extracted.total_nota ?? 0) > 0 && currentHeader.totalSupplier <= 0,
-          ),
-        };
+        const manualFields = manualHeaderFieldsRef.current;
+        const prevHeader = headerRef.current;
 
-        // Determine auto-open header & auto-selected tab
-        const computedGross = mappedRows.reduce((sum, r) => sum + r.qty * r.harga_beli, 0);
-        const computedItemDisc = mappedRows.reduce((sum, r) => {
-          if (r.diskon_value <= 0) return sum;
-          if (r.diskon_mode === 'persen') return sum + r.qty * r.harga_beli * (r.diskon_value / 100);
-          return sum + r.qty * r.diskon_value;
-        }, 0);
-        const computedGlobalDisc =
-          nextHeader.diskonGlobalValue <= 0
-            ? 0
-            : nextHeader.diskonGlobalMode === 'persen'
-              ? Math.max(0, computedGross - computedItemDisc) * (nextHeader.diskonGlobalValue / 100)
-              : nextHeader.diskonGlobalValue;
-        const computedTotal = Math.round(
-          Math.max(0, computedGross - computedItemDisc - computedGlobalDisc),
+        let nextHeader: OcrHeaderState;
+        if (scanMode === 'full') {
+          nextHeader = {
+            tanggal: extracted.tanggal || currentHeader.tanggal,
+            applyTanggal: Boolean(extracted.tanggal && !currentHeader.tanggal),
+            nomorNota: extracted.nomor_nota || '',
+            applyNomorNota: Boolean(extracted.nomor_nota && !currentHeader.nomorNota.trim()),
+            supplierId: matchedSupplier?.id || currentHeader.supplierId || '',
+            applySupplier: Boolean(matchedSupplier && !currentHeader.supplierId),
+            diskonGlobalMode: extracted.diskon_global_mode || 'rp',
+            diskonGlobalValue: extracted.diskon_global_value || 0,
+            applyDiskonGlobal: Boolean(
+              (extracted.diskon_global_value || 0) > 0 && currentHeader.diskonGlobalValue <= 0,
+            ),
+            totalSupplier: extracted.total_nota ?? 0,
+            applyTotalSupplier: Boolean(
+              (extracted.total_nota ?? 0) > 0 && currentHeader.totalSupplier <= 0,
+            ),
+          };
+        } else {
+          // Smart Merge: fill-if-empty for identity fields, latest-wins (unless manually edited) for totals
+          nextHeader = {
+            tanggal:
+              prevHeader.tanggal || manualFields.has('tanggal')
+                ? prevHeader.tanggal
+                : extracted.tanggal || prevHeader.tanggal,
+            applyTanggal:
+              prevHeader.applyTanggal || Boolean(!prevHeader.tanggal && extracted.tanggal),
+            nomorNota:
+              prevHeader.nomorNota || manualFields.has('nomorNota')
+                ? prevHeader.nomorNota
+                : extracted.nomor_nota || prevHeader.nomorNota,
+            applyNomorNota:
+              prevHeader.applyNomorNota ||
+              Boolean(!prevHeader.nomorNota && extracted.nomor_nota && !currentHeader.nomorNota.trim()),
+            supplierId:
+              prevHeader.supplierId || manualFields.has('supplierId')
+                ? prevHeader.supplierId
+                : matchedSupplier?.id || prevHeader.supplierId,
+            applySupplier:
+              prevHeader.applySupplier ||
+              Boolean(!prevHeader.supplierId && matchedSupplier && !currentHeader.supplierId),
+            diskonGlobalMode:
+              !manualFields.has('diskonGlobalValue') && (extracted.diskon_global_value || 0) > 0
+                ? extracted.diskon_global_mode || 'rp'
+                : prevHeader.diskonGlobalMode,
+            diskonGlobalValue:
+              !manualFields.has('diskonGlobalValue') && (extracted.diskon_global_value || 0) > 0
+                ? extracted.diskon_global_value || 0
+                : prevHeader.diskonGlobalValue,
+            applyDiskonGlobal:
+              prevHeader.applyDiskonGlobal ||
+              Boolean(
+                !manualFields.has('diskonGlobalValue') &&
+                  (extracted.diskon_global_value || 0) > 0 &&
+                  currentHeader.diskonGlobalValue <= 0,
+              ),
+            totalSupplier:
+              !manualFields.has('totalSupplier') && (extracted.total_nota ?? 0) > 0
+                ? extracted.total_nota ?? 0
+                : prevHeader.totalSupplier,
+            applyTotalSupplier:
+              prevHeader.applyTotalSupplier ||
+              Boolean(
+                !manualFields.has('totalSupplier') &&
+                  (extracted.total_nota ?? 0) > 0 &&
+                  currentHeader.totalSupplier <= 0,
+              ),
+          };
+        }
+
+        const computedTotal = computeHeaderTotal(
+          mergedRows,
+          nextHeader.diskonGlobalMode,
+          nextHeader.diskonGlobalValue,
         );
         const hasTotalMismatch =
           nextHeader.totalSupplier > 0 && Math.abs(computedTotal - nextHeader.totalSupplier) > 100;
-        const needsCheckCount = mappedRows.filter((r) => isRowNeedsCheck(r)).length;
+        const needsCheckCount = mergedRows.filter((r) => isRowNeedsCheck(r)).length;
 
         setHeader(nextHeader);
-        setHeaderExpanded(hasTotalMismatch || !nextHeader.supplierId);
+        headerRef.current = nextHeader;
+        if (scanMode === 'full') {
+          setHeaderExpanded(hasTotalMismatch || !nextHeader.supplierId);
+          setActivePreviewPage(0);
+          setWarnings(extracted.peringatan || []);
+          setHighlightedQtyWritten(extracted.highlighted_qty_total_written ?? null);
+          setHighlightDiscountPerUnit(extracted.highlight_discount_per_unit ?? null);
+        } else {
+          if (hasTotalMismatch) setHeaderExpanded(true);
+          if (scanMode === 'append') {
+            setActivePreviewPage(Math.max(0, allPhotos.length - 1));
+          }
+          if ((extracted.peringatan?.length ?? 0) > 0) {
+            setWarnings((prev) => Array.from(new Set([...prev, ...(extracted.peringatan || [])])));
+          }
+          if (extracted.highlighted_qty_total_written != null) {
+            setHighlightedQtyWritten(extracted.highlighted_qty_total_written);
+          }
+          if (extracted.highlight_discount_per_unit != null) {
+            setHighlightDiscountPerUnit(extracted.highlight_discount_per_unit);
+          }
+        }
+
         setReviewTab(needsCheckCount > 0 ? 'needs_check' : 'all');
-        setActivePreviewPage(0);
         setModelUsed(json.meta?.modelUsed || null);
         setDurationMs(json.meta?.durationMs ?? null);
-        setWarnings(extracted.peringatan || []);
-        setHighlightedQtyWritten(extracted.highlighted_qty_total_written ?? null);
-        setHighlightDiscountPerUnit(extracted.highlight_discount_per_unit ?? null);
-        setRows(mappedRows);
-        setHasManualEdits(false);
+        setRows(mergedRows);
+        rowsRef.current = mergedRows;
         setMode(targetMode);
+
+        // If supplier was newly detected from header, fetch its aliases & rematch at 0 AI tokens!
+        if (
+          nextHeader.supplierId &&
+          nextHeader.supplierId !== loadedAliasSupplierIdRef.current
+        ) {
+          void loadAndRematchSupplierAliases(nextHeader.supplierId, {
+            rematchExistingRows: true,
+          });
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Gagal memproses scan nota OCR.');
       } finally {
         setIsScanning(false);
       }
     },
-    [currentHeader, rememberCustomNote, customNote, selectedSupplier, suppliers],
+    [
+      currentHeader,
+      rememberCustomNote,
+      customNote,
+      selectedSupplier,
+      suppliers,
+      loadAndRematchSupplierAliases,
+    ],
   );
 
   const handleAddFiles = useCallback(
-    async (files: File[], options?: { forceAutoScan?: boolean }) => {
+    async (
+      files: File[],
+      source: OcrFileSource = 'picker',
+      options?: { forceAutoScan?: boolean },
+    ) => {
       const validFiles: File[] = [];
       for (const file of files) {
         if (!isSupportedOcrImageFile(file)) {
@@ -554,7 +886,12 @@ export default function ImportOCRWizard({
       try {
         const maxDim = getMaxDimensionForMode(mode);
         const quality = getQualityForMode(mode);
+        const existingFingerprints = new Set(
+          currentPhotos.map((p) => computePhotoFingerprint(p.prepared)),
+        );
         const preparedEntries: OcrPhotoEntry[] = [];
+        let skippedDuplicates = 0;
+
         for (const file of toProcess) {
           const prepared = await prepareOcrImage(file, {
             maxDimension: maxDim,
@@ -562,6 +899,12 @@ export default function ImportOCRWizard({
             rotation: 0,
             highContrast: false,
           });
+          const fp = computePhotoFingerprint(prepared);
+          if (existingFingerprints.has(fp)) {
+            skippedDuplicates += 1;
+            continue;
+          }
+          existingFingerprints.add(fp);
           preparedEntries.push({
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             file,
@@ -573,17 +916,41 @@ export default function ImportOCRWizard({
           });
         }
 
+        if (skippedDuplicates > 0) {
+          toast.warning(
+            skippedDuplicates === 1
+              ? 'Foto ini sudah ditambahkan (duplikat dilewati).'
+              : `${skippedDuplicates} foto duplikat dilewati.`,
+          );
+        }
+
+        if (preparedEntries.length === 0) return;
+
         const nextPhotos = [...photosRef.current, ...preparedEntries].slice(0, OCR_MAX_IMAGES);
         setPhotos(nextPhotos);
         photosRef.current = nextPhotos;
 
+        const alreadyInReview = hasEnteredReview && rowsRef.current.length > 0;
+
+        // Mobile camera before review enters multi-shot queue ("Foto Lagi" / "Selesai & Scan")
+        if (source === 'camera' && !alreadyInReview && !options?.forceAutoScan) {
+          setIsCameraQueueMode(true);
+          setDeferAutoScan(true);
+          return;
+        }
+
         const shouldAutoScan = options?.forceAutoScan ?? !deferAutoScan;
-        if (shouldAutoScan) {
-          if (hasEnteredReview && hasManualEdits && rows.length > 0) {
-            setPendingRescanPhotos(nextPhotos);
-          } else {
-            void runScan(mode, nextPhotos);
-          }
+        if (!shouldAutoScan) return;
+
+        if (alreadyInReview) {
+          // Mode Append: scan ONLY the newly added photo(s) + compact text snapshot!
+          void runScan(mode, {
+            scanMode: 'append',
+            newPhotos: preparedEntries,
+            allPhotos: nextPhotos,
+          });
+        } else {
+          void runScan(mode, { scanMode: 'full', allPhotos: nextPhotos });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Gagal memproses gambar nota.');
@@ -591,7 +958,7 @@ export default function ImportOCRWizard({
         setIsProcessingImages(false);
       }
     },
-    [mode, deferAutoScan, hasEnteredReview, hasManualEdits, rows.length, runScan],
+    [mode, deferAutoScan, hasEnteredReview, runScan],
   );
 
   // Process initial dropped/pasted files once per open (always auto-scan!)
@@ -600,7 +967,7 @@ export default function ImportOCRWizard({
       return;
     }
     initialFilesHandledRef.current = true;
-    void handleAddFiles(initialFiles, { forceAutoScan: true });
+    void handleAddFiles(initialFiles, 'drop', { forceAutoScan: true });
   }, [open, initialFiles, handleAddFiles]);
 
   // Internal clipboard paste handler while modal is open
@@ -612,7 +979,7 @@ export default function ImportOCRWizard({
       if (imageFiles.length === 0) return;
       e.preventDefault();
       e.stopPropagation();
-      void handleAddFiles(imageFiles);
+      void handleAddFiles(imageFiles, 'drop');
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -709,17 +1076,31 @@ export default function ImportOCRWizard({
     setPhotos((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
-  const handleUpdateRow = useCallback(
-    (rowId: string, patch: Partial<OcrReviewRow>, isManualEdit = true) => {
-      if (isManualEdit) setHasManualEdits(true);
-      setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
+  const handleHeaderChange = useCallback(
+    (patch: Partial<OcrHeaderState>) => {
+      (Object.keys(patch) as Array<keyof OcrHeaderState>).forEach((k) => {
+        manualHeaderFieldsRef.current.add(k);
+      });
+      setHeader((prev) => {
+        const next = { ...prev, ...patch };
+        headerRef.current = next;
+        return next;
+      });
+      if (patch.supplierId && patch.supplierId !== loadedAliasSupplierIdRef.current) {
+        void loadAndRematchSupplierAliases(patch.supplierId, {
+          rematchExistingRows: true,
+        });
+      }
     },
-    [],
+    [loadAndRematchSupplierAliases],
   );
+
+  const handleUpdateRow = useCallback((rowId: string, patch: Partial<OcrReviewRow>) => {
+    setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
+  }, []);
 
   const handleUpdateRowNewDraft = useCallback(
     (rowId: string, patch: Partial<OcrReviewRow['newItemDraft']>) => {
-      setHasManualEdits(true);
       setRows((prev) =>
         prev.map((r) =>
           r.rowId === rowId ? { ...r, newItemDraft: { ...r.newItemDraft, ...patch } } : r,
@@ -730,7 +1111,6 @@ export default function ImportOCRWizard({
   );
 
   const handleExcludeRow = useCallback((rowId: string) => {
-    setHasManualEdits(true);
     setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, included: false } : r)));
     toast('Baris dilewati dari daftar impor.', {
       action: {
@@ -743,13 +1123,11 @@ export default function ImportOCRWizard({
   }, []);
 
   const handleRestoreAllExcluded = useCallback(() => {
-    setHasManualEdits(true);
     setRows((prev) => prev.map((r) => ({ ...r, included: true })));
   }, []);
 
   const handleApplyHighlightDiscountAll = useCallback((nominalPerUnit: number) => {
     const cleanNominal = Math.max(0, Math.round(nominalPerUnit));
-    setHasManualEdits(true);
     setRows((prev) =>
       prev.map((r) =>
         r.is_highlighted ? { ...r, diskon_mode: 'rp', diskon_value: cleanNominal } : r,
@@ -850,6 +1228,7 @@ export default function ImportOCRWizard({
 
       const catalogById = new Map<string, InventoryItem>(catalog.map((c) => [c.id, c]));
       const finalItems: OcrImportedItem[] = [];
+      const aliasEntriesToLearn: UpsertSupplierOcrAliasInput[] = [];
 
       for (const row of includedRows) {
         const resolvedItem =
@@ -870,6 +1249,33 @@ export default function ImportOCRWizard({
           diskon_mode: row.diskon_mode,
           diskon_value: row.diskon_value,
         });
+
+        // Auto-learn clean alias key (nama_barang first, fallback stripped raw_text)
+        const shouldLearn =
+          row.resolution === 'new' ||
+          Boolean(row.wasManuallyMatched) ||
+          Boolean(row.matchedByAlias);
+        if (shouldLearn) {
+          const cleanAlias = extractCleanAliasKey(row.nama_barang, row.raw_text);
+          const normAlias = normalizeOcrAlias(cleanAlias);
+          const normTarget = normalizeOcrAlias(resolvedItem.nama_barang);
+          if (normAlias.length >= 2 && normAlias !== normTarget) {
+            aliasEntriesToLearn.push({
+              raw_alias: cleanAlias,
+              inventory_id: resolvedItem.id,
+            });
+          }
+        }
+      }
+
+      // Fire-and-forget auto-learn alias upsert (never blocks import!)
+      const effectiveSupplierId = header.supplierId || currentHeader.supplierId;
+      if (effectiveSupplierId && aliasEntriesToLearn.length > 0) {
+        void ocrAliasesApi
+          .upsertSupplierOcrAliases(effectiveSupplierId, aliasEntriesToLearn)
+          .catch((err) => {
+            console.warn('[ImportOCRWizard] Gagal menyimpan alias OCR:', err);
+          });
       }
 
       const headerUpdates: OcrHeaderUpdates = {};
@@ -904,6 +1310,7 @@ export default function ImportOCRWizard({
     handleJumpToNextPending,
     catalog,
     header,
+    currentHeader.supplierId,
     suppliers,
     onComplete,
   ]);
@@ -914,7 +1321,6 @@ export default function ImportOCRWizard({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
 
-      // Ignore Escape/Tab if a SelectInput mobile drawer or listbox portal is open
       const hasOpenPortal = Boolean(
         document.querySelector('[data-vaul-drawer], [role="listbox"]'),
       );
@@ -922,9 +1328,7 @@ export default function ImportOCRWizard({
       if (e.key === 'Escape') {
         if (hasOpenPortal) return;
         e.preventDefault();
-        if (pendingRescanPhotos) {
-          setPendingRescanPhotos(null);
-        } else if (showCloseConfirm) {
+        if (showCloseConfirm) {
           setShowCloseConfirm(false);
         } else {
           handleRequestClose();
@@ -936,7 +1340,7 @@ export default function ImportOCRWizard({
         if (isScanning || isSubmitting) return;
         e.preventDefault();
         if (viewState === 'queued' && photosRef.current.length > 0) {
-          void runScan(mode);
+          void runScan(mode, { scanMode: 'full' });
         } else if (viewState === 'review' && rows.length > 0) {
           if (pendingRowsCount > 0) {
             handleJumpToNextPending();
@@ -953,7 +1357,10 @@ export default function ImportOCRWizard({
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         if (e.shiftKey) {
-          if (document.activeElement === first || !modalRef.current.contains(document.activeElement)) {
+          if (
+            document.activeElement === first ||
+            !modalRef.current.contains(document.activeElement)
+          ) {
             e.preventDefault();
             last.focus();
           }
@@ -974,7 +1381,6 @@ export default function ImportOCRWizard({
     isScanning,
     isSubmitting,
     showCloseConfirm,
-    pendingRescanPhotos,
     viewState,
     mode,
     rows.length,
@@ -1061,36 +1467,7 @@ export default function ImportOCRWizard({
             </div>
           )}
 
-          {/* Inline Confirm: Adding page when manual edits exist */}
-          {pendingRescanPhotos && (
-            <div
-              role="alert"
-              className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-brand-200 bg-brand-50 px-4 py-2.5 text-xs text-brand-900 sm:px-5 dark:border-brand-900/60 dark:bg-brand-950/50 dark:text-brand-200"
-            >
-              <span>
-                Menambah halaman akan memindai ulang semua {pendingRescanPhotos.length} foto dan
-                mereset editan manual. Lanjutkan?
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPendingRescanPhotos(null)}
-                  className="btn-press min-h-8 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-                >
-                  Nanti Saja
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void runScan(mode, pendingRescanPhotos)}
-                  className="btn-press min-h-8 rounded-lg bg-brand-600 px-3 font-semibold text-white hover:bg-brand-700"
-                >
-                  Scan Ulang Semua
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Error Banner (non-empty state or upload error) */}
+          {/* Error Banner */}
           {error && viewState !== 'review' && (
             <div
               role="alert"
@@ -1119,10 +1496,7 @@ export default function ImportOCRWizard({
                 highlightedQtyWritten={highlightedQtyWritten}
                 highlightDiscountPerUnit={highlightDiscountPerUnit}
                 header={header}
-                onHeaderChange={(patch) => {
-                  setHasManualEdits(true);
-                  setHeader((prev) => ({ ...prev, ...patch }));
-                }}
+                onHeaderChange={handleHeaderChange}
                 rows={rows}
                 onUpdateRow={handleUpdateRow}
                 onUpdateRowNewDraft={handleUpdateRowNewDraft}
@@ -1135,10 +1509,15 @@ export default function ImportOCRWizard({
                 isScanning={isScanning}
                 scanError={error}
                 isProcessingImages={isProcessingImages}
-                onAddFiles={(files) => void handleAddFiles(files)}
+                onAddFiles={(files, source) => void handleAddFiles(files, source)}
                 onRotatePhoto={(id) => void handleRotatePhoto(id)}
                 onToggleContrast={(id) => void handleToggleContrast(id)}
-                onRescan={(targetMode) => void runScan(targetMode ?? mode)}
+                onRescan={(targetMode) =>
+                  void runScan(targetMode ?? mode, { scanMode: 'full' })
+                }
+                onRescanPage={(pageIndex, targetMode) =>
+                  void runScan(targetMode ?? mode, { scanMode: 'single_page', pageIndex })
+                }
                 onBackToUpload={() => {
                   setHasEnteredReview(false);
                   setDeferAutoScan(true);
@@ -1157,20 +1536,28 @@ export default function ImportOCRWizard({
                 mode={mode}
                 onModeChange={setMode}
                 deferAutoScan={deferAutoScan}
-                onDeferAutoScanChange={setDeferAutoScan}
+                onDeferAutoScanChange={(defer) => {
+                  setDeferAutoScan(defer);
+                  if (!defer) setIsCameraQueueMode(false);
+                }}
+                isCameraQueueMode={isCameraQueueMode}
                 modelDefault={ocrModels.default}
                 modelAccurate={ocrModels.accurate}
                 customNote={customNote}
-                onCustomNoteChange={setCustomNote}
+                onCustomNoteChange={(note) => {
+                  customNoteManuallyEditedRef.current = true;
+                  setCustomNote(note);
+                }}
                 rememberCustomNote={rememberCustomNote}
                 onRememberCustomNoteChange={setRememberCustomNote}
                 hasSupplierContext={Boolean(selectedSupplier)}
                 supplierName={selectedSupplier?.nama || ''}
                 itemHintsCount={itemHints.length}
+                supplierAliasesCount={supplierAliases.length}
                 isAdmin={isAdmin}
                 isProcessingImages={isProcessingImages}
                 isNotConfiguredError={isNotConfiguredError}
-                onAddFiles={(files) => void handleAddFiles(files)}
+                onAddFiles={(files, source) => void handleAddFiles(files, source)}
                 onRotatePhoto={(id) => void handleRotatePhoto(id)}
                 onToggleContrast={(id) => void handleToggleContrast(id)}
                 onMovePhoto={handleMovePhoto}
@@ -1182,8 +1569,8 @@ export default function ImportOCRWizard({
           {/* Sticky Footer with safe-area padding */}
           {viewState !== 'empty' && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50/85 px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:px-5 sm:pb-3 dark:border-neutral-800 dark:bg-neutral-900/80">
-              {/* Left meta / rescan action */}
-              <div className="flex items-center gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+              {/* Left meta / per-page rescan */}
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
                 {viewState === 'review' && (
                   <>
                     <span
@@ -1196,7 +1583,12 @@ export default function ImportOCRWizard({
                     <button
                       type="button"
                       disabled={isScanning || isSubmitting}
-                      onClick={() => void runScan('accurate')}
+                      onClick={() =>
+                        void runScan('accurate', {
+                          scanMode: photos.length > 1 ? 'single_page' : 'full',
+                          pageIndex: activePreviewPage,
+                        })
+                      }
                       className="btn-press inline-flex min-h-9 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
                     >
                       {isScanning ? (
@@ -1204,15 +1596,30 @@ export default function ImportOCRWizard({
                       ) : (
                         <IconSparkles size={13} />
                       )}
-                      {mode === 'accurate' ? 'Scan Ulang' : 'Scan Teliti'}
+                      {photos.length > 1
+                        ? `Scan Teliti Hal. ${activePreviewPage + 1}`
+                        : 'Scan Teliti'}
                     </button>
+                    {photos.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={isScanning || isSubmitting}
+                        onClick={() => void runScan(mode, { scanMode: 'full' })}
+                        className="inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-medium text-neutral-500 underline-offset-2 hover:bg-neutral-200/60 hover:text-neutral-800 hover:underline disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                      >
+                        Scan Semua
+                      </button>
+                    )}
                   </>
                 )}
                 {viewState === 'queued' && (
                   <button
                     type="button"
                     disabled={isScanning}
-                    onClick={() => setPhotos([])}
+                    onClick={() => {
+                      setPhotos([]);
+                      setIsCameraQueueMode(false);
+                    }}
                     className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-neutral-600 hover:bg-neutral-200/60 dark:text-neutral-300"
                   >
                     <IconArrowLeft size={14} />
@@ -1239,10 +1646,12 @@ export default function ImportOCRWizard({
                     size="sm"
                     disabled={photos.length === 0 || isProcessingImages || isScanning}
                     rightIcon={<IconArrowRight size={16} />}
-                    onClick={() => void runScan(mode)}
+                    onClick={() => void runScan(mode, { scanMode: 'full' })}
                     className="min-h-10 flex-1 sm:flex-initial"
                   >
-                    Mulai Scan ({photos.length})
+                    {isCameraQueueMode
+                      ? `Selesai & Scan (${photos.length})`
+                      : `Mulai Scan (${photos.length})`}
                   </Button>
                 ) : pendingRowsCount > 0 ? (
                   <Button

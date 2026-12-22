@@ -35,7 +35,7 @@ import { PriceInput } from '@/components/ui/PriceInput';
 import DateInput from '@/components/ui/DateInput';
 import SelectInput from '@/components/ui/SelectInput';
 import { PercentInput } from '@/components/purchasing/PercentInput';
-import type { OcrPhotoEntry } from './OcrUploadStep';
+import type { OcrFileSource, OcrPhotoEntry } from './OcrUploadStep';
 
 export interface OcrHeaderState {
   tanggal: string;
@@ -78,6 +78,8 @@ export interface OcrReviewRow {
   matchResult: OcrItemMatchResult;
   resolution: 'pending' | 'existing' | 'new';
   selectedInventoryId: string | null;
+  wasManuallyMatched?: boolean;
+  matchedByAlias?: boolean;
   newItemDraft: OcrNewItemDraft;
 }
 
@@ -110,10 +112,11 @@ interface OcrReviewStepProps {
   isScanning: boolean;
   scanError: string | null;
   isProcessingImages: boolean;
-  onAddFiles: (files: File[]) => void;
+  onAddFiles: (files: File[], source: OcrFileSource) => void;
   onRotatePhoto: (id: string) => void;
   onToggleContrast: (id: string) => void;
   onRescan: (targetMode?: 'default' | 'accurate') => void;
+  onRescanPage?: (pageIndex: number, targetMode?: 'default' | 'accurate') => void;
   onBackToUpload: () => void;
   reviewTab: OcrReviewFilterTab;
   onReviewTabChange: (tab: OcrReviewFilterTab) => void;
@@ -166,6 +169,7 @@ export function OcrReviewStep({
   onRotatePhoto,
   onToggleContrast,
   onRescan,
+  onRescanPage,
   onBackToUpload,
   reviewTab,
   onReviewTabChange,
@@ -317,7 +321,7 @@ export function OcrReviewStep({
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (files.length > 0) {
-      onAddFiles(files);
+      onAddFiles(files, 'picker');
     }
   };
 
@@ -493,10 +497,10 @@ export function OcrReviewStep({
                 <button
                   type="button"
                   disabled={isScanning}
-                  onClick={() => onRescan()}
+                  onClick={() => (onRescanPage ? onRescanPage(safePage) : onRescan())}
                   className="shrink-0 font-bold underline hover:text-amber-950 disabled:opacity-50"
                 >
-                  Scan Ulang
+                  {photos.length > 1 ? `Scan Hal. ${safePage + 1}` : 'Scan Ulang'}
                 </button>
               </div>
             )}
@@ -1064,6 +1068,10 @@ export function OcrReviewStep({
                                 <span className="shrink-0 rounded bg-brand-100 px-1 py-0.5 text-[9px] font-bold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
                                   Baru
                                 </span>
+                              ) : row.matchedByAlias ? (
+                                <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                  Alias
+                                </span>
                               ) : row.included ? (
                                 <span className="shrink-0 rounded bg-emerald-100 px-1 py-0.5 text-[9px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                                   <IconCheck size={10} className="inline" />
@@ -1159,6 +1167,11 @@ export function OcrReviewStep({
                                 {isPending && (
                                   <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                                     Perlu Dicocokkan
+                                  </span>
+                                )}
+                                {row.matchedByAlias && row.resolution === 'existing' && (
+                                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                    Alias supplier
                                   </span>
                                 )}
                               </div>
@@ -1379,6 +1392,8 @@ export function OcrReviewStep({
                                       {
                                         selectedInventoryId: val || null,
                                         resolution: val ? 'existing' : 'pending',
+                                        wasManuallyMatched: Boolean(val),
+                                        matchedByAlias: false,
                                       },
                                       true,
                                     )
@@ -1408,6 +1423,10 @@ export function OcrReviewStep({
                                                 {
                                                   selectedInventoryId: cand.item.id,
                                                   resolution: 'existing',
+                                                  wasManuallyMatched: true,
+                                                  matchedByAlias: cand.matchReasons.some((r) =>
+                                                    r.toLowerCase().includes('alias'),
+                                                  ),
                                                 },
                                                 true,
                                               )
@@ -1619,11 +1638,12 @@ export function OcrReviewStep({
                 type="button"
                 onClick={() => {
                   setLightboxOpen(false);
-                  onRescan();
+                  if (onRescanPage) onRescanPage(safePage);
+                  else onRescan();
                 }}
                 className="shrink-0 font-bold underline"
               >
-                Scan Ulang
+                {photos.length > 1 ? `Scan Hal. ${safePage + 1}` : 'Scan Ulang'}
               </button>
             </div>
           )}

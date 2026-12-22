@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { AmbientLayout, Button, PageLoadingSpinner } from '@/components/ui';
 import { RoleGuard } from '@/components/role';
 import { OcrLogsPanel } from '@/components/admin/OcrLogsPanel';
+import { OcrAliasesPanel } from '@/components/admin/OcrAliasesPanel';
 import { fetchApi } from '@/lib/fetchApi';
 
 interface OcrConfigResponse {
@@ -456,6 +457,9 @@ export default function OcrSettingsPage() {
 
           {/* Diagnostic Logs */}
           <OcrLogsPanel refreshTrigger={logsRefreshTick} />
+
+          {/* Supplier OCR Aliases & Custom Notes */}
+          <OcrAliasesPanel />
         </div>
       </RoleGuard>
     </AmbientLayout>

@@ -13,6 +13,8 @@ export const OCR_MAX_IMAGES = 4;
 export const OCR_MAX_TOTAL_BYTES = 3_200_000;
 export const OCR_MATH_TOLERANCE_RP = 100;
 export const OCR_MAX_ITEM_HINTS = 120;
+export const OCR_MAX_PROMPT_ALIASES = 20;
+export const OCR_MAX_PREVIOUS_CONTEXT_CHARS = 1000;
 export const OCR_DEFAULT_MODEL = 'gemini-helium';
 export const OCR_ACCURATE_MODEL = 'gemini-4-carbon';
 export const OCR_SUPPORTED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -57,6 +59,16 @@ export const ocrRequestSchema = z
     supplierNameHint: z.string().trim().max(200).optional(),
     itemHints: z.array(z.string().trim().min(1).max(200)).max(OCR_MAX_ITEM_HINTS).optional(),
     customNote: z.string().trim().max(500).optional(),
+    previousContext: z.string().trim().max(OCR_MAX_PREVIOUS_CONTEXT_CHARS).optional(),
+    supplierAliases: z
+      .array(
+        z.object({
+          alias: z.string().trim().min(2).max(200),
+          targetName: z.string().trim().min(1).max(200),
+        }),
+      )
+      .max(OCR_MAX_PROMPT_ALIASES)
+      .optional(),
   })
   .superRefine((val, ctx) => {
     const totalBytes = val.images.reduce((sum, img) => sum + estimateBase64DecodedBytes(img.data), 0);
@@ -237,19 +249,36 @@ export function parseIndonesianNumber(value: unknown): number | null {
 
 // ─── Prompt Builder ──────────────────────────────────────────────────────────
 
+export interface OcrPromptAliasHint {
+  alias: string;
+  targetName: string;
+}
+
 export interface BuildOcrPromptOptions {
   supplierNameHint?: string;
   itemHints?: string[];
   customNote?: string;
   pageCount?: number;
+  previousContext?: string;
+  supplierAliases?: OcrPromptAliasHint[];
 }
 
 export function buildOcrInvoicePrompt(options: BuildOcrPromptOptions = {}): string {
-  const { supplierNameHint, itemHints = [], customNote, pageCount = 1 } = options;
+  const {
+    supplierNameHint,
+    itemHints = [],
+    customNote,
+    pageCount = 1,
+    previousContext,
+    supplierAliases = [],
+  } = options;
   const trimmedHints = itemHints
     .map((h) => h.trim())
     .filter(Boolean)
     .slice(0, OCR_MAX_ITEM_HINTS);
+  const trimmedAliases = supplierAliases
+    .filter((a) => a.alias.trim().length >= 2 && a.targetName.trim().length > 0)
+    .slice(0, OCR_MAX_PROMPT_ALIASES);
 
   const sections: string[] = [
     'Anda adalah asisten OCR ahli membaca nota pembelian / faktur tulisan tangan Indonesia (cursive, karbon, bon pasar, singkatan merek, coretan koreksi, dan tanda stabilo warna).',
@@ -293,11 +322,126 @@ export function buildOcrInvoicePrompt(options: BuildOcrPromptOptions = {}): stri
     );
   }
 
+  if (trimmedAliases.length > 0) {
+    sections.push(
+      '',
+      'KAMUS SINGKATAN SUPPLIER (gunakan untuk mengenali singkatan merek/produk di foto ini):',
+      trimmedAliases.map((a) => `- "${a.alias.trim()}" => "${a.targetName.trim()}"`).join('\n'),
+    );
+  }
+
   if (customNote) {
     sections.push('', `ATURAN KHUSUS NOTA DARI PENGGUNA:\n${customNote}`);
   }
 
+  if (previousContext?.trim()) {
+    sections.push('', previousContext.trim().slice(0, OCR_MAX_PREVIOUS_CONTEXT_CHARS));
+  }
+
   return sections.join('\n');
+}
+
+// ─── Alias Normalization & Previous Page Context Helpers ─────────────────────
+
+export interface SupplierOcrAliasRule {
+  raw_alias: string;
+  normalized_alias: string;
+  inventory_id: string;
+  usage_count?: number;
+}
+
+/** Normalisasi singkatan nota untuk lookup exact alias (case-insensitive, tanpa tanda baca pinggir). */
+export function normalizeOcrAlias(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/['"`“”‘’]/g, '')
+    .replace(/^[\s.,;:/\\()\-–—[\]]+|[\s.,;:/\\()\-–—[\]]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Ambil kunci alias bersih: prioritaskan `nama_barang` hasil ekstraksi AI (tanpa qty/harga).
+ * Fallback ke `raw_text` yang dibersihkan dari pola qty×harga di akhir baris.
+ */
+export function extractCleanAliasKey(
+  namaBarang?: string | null,
+  rawText?: string | null,
+): string {
+  const cleanName = (namaBarang ?? '').replace(/\s+/g, ' ').trim();
+  if (cleanName.length >= 2) {
+    return cleanName.slice(0, 200);
+  }
+  const strippedRaw = (rawText ?? '')
+    .replace(/\s+\d+(?:[.,]\d+)?\s*[x×*]\s*[\d.,]+(?:\s*=\s*[\d.,]+)?\s*$/i, '')
+    .replace(/\s+Rp\.?\s*[\d.,]+\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return strippedRaw.slice(0, 200);
+}
+
+export interface PreviousContextRowLike {
+  included: boolean;
+  page_index: number;
+  nama_barang: string;
+  qty: number;
+  harga_beli: number;
+  is_highlighted: boolean;
+}
+
+export interface PreviousContextHeaderLike {
+  supplierName?: string | null;
+  nomorNota?: string | null;
+  tanggal?: string | null;
+}
+
+/**
+ * Bangun ringkasan teks kompak (~80–150 token) dari halaman yang sudah terbaca
+ * agar Mode Append / Scan Ulang Hal. X tetap akurat tanpa mengirim ulang gambar.
+ */
+export function buildPreviousPageContext(
+  rows: PreviousContextRowLike[],
+  header: PreviousContextHeaderLike,
+  excludedPageIndex?: number,
+): string | undefined {
+  const relevant = rows.filter(
+    (r) => r.included && (excludedPageIndex === undefined || r.page_index !== excludedPageIndex),
+  );
+  if (relevant.length === 0 && !header.supplierName && !header.nomorNota && !header.tanggal) {
+    return undefined;
+  }
+
+  const subtotal = Math.round(
+    relevant.reduce((sum, r) => sum + (Number(r.qty) || 0) * (Number(r.harga_beli) || 0), 0),
+  );
+  const highlightedQty = relevant
+    .filter((r) => r.is_highlighted)
+    .reduce((sum, r) => sum + (Number(r.qty) || 0), 0);
+  const lastTwo = relevant
+    .slice(-2)
+    .map((r) => `"${r.nama_barang.slice(0, 45)} (${r.qty}x${Math.round(r.harga_beli)})"`)
+    .join(', ');
+
+  const metaParts: string[] = [];
+  if (header.supplierName?.trim()) metaParts.push(`Supplier: "${header.supplierName.trim()}"`);
+  if (header.nomorNota?.trim()) metaParts.push(`No: "${header.nomorNota.trim()}"`);
+  if (header.tanggal?.trim()) metaParts.push(`Tgl: "${header.tanggal.trim()}"`);
+
+  const lines = ['KONTEKS HALAMAN SEBELUMNYA (SUDAH TERBACA — JANGAN ULANGI BARIS INI):'];
+  if (metaParts.length > 0) {
+    lines.push(`- ${metaParts.join(' | ')}`);
+  }
+  lines.push(
+    `- Jumlah item sebelumnya: ${relevant.length} | Subtotal sementara: Rp ${subtotal.toLocaleString('id-ID')} | Qty stabilo sebelumnya: ${highlightedQty}`,
+  );
+  if (lastTwo) {
+    lines.push(`- 2 baris terakhir: ${lastTwo}`);
+  }
+  lines.push(
+    '- Instruksi: Jangan masukkan baris "Jumlah Dipindahkan / Subtotal Bawaan". Baca hanya baris baru pada foto ini. Jika ada Total Akhir / Diskon Global kumulatif, tetap isi field header.',
+  );
+
+  return lines.join('\n').slice(0, OCR_MAX_PREVIOUS_CONTEXT_CHARS);
 }
 
 // ─── Math & Audit Validators ─────────────────────────────────────────────────
@@ -728,9 +872,10 @@ function evaluateCandidate(
 }
 
 export function matchOcrItemsWithCatalog(
-  ocrItems: Array<Pick<OcrExtractedItem, 'nama_barang' | 'harga_beli'>>,
+  ocrItems: Array<Pick<OcrExtractedItem, 'nama_barang' | 'harga_beli'> & { raw_text?: string }>,
   catalog: InventoryItem[],
   topN = 5,
+  supplierAliases?: SupplierOcrAliasRule[],
 ): OcrItemMatchResult[] {
   if (catalog.length === 0) {
     return ocrItems.map(() => ({
@@ -739,6 +884,18 @@ export function matchOcrItemsWithCatalog(
       candidates: [],
     }));
   }
+
+  // Pre-build normalized supplier alias map -> inventory_id for O(1) zero-token exact match
+  const aliasMap = new Map<string, string>();
+  if (supplierAliases && supplierAliases.length > 0) {
+    for (const rule of supplierAliases) {
+      const key = rule.normalized_alias || normalizeOcrAlias(rule.raw_alias);
+      if (key.length >= 2 && rule.inventory_id) {
+        aliasMap.set(key, rule.inventory_id);
+      }
+    }
+  }
+  const catalogById = new Map<string, InventoryItem>(catalog.map((c) => [c.id, c]));
 
   const indexed = buildCatalogIndex(catalog);
   const fuse = new Fuse(indexed, {
@@ -774,6 +931,40 @@ export function matchOcrItemsWithCatalog(
   });
 
   return ocrItems.map((ocrItem) => {
+    // 0. Check exact supplier alias map BEFORE fuzzy matching (0 extra AI tokens)
+    if (aliasMap.size > 0) {
+      const aliasCandidates = [
+        normalizeOcrAlias(ocrItem.nama_barang || ''),
+        normalizeOcrAlias(extractCleanAliasKey(null, ocrItem.raw_text)),
+      ].filter((k) => k.length >= 2);
+      for (const aliasKey of aliasCandidates) {
+        const mappedInvId = aliasMap.get(aliasKey);
+        if (!mappedInvId) continue;
+        const mappedItem = catalogById.get(mappedInvId);
+        if (!mappedItem) continue;
+        const isDisc = Boolean(mappedItem.is_discontinued);
+        const aliasCandidate: CatalogMatchCandidate = {
+          item: mappedItem,
+          score: 100,
+          matchReasons: [isDisc ? 'Alias · Discontinued' : 'Alias supplier'],
+          isDiscontinued: isDisc,
+        };
+        if (!isDisc) {
+          return {
+            status: 'exact',
+            bestCandidate: aliasCandidate,
+            candidates: [aliasCandidate],
+          };
+        }
+        // Discontinued alias: NEVER auto-select — keep ambiguous/pending on top!
+        return {
+          status: 'ambiguous',
+          bestCandidate: aliasCandidate,
+          candidates: [aliasCandidate],
+        };
+      }
+    }
+
     const cleanedName = stripTrailingSizeSuffix(ocrItem.nama_barang);
     const queryNorm = normalizeMatchText(cleanedName);
     const queryCompact = normalizeCompactAlnum(cleanedName);

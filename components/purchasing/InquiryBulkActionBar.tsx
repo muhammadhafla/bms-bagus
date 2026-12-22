@@ -10,6 +10,7 @@ interface InquiryBulkActionBarProps {
   suppliers: Supplier[];
   onReplaceSupplier: (supplierId: string | null) => void;
   onAddSupplier: (supplierId: string) => void;
+  onSetQty?: (qty: number) => void;
   onRemoveSelected: () => void;
   onClearSelection: () => void;
 }
@@ -19,10 +20,12 @@ export function InquiryBulkActionBar({
   suppliers,
   onReplaceSupplier,
   onAddSupplier,
+  onSetQty,
   onRemoveSelected,
   onClearSelection,
 }: InquiryBulkActionBarProps) {
   const [targetSupplierId, setTargetSupplierId] = useState('');
+  const [bulkQty, setBulkQty] = useState('');
 
   if (selectedCount === 0) return null;
 
@@ -47,12 +50,43 @@ export function InquiryBulkActionBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {onSetQty && (
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Qty massal"
+              value={bulkQty}
+              onChange={(e) => {
+                if (/^[0-9.,]*$/.test(e.target.value)) setBulkQty(e.target.value);
+              }}
+              placeholder="Qty"
+              className="h-[36px] w-16 rounded-xl border border-neutral-200 bg-white px-2.5 text-right text-sm font-medium text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!bulkQty.trim() || !(Number(bulkQty.replace(',', '.')) >= 1)}
+              onClick={() => {
+                const parsed = Number(bulkQty.replace(',', '.'));
+                if (!Number.isFinite(parsed) || parsed < 1) return;
+                onSetQty(parsed);
+                setBulkQty('');
+              }}
+            >
+              Terapkan Qty
+            </Button>
+          </div>
+        )}
         <div className="w-48">
           <SelectInput
+            inputSize="sm"
+            ariaLabel="Pilih supplier untuk aksi massal"
             value={targetSupplierId}
             onChange={(val) => setTargetSupplierId(val || '')}
             options={options}
             placeholder="Pilih supplier..."
+            triggerClassName="h-[36px] min-h-[36px] py-0 px-3 text-sm"
           />
         </div>
         <Button

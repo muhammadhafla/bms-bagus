@@ -11,11 +11,21 @@ export interface CheckboxInputProps {
   id?: string;
   className?: string;
   labelClassName?: string;
+  'aria-label'?: string;
 }
 
 export const CheckboxInput = forwardRef<HTMLInputElement, CheckboxInputProps>(
   (
-    { checked, onChange, label, disabled = false, id, className = '', labelClassName = '' },
+    {
+      checked,
+      onChange,
+      label,
+      disabled = false,
+      id,
+      className = '',
+      labelClassName = '',
+      'aria-label': ariaLabel,
+    },
     ref,
   ) => {
     const generatedId = useId();
@@ -38,6 +48,7 @@ export const CheckboxInput = forwardRef<HTMLInputElement, CheckboxInputProps>(
             checked={checked}
             onChange={(e) => onChange(e.target.checked)}
             disabled={disabled}
+            aria-label={ariaLabel}
             className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
           />
           <span

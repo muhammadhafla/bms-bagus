@@ -639,7 +639,7 @@ function InquiryDetailContent() {
 
   return (
     <AmbientLayout>
-      <div className="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6">
+      <div className="w-full space-y-4">
         {/* Header */}
         <div className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4 sm:flex-row sm:items-start sm:justify-between dark:border-neutral-800 dark:bg-neutral-900">
           <div className="flex items-start gap-3">

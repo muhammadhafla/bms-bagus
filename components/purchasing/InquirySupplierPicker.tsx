@@ -35,9 +35,21 @@ export function InquirySupplierPicker({
   disabled = false,
 }: InquirySupplierPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const [search, setSearch] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerBtnRef = useRef<HTMLButtonElement>(null);
   const isDesktop = useMediaQuery('(min-width: 640px)');
+
+  const handleToggleOpen = () => {
+    if (disabled) return;
+    if (!isOpen && containerRef.current && typeof window !== 'undefined') {
+      const rect = containerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setOpenUpward(spaceBelow < 320 && rect.top > spaceBelow);
+    }
+    setIsOpen((prev) => !prev);
+  };
 
   useEffect(() => {
     if (!isOpen || !isDesktop) return;
@@ -46,8 +58,19 @@ export function InquirySupplierPicker({
         setIsOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsOpen(false);
+        triggerBtnRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [isOpen, isDesktop]);
 
   const supplierMap = useMemo(() => {
@@ -104,6 +127,7 @@ export function InquirySupplierPicker({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label="Cari supplier"
             placeholder="Cari supplier..."
             className="w-full rounded-lg border border-neutral-200 bg-neutral-50 py-1.5 pr-3 pl-8 text-xs text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-white"
           />
@@ -258,11 +282,25 @@ export function InquirySupplierPicker({
     </div>
   );
 
-  const triggerLabel =
-    selectedIds.length === 0 ? (
-      <span className="text-neutral-500 dark:text-neutral-400">Daftar Umum (Belum dipilih)</span>
-    ) : (
-      <span className="flex flex-wrap items-center gap-1">
+  const renderTriggerChips = () => {
+    if (selectedIds.length === 0) {
+      return (
+        <button
+          ref={triggerBtnRef}
+          type="button"
+          disabled={disabled}
+          onClick={handleToggleOpen}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          className="focus-visible:ring-brand-500 w-full rounded-md py-0.5 text-left text-xs text-accent-amber-700 outline-none focus-visible:ring-2 dark:text-accent-amber-300"
+        >
+          Daftar Umum (Belum dipilih)
+        </button>
+      );
+    }
+
+    return (
+      <div className="flex flex-wrap items-center gap-1">
         {selectedIds.slice(0, 2).map((id) => {
           const h = historyMap.get(id);
           const name = supplierMap.get(id)?.nama || 'Supplier';
@@ -270,55 +308,84 @@ export function InquirySupplierPicker({
           return (
             <span
               key={id}
-              className="inline-flex max-w-[155px] items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-800 dark:bg-brand-950/60 dark:text-brand-200"
+              className="inline-flex max-w-[165px] items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-800 dark:bg-brand-950/60 dark:text-brand-200"
             >
-              {h?.is_recommended && <IconStarFilled size={9} className="shrink-0 text-amber-500" />}
-              <span className="truncate">{name}</span>
-              {h && (
-                <span className={`shrink-0 text-[10px] ${stale ? 'text-amber-600' : 'opacity-75'}`}>
-                  {formatCurrency(h.last_harga_final).replace('Rp', '').trim()}
-                </span>
-              )}
-              <span
-                role="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleSupplier(id);
-                }}
-                className="rounded hover:bg-brand-200/70 dark:hover:bg-brand-800/70"
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={handleToggleOpen}
+                className="inline-flex min-w-0 items-center gap-1 text-left outline-none focus-visible:underline"
+              >
+                {h?.is_recommended && (
+                  <IconStarFilled size={9} className="shrink-0 text-amber-500" aria-hidden="true" />
+                )}
+                <span className="truncate">{name}</span>
+                {h && (
+                  <span className={`shrink-0 text-[10px] ${stale ? 'text-amber-600' : 'opacity-75'}`}>
+                    {formatCurrency(h.last_harga_final).replace('Rp', '').trim()}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => toggleSupplier(id)}
+                className="focus-visible:ring-brand-500 rounded p-0.5 transition-colors hover:bg-brand-200/70 focus-visible:ring-1 focus-visible:outline-none dark:hover:bg-brand-800/70"
                 aria-label={`Hapus ${name}`}
               >
-                <IconX size={10} />
-              </span>
+                <IconX size={10} aria-hidden="true" />
+              </button>
             </span>
           );
         })}
         {selectedIds.length > 2 && (
-          <span className="rounded-md bg-neutral-200 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={handleToggleOpen}
+            className="rounded-md bg-neutral-200 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-700 hover:bg-neutral-300 dark:bg-neutral-700 dark:text-neutral-200"
+          >
             +{selectedIds.length - 2}
-          </span>
+          </button>
         )}
-      </span>
+      </div>
     );
+  };
 
   return (
     <div className="relative" ref={containerRef}>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="flex min-h-[36px] w-full items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-left text-xs transition-colors hover:border-brand-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900"
+      <div
+        className={`flex min-h-[36px] w-full items-center justify-between gap-1.5 rounded-xl border bg-white px-2.5 py-1 text-xs transition-colors dark:bg-neutral-900 ${
+          selectedIds.length === 0
+            ? 'border-accent-amber-300/80 hover:border-accent-amber-400 dark:border-accent-amber-800/70'
+            : 'border-neutral-200 hover:border-brand-400 dark:border-neutral-700'
+        } ${disabled ? 'opacity-50' : ''}`}
       >
-        <div className="min-w-0 flex-1">{triggerLabel}</div>
-        <IconChevronDown
-          size={14}
-          className={`shrink-0 text-neutral-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-        />
-      </button>
+        <div className="min-w-0 flex-1">{renderTriggerChips()}</div>
+        <button
+          ref={selectedIds.length > 0 ? triggerBtnRef : undefined}
+          type="button"
+          disabled={disabled}
+          onClick={handleToggleOpen}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-label="Pilih supplier"
+          className="focus-visible:ring-brand-500 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+        >
+          <IconChevronDown
+            size={14}
+            aria-hidden="true"
+            className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </div>
 
       {isDesktop && isOpen && (
-        <div className="absolute right-0 z-40 mt-1.5 w-80 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+        <div
+          className={`absolute right-0 z-40 w-80 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900 ${
+            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          }`}
+        >
           {renderPanelContent()}
         </div>
       )}

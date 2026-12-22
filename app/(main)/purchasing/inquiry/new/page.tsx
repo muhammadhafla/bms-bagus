@@ -8,31 +8,38 @@ import { toast } from 'sonner';
 import {
   IconAlertTriangle,
   IconArrowLeft,
+  IconArrowsSort,
   IconBrandWhatsapp,
   IconCheck,
   IconCopy,
   IconDeviceFloppy,
   IconFileTypePdf,
   IconHistory,
+  IconNote,
   IconPlus,
+  IconRestore,
+  IconSearch,
   IconTrash,
+  IconX,
 } from '@tabler/icons-react';
 import {
   AmbientLayout,
   Badge,
   Button,
   CheckboxInput,
+  ConfirmDialog,
+  DateInput,
   Modal,
   PageLoadingSpinner,
   SelectInput,
   TextInput,
-  TextareaInput,
 } from '@/components/ui';
 import { RoleGuard } from '@/components/role';
 import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
 import { PurchaseHistoryModal } from '@/components/inventory/PurchaseHistoryModal';
 import { InquirySupplierPicker } from '@/components/purchasing/InquirySupplierPicker';
 import { InquiryBulkActionBar } from '@/components/purchasing/InquiryBulkActionBar';
+import { QtyDraftInput } from '@/components/purchasing/QtyDraftInput';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { useSuppliers } from '@/lib/hooks/useSuppliers';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
@@ -45,7 +52,9 @@ import { formatCurrency, formatDateForInputWIB } from '@/lib/utils';
 import {
   buildInquiryWhatsAppMessage,
   buildInquiryWhatsAppUrl,
+  computeDraftGroupSummary,
   groupDraftRowsBySupplier,
+  isDraftRowRefStale,
   pickRecommendedSupplier,
 } from '@/lib/utils/inquiry';
 import type { InventoryItem } from '@/types/inventory';
@@ -57,8 +66,28 @@ import {
   type SupplierInquiry,
 } from '@/types/inquiry';
 
+const DRAFT_STORAGE_KEY = 'bms_inquiry_new_draft_v1';
+
+type RowFilterMode = 'all' | 'unassigned' | 'compared';
+
+interface StoredDraftPayload {
+  gudangId?: string;
+  tanggal?: string;
+  catatan?: string;
+  rows: InquiryDraftRow[];
+}
+
 function createRowKey(prefix: string) {
   return `${prefix}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function clearStoredDraft() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // Abaikan jika sessionStorage tidak tersedia
+  }
 }
 
 function InquiryNewContent() {
@@ -87,7 +116,13 @@ function InquiryNewContent() {
   const [catatan, setCatatan] = useState('');
   const [rows, setRows] = useState<InquiryDraftRow[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [expandedNoteKeys, setExpandedNoteKeys] = useState<Set<string>>(new Set());
   const [loadingSource, setLoadingSource] = useState(false);
+
+  const [rowSearch, setRowSearch] = useState('');
+  const [rowFilterMode, setRowFilterMode] = useState<RowFilterMode>('all');
+  const [restoredFromStorage, setRestoredFromStorage] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   const [showNewFreeItemModal, setShowNewFreeItemModal] = useState(false);
   const [freeNama, setFreeNama] = useState('');
@@ -100,6 +135,7 @@ function InquiryNewContent() {
   const [createdBatch, setCreatedBatch] = useState<SupplierInquiry[] | null>(null);
   const { submitting, runWithLock } = useSubmitLock();
   const autoLoadDoneRef = useRef(false);
+  const draftHydratedRef = useRef(false);
 
   useEffect(() => {
     if (gudangId) return;
@@ -117,8 +153,10 @@ function InquiryNewContent() {
   const effectiveGudangId = isAdminOrFinance ? gudangId || null : userGudangId;
 
   const hydrateInventoryRows = useCallback(
-    async (inventoryItems: Array<Partial<InventoryItem> & { id: string; nama_barang: string }>) => {
-      if (inventoryItems.length === 0) return;
+    async (
+      inventoryItems: Array<Partial<InventoryItem> & { id: string; nama_barang: string }>,
+    ): Promise<{ addedCount: number; skippedCount: number }> => {
+      if (inventoryItems.length === 0) return { addedCount: 0, skippedCount: 0 };
       const ids = inventoryItems.map((i) => i.id);
 
       const [histRes, activeRes] = await Promise.all([
@@ -138,12 +176,21 @@ function InquiryNewContent() {
         activeByInv.set(a.inventory_id, a);
       }
 
+      let addedCount = 0;
+      let skippedCount = 0;
+
       setRows((prev) => {
         const existingInvIds = new Set(prev.map((r) => r.inventory_id).filter(Boolean));
         const additions: InquiryDraftRow[] = [];
 
         for (const item of inventoryItems) {
-          if (existingInvIds.has(item.id)) continue;
+          if (existingInvIds.has(item.id)) {
+            skippedCount += 1;
+            continue;
+          }
+          existingInvIds.add(item.id);
+          addedCount += 1;
+
           const hist = historyByInv.get(item.id) || [];
           const rec = hist.find((h) => h.is_recommended) || pickRecommendedSupplier(hist, 180);
           const stok = item.stok !== null && item.stok !== undefined ? Number(item.stok) : null;
@@ -177,6 +224,8 @@ function InquiryNewContent() {
 
         return [...prev, ...additions];
       });
+
+      return { addedCount, skippedCount };
     },
     [effectiveGudangId],
   );
@@ -199,8 +248,14 @@ function InquiryNewContent() {
         return;
       }
 
-      await hydrateInventoryRows(data as any[]);
-      toast.success(`${data.length} barang stok menipis dimuat.`);
+      const { addedCount, skippedCount } = await hydrateInventoryRows(data as any[]);
+      if (addedCount === 0 && skippedCount > 0) {
+        toast.info(`Semua ${skippedCount} barang stok menipis sudah ada di daftar.`);
+      } else if (skippedCount > 0) {
+        toast.success(`${addedCount} barang baru ditambahkan (${skippedCount} sudah ada di daftar).`);
+      } else {
+        toast.success(`${addedCount} barang stok menipis dimuat.`);
+      }
     } finally {
       setLoadingSource(false);
     }
@@ -230,7 +285,7 @@ function InquiryNewContent() {
     [hydrateInventoryRows],
   );
 
-  // Auto-load dari query params (?source=low-stock | ?addItemIds=... | ?handoff=1)
+  // Auto-load dari query params (?source=low-stock | ?addItemIds=... | ?handoff=1) atau pulihkan auto-draft lokal
   useEffect(() => {
     if (autoLoadDoneRef.current) return;
     const source = searchParams.get('source');
@@ -239,9 +294,11 @@ function InquiryNewContent() {
 
     if (source === 'low-stock') {
       autoLoadDoneRef.current = true;
+      draftHydratedRef.current = true;
       void handleLoadLowStock();
     } else if (handoffFlag === '1' && typeof window !== 'undefined') {
       autoLoadDoneRef.current = true;
+      draftHydratedRef.current = true;
       try {
         const raw = window.sessionStorage.getItem(INQUIRY_HANDOFF_STORAGE_KEY);
         window.sessionStorage.removeItem(INQUIRY_HANDOFF_STORAGE_KEY);
@@ -254,10 +311,63 @@ function InquiryNewContent() {
       }
     } else if (addItemIdsParam) {
       autoLoadDoneRef.current = true;
-      const ids = addItemIdsParam.split(',').map((s) => s.trim()).filter(Boolean);
+      draftHydratedRef.current = true;
+      const ids = addItemIdsParam
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       if (ids.length > 0) void loadSpecificItemIds(ids);
+    } else if (typeof window !== 'undefined') {
+      autoLoadDoneRef.current = true;
+      try {
+        const raw = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as StoredDraftPayload;
+          if (Array.isArray(parsed.rows) && parsed.rows.length > 0) {
+            setRows(parsed.rows);
+            if (parsed.gudangId && isAdminOrFinance) setGudangId(parsed.gudangId);
+            if (parsed.tanggal) setTanggal(parsed.tanggal);
+            if (typeof parsed.catatan === 'string') setCatatan(parsed.catatan);
+            setRestoredFromStorage(true);
+          }
+        }
+      } catch {
+        clearStoredDraft();
+      } finally {
+        draftHydratedRef.current = true;
+      }
     }
-  }, [searchParams, handleLoadLowStock, loadSpecificItemIds]);
+  }, [searchParams, handleLoadLowStock, loadSpecificItemIds, isAdminOrFinance]);
+
+  // Simpan auto-draft ke sessionStorage agar perubahan 25+ baris aman dari refresh tidak sengaja
+  useEffect(() => {
+    if (!draftHydratedRef.current || typeof window === 'undefined' || createdBatch) return;
+    try {
+      if (rows.length === 0 && !catatan.trim()) {
+        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        return;
+      }
+      const payload: StoredDraftPayload = {
+        gudangId: isAdminOrFinance ? gudangId : undefined,
+        tanggal,
+        catatan,
+        rows,
+      };
+      window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Abaikan quota error
+    }
+  }, [rows, gudangId, tanggal, catatan, isAdminOrFinance, createdBatch]);
+
+  // Peringatan sebelum menutup tab jika ada draft belum tersimpan
+  useEffect(() => {
+    if (rows.length === 0 || createdBatch) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [rows.length, createdBatch]);
 
   const handleBarcodeSelect = useCallback(
     async (item: InventoryItem) => {
@@ -275,22 +385,27 @@ function InquiryNewContent() {
       toast.error('Nama barang wajib diisi');
       return;
     }
+    const newKey = createRowKey('new');
+    const trimmedNote = freeNote.trim();
     setRows((prev) => [
       ...prev,
       {
-        rowKey: createRowKey('new'),
+        rowKey: newKey,
         inventory_id: null,
         kode_barcode: freeBarcode.trim() || null,
         nama_barang: freeNama.trim(),
         unit: freeUnit.trim() || 'pcs',
         qty_minta: Math.max(1, Number(freeQty) || 1),
         harga_referensi: null,
-        catatan_item: freeNote.trim(),
+        catatan_item: trimmedNote,
         supplierIds: [],
         history: [],
         activeRef: null,
       },
     ]);
+    if (trimmedNote) {
+      setExpandedNoteKeys((prev) => new Set(prev).add(newKey));
+    }
     setFreeNama('');
     setFreeBarcode('');
     setFreeUnit('pcs');
@@ -311,16 +426,38 @@ function InquiryNewContent() {
   }, [suppliers, rows]);
 
   const groups = useMemo(() => groupDraftRowsBySupplier(rows), [rows]);
+  const summary = useMemo(() => computeDraftGroupSummary(rows, groups), [rows, groups]);
   const isSingleNamedSupplier = groups.length === 1 && groups[0].supplierId !== null;
 
-  const allChecked = rows.length > 0 && selectedKeys.size === rows.length;
+  const filteredRows = useMemo(() => {
+    const q = rowSearch.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (rowFilterMode === 'unassigned' && row.supplierIds.length > 0) return false;
+      if (rowFilterMode === 'compared' && row.supplierIds.length <= 1) return false;
+      if (q) {
+        const matchName = row.nama_barang.toLowerCase().includes(q);
+        const matchBarcode = (row.kode_barcode || '').toLowerCase().includes(q);
+        const matchSupplier = row.supplierIds.some((id) =>
+          (supplierNameMap.get(id) || '').toLowerCase().includes(q),
+        );
+        if (!matchName && !matchBarcode && !matchSupplier) return false;
+      }
+      return true;
+    });
+  }, [rows, rowFilterMode, rowSearch, supplierNameMap]);
 
-  const toggleAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedKeys(new Set(rows.map((r) => r.rowKey)));
-    } else {
-      setSelectedKeys(new Set());
-    }
+  const allVisibleChecked =
+    filteredRows.length > 0 && filteredRows.every((r) => selectedKeys.has(r.rowKey));
+
+  const toggleAllVisible = (checked: boolean) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      for (const r of filteredRows) {
+        if (checked) next.add(r.rowKey);
+        else next.delete(r.rowKey);
+      }
+      return next;
+    });
   };
 
   const toggleRow = (rowKey: string, checked: boolean) => {
@@ -330,6 +467,65 @@ function InquiryNewContent() {
       else next.delete(rowKey);
       return next;
     });
+  };
+
+  const handleSortBySupplier = () => {
+    setRows((prev) => {
+      const sorted = [...prev].sort((a, b) => {
+        const aName =
+          a.supplierIds.length > 0
+            ? (supplierNameMap.get(a.supplierIds[0]) || 'ZZZ').toLowerCase()
+            : '~~~~';
+        const bName =
+          b.supplierIds.length > 0
+            ? (supplierNameMap.get(b.supplierIds[0]) || 'ZZZ').toLowerCase()
+            : '~~~~';
+        const cmp = aName.localeCompare(bName);
+        if (cmp !== 0) return cmp;
+        return a.nama_barang.localeCompare(b.nama_barang);
+      });
+      return sorted;
+    });
+    toast.success('Baris diurutkan berdasarkan supplier.');
+  };
+
+  const handleFillQtyFromHistory = () => {
+    let updatedCount = 0;
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.qty_minta !== 1 || row.history.length === 0) return row;
+        const primary =
+          (row.supplierIds[0]
+            ? row.history.find((h) => h.supplier_id === row.supplierIds[0])
+            : undefined) ||
+          row.history.find((h) => h.is_recommended) ||
+          row.history[0];
+        const lastQty = primary ? Number(primary.last_qty) : 0;
+        if (lastQty > 1) {
+          updatedCount += 1;
+          return { ...row, qty_minta: lastQty };
+        }
+        return row;
+      }),
+    );
+
+    if (updatedCount > 0) {
+      toast.success(`Qty diisi dari riwayat terakhir untuk ${updatedCount} barang.`);
+    } else {
+      toast.info('Tidak ada baris dengan qty 1 yang memiliki riwayat pembelian > 1.');
+    }
+  };
+
+  const handleClearDraft = () => {
+    setRows([]);
+    setSelectedKeys(new Set());
+    setExpandedNoteKeys(new Set());
+    setCatatan('');
+    setRowSearch('');
+    setRowFilterMode('all');
+    setRestoredFromStorage(false);
+    clearStoredDraft();
+    toast.success('Draft lokal dibersihkan.');
   };
 
   const handleSave = async (openWaIfSingle = false) => {
@@ -350,6 +546,8 @@ function InquiryNewContent() {
         return;
       }
 
+      clearStoredDraft();
+      setRestoredFromStorage(false);
       await invalidateInquiryMutation(queryClient);
       const savedList = res.data;
 
@@ -381,9 +579,8 @@ function InquiryNewContent() {
         return;
       }
 
-      // >1 draft terbentuk: tampilkan panel "Draft Siap Dikirim" langsung di 1 layar
       setCreatedBatch(savedList);
-      toast.success(`${savedList.length} draft inquiry berhasil dibuat dalam 1 grup perbandingan.`);
+      toast.success(`${savedList.length} draft inquiry berhasil dibuat dalam 1 grup.`);
     });
   };
 
@@ -418,69 +615,119 @@ function InquiryNewContent() {
     }
   };
 
+  const handleBackClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (rows.length > 0 && !createdBatch) {
+      e.preventDefault();
+      setShowLeaveConfirm(true);
+    }
+  };
+
+  const historyEligibleCount = useMemo(
+    () =>
+      rows.filter((r) => {
+        if (r.qty_minta !== 1 || r.history.length === 0) return false;
+        const primary =
+          (r.supplierIds[0]
+            ? r.history.find((h) => h.supplier_id === r.supplierIds[0])
+            : undefined) ||
+          r.history.find((h) => h.is_recommended) ||
+          r.history[0];
+        return Boolean(primary && Number(primary.last_qty) > 1);
+      }).length,
+    [rows],
+  );
+
   return (
     <AmbientLayout>
-      <div className="mx-auto max-w-7xl space-y-4 px-4 py-5 pb-28 sm:px-6 lg:pb-8">
+      <div className="w-full space-y-4 pb-24 lg:pb-6">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               href="/purchasing/inquiry"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+              onClick={handleBackClick}
+              className="focus-visible:ring-brand-500 flex h-9 w-9 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
               aria-label="Kembali ke daftar inquiry"
             >
-              <IconArrowLeft size={18} />
+              <IconArrowLeft size={18} aria-hidden="true" />
             </Link>
             <div>
               <h1 className="text-lg font-bold text-neutral-900 sm:text-xl dark:text-white">
                 Buat Inquiry Supplier
               </h1>
-              <p className="text-xs text-neutral-500">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
                 1 barang bisa dikirim ke 1 atau beberapa supplier sekaligus untuk perbandingan harga.
               </p>
             </div>
           </div>
+
+          {restoredFromStorage && rows.length > 0 && (
+            <div className="flex items-center gap-2 rounded-xl border border-accent-indigo-200 bg-accent-indigo-50/70 px-3 py-1.5 text-xs text-accent-indigo-800 dark:border-accent-indigo-800/70 dark:bg-accent-indigo-950/40 dark:text-accent-indigo-200">
+              <IconRestore size={15} aria-hidden="true" />
+              <span>Draft lokal dipulihkan</span>
+              <button
+                type="button"
+                onClick={handleClearDraft}
+                className="font-semibold underline hover:text-accent-indigo-950 dark:hover:text-white"
+              >
+                Bersihkan
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Main Workspace */}
           <div className="space-y-3 lg:col-span-8 xl:col-span-9">
-            {/* Toolbar */}
+            {/* Toolbar (All controls aligned to h-[42px]) */}
             <div className="rounded-2xl border border-neutral-200 bg-white p-3.5 dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
                 <div className="sm:col-span-4">
+                  <label className="mb-1 block text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
+                    Gudang Tujuan
+                  </label>
                   <SelectInput
-                    label="Gudang Tujuan"
+                    inputSize="sm"
+                    ariaLabel="Gudang Tujuan"
                     value={effectiveGudangId || ''}
                     onChange={(val) => setGudangId(val || '')}
                     options={gudangOptions}
                     disabled={!isAdminOrFinance}
                     placeholder="Pilih cabang tujuan"
+                    triggerClassName="h-[42px] min-h-[42px] py-0 px-3.5 text-sm"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <TextInput
-                    label="Tanggal"
-                    type="date"
+                  <label
+                    htmlFor="inquiry-tanggal"
+                    className="mb-1 block text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400"
+                  >
+                    Tanggal
+                  </label>
+                  <DateInput
+                    id="inquiry-tanggal"
                     value={tanggal}
-                    onChange={(e) => setTanggal(e.target.value)}
+                    onChange={(val) => setTanggal(val)}
+                    className="h-[42px] border py-0 text-sm"
                   />
                 </div>
-                <div className="flex items-end gap-2 sm:col-span-5">
+                <div className="flex gap-2 sm:col-span-5">
                   <Button
                     variant="secondary"
+                    size="sm"
                     loading={loadingSource}
-                    leftIcon={<IconAlertTriangle size={16} />}
+                    leftIcon={<IconAlertTriangle size={16} aria-hidden="true" />}
                     onClick={handleLoadLowStock}
-                    className="flex-1 whitespace-nowrap"
+                    className="h-[42px] min-h-[42px] flex-1 whitespace-nowrap"
                   >
                     Tarik Stok Menipis
                   </Button>
                   <Button
                     variant="secondary"
-                    leftIcon={<IconPlus size={16} />}
+                    size="sm"
+                    leftIcon={<IconPlus size={16} aria-hidden="true" />}
                     onClick={() => setShowNewFreeItemModal(true)}
-                    className="whitespace-nowrap"
+                    className="h-[42px] min-h-[42px] whitespace-nowrap"
                   >
                     Barang Baru
                   </Button>
@@ -525,6 +772,12 @@ function InquiryNewContent() {
                 );
                 toast.success('Supplier pembanding ditambahkan.');
               }}
+              onSetQty={(qty) => {
+                setRows((prev) =>
+                  prev.map((r) => (selectedKeys.has(r.rowKey) ? { ...r, qty_minta: qty } : r)),
+                );
+                toast.success(`Qty ${selectedKeys.size} baris diubah menjadi ${qty}.`);
+              }}
               onRemoveSelected={() => {
                 setRows((prev) => prev.filter((r) => !selectedKeys.has(r.rowKey)));
                 setSelectedKeys(new Set());
@@ -545,12 +798,117 @@ function InquiryNewContent() {
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                  <div className="hidden grid-cols-12 items-center gap-3 bg-neutral-50 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase sm:grid dark:bg-neutral-800/60">
+                <>
+                  {/* Mini Filter Bar Lokal */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 px-3.5 py-2.5 dark:border-neutral-800">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative">
+                        <IconSearch
+                          size={14}
+                          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-neutral-400"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="text"
+                          value={rowSearch}
+                          onChange={(e) => setRowSearch(e.target.value)}
+                          aria-label="Filter baris draft"
+                          placeholder="Cari di daftar..."
+                          className="h-8 w-44 rounded-lg border border-neutral-200 bg-neutral-50 pr-7 pl-8 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-white"
+                        />
+                        {rowSearch && (
+                          <button
+                            type="button"
+                            aria-label="Hapus filter daftar"
+                            onClick={() => setRowSearch('')}
+                            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+                          >
+                            <IconX size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={rowFilterMode === 'all'}
+                          onClick={() => setRowFilterMode('all')}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            rowFilterMode === 'all'
+                              ? 'border-brand-500 bg-brand-50 text-brand-700 dark:border-brand-400 dark:bg-brand-950/50 dark:text-brand-300'
+                              : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800'
+                          }`}
+                        >
+                          Semua ({rows.length})
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={rowFilterMode === 'unassigned'}
+                          onClick={() =>
+                            setRowFilterMode((prev) =>
+                              prev === 'unassigned' ? 'all' : 'unassigned',
+                            )
+                          }
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            rowFilterMode === 'unassigned'
+                              ? 'border-accent-amber-500 bg-accent-amber-100 text-accent-amber-900 dark:border-accent-amber-400 dark:bg-accent-amber-950/50 dark:text-accent-amber-200'
+                              : summary.unassignedRowCount > 0
+                                ? 'border-accent-amber-300 bg-accent-amber-50/70 text-accent-amber-800 hover:bg-accent-amber-100/70 dark:border-accent-amber-800 dark:bg-accent-amber-950/30 dark:text-accent-amber-300'
+                                : 'border-neutral-200 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800'
+                          }`}
+                        >
+                          Belum Ada Supplier ({summary.unassignedRowCount})
+                        </button>
+                        {summary.comparedRowCount > 0 && (
+                          <button
+                            type="button"
+                            aria-pressed={rowFilterMode === 'compared'}
+                            onClick={() =>
+                              setRowFilterMode((prev) =>
+                                prev === 'compared' ? 'all' : 'compared',
+                              )
+                            }
+                            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              rowFilterMode === 'compared'
+                                ? 'border-accent-indigo-500 bg-accent-indigo-100 text-accent-indigo-900 dark:border-accent-indigo-400 dark:bg-accent-indigo-950/50 dark:text-accent-indigo-200'
+                                : 'border-accent-indigo-200 text-accent-indigo-700 hover:bg-accent-indigo-50 dark:border-accent-indigo-800 dark:text-accent-indigo-300'
+                            }`}
+                          >
+                            Dibandingkan ({summary.comparedRowCount})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {historyEligibleCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleFillQtyFromHistory}
+                          className="focus-visible:ring-brand-500 inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                        >
+                          <IconHistory size={13} aria-hidden="true" />
+                          <span>Isi Qty Riwayat ({historyEligibleCount})</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleSortBySupplier}
+                        className="focus-visible:ring-brand-500 inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                      >
+                        <IconArrowsSort size={13} aria-hidden="true" />
+                        <span>Urutkan Supplier</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Column Header */}
+                  <div className="hidden grid-cols-12 items-center gap-3 bg-neutral-50 px-4 py-2 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase sm:grid dark:bg-neutral-800/60">
                     <div className="col-span-5 flex items-center gap-2.5">
                       <CheckboxInput
-                        checked={allChecked}
-                        onChange={(checked) => toggleAll(checked)}
+                        aria-label="Pilih semua baris"
+                        checked={allVisibleChecked}
+                        onChange={(checked) => toggleAllVisible(checked)}
                       />
                       <span>Barang</span>
                     </div>
@@ -559,152 +917,208 @@ function InquiryNewContent() {
                     <div className="col-span-1 text-right">Aksi</div>
                   </div>
 
-                  {rows.map((row) => (
-                    <div
-                      key={row.rowKey}
-                      className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-12 sm:items-start"
-                    >
-                      <div className="flex items-start gap-2.5 sm:col-span-5">
-                        <div className="pt-0.5">
-                          <CheckboxInput
-                            checked={selectedKeys.has(row.rowKey)}
-                            onChange={(checked) => toggleRow(row.rowKey, checked)}
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-semibold text-neutral-900 dark:text-white">
-                              {row.nama_barang}
-                            </span>
-                            {!row.inventory_id && (
-                              <Badge variant="info" size="sm">
-                                Baru
-                              </Badge>
-                            )}
-                            {row.activeRef && row.activeRef.active_count > 0 && (
-                              <Badge
-                                variant="warning"
-                                size="sm"
-                                title={`Aktif di: ${row.activeRef.nomor_inquiries.join(', ')}`}
-                              >
-                                Ada Inquiry Aktif ({row.activeRef.active_count})
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-[11px] text-neutral-500">
-                            {row.stok !== null && row.stok !== undefined && (
-                              <span>
-                                Stok: <strong>{row.stok}</strong>
-                                {row.minimum_stock !== null && row.minimum_stock !== undefined
-                                  ? ` / ${row.minimum_stock}`
-                                  : ''}
-                              </span>
-                            )}
-                            {row.harga_referensi !== null && (
-                              <span>Ref: {formatCurrency(row.harga_referensi)}</span>
-                            )}
-                            {row.kode_barcode && <span className="font-mono">{row.kode_barcode}</span>}
-                          </div>
-                          <input
-                            type="text"
-                            value={row.catatan_item}
-                            onChange={(e) =>
-                              setRows((prev) =>
-                                prev.map((r) =>
-                                  r.rowKey === row.rowKey
-                                    ? { ...r, catatan_item: e.target.value }
-                                    : r,
-                                ),
-                              )
-                            }
-                            placeholder="Catatan opsional item (mis. kemasan dus / varian)"
-                            className="mt-1.5 w-full rounded-lg border border-transparent bg-neutral-50 px-2 py-1 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-brand-400 focus:bg-white focus:outline-none dark:bg-neutral-800/60 dark:text-neutral-200 dark:focus:bg-neutral-900"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 pl-7 sm:col-span-2 sm:pl-0">
-                        <input
-                          type="number"
-                          min={1}
-                          step="any"
-                          value={row.qty_minta}
-                          onChange={(e) => {
-                            const val = Math.max(1, Number(e.target.value) || 1);
-                            setRows((prev) =>
-                              prev.map((r) =>
-                                r.rowKey === row.rowKey ? { ...r, qty_minta: val } : r,
-                              ),
-                            );
-                          }}
-                          className="w-20 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-right text-sm font-semibold text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                        />
-                        <span className="text-xs text-neutral-500">{row.unit}</span>
-                      </div>
-
-                      <div className="pl-7 sm:col-span-4 sm:pl-0">
-                        <InquirySupplierPicker
-                          selectedIds={row.supplierIds}
-                          history={row.history}
-                          allSuppliers={suppliers}
-                          onChange={(nextIds) =>
-                            setRows((prev) =>
-                              prev.map((r) =>
-                                r.rowKey === row.rowKey ? { ...r, supplierIds: nextIds } : r,
-                              ),
-                            )
-                          }
-                          onOpenHistory={
-                            row.inventory_id
-                              ? () =>
-                                  setHistoryTarget({
-                                    id: row.inventory_id!,
-                                    name: row.nama_barang,
-                                  })
-                              : undefined
-                          }
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-end gap-1 sm:col-span-1">
-                        {row.inventory_id && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setHistoryTarget({ id: row.inventory_id!, name: row.nama_barang })
-                            }
-                            className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-white"
-                            title="Riwayat Harga Beli"
-                          >
-                            <IconHistory size={16} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRows((prev) => prev.filter((r) => r.rowKey !== row.rowKey));
-                            setSelectedKeys((prev) => {
-                              const next = new Set(prev);
-                              next.delete(row.rowKey);
-                              return next;
-                            });
-                          }}
-                          className="rounded-lg p-1.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                          title="Hapus baris"
-                        >
-                          <IconTrash size={16} />
-                        </button>
-                      </div>
+                  {/* Rows */}
+                  {filteredRows.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-xs text-neutral-500">
+                      Tidak ada baris yang cocok dengan filter lokal.{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRowSearch('');
+                          setRowFilterMode('all');
+                        }}
+                        className="font-semibold text-brand-600 underline dark:text-brand-400"
+                      >
+                        Tampilkan semua
+                      </button>
                     </div>
-                  ))}
-                </div>
+                  ) : (
+                    <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                      {filteredRows.map((row) => {
+                        const isUnassigned = row.supplierIds.length === 0;
+                        const isRefStale = isDraftRowRefStale(row);
+                        const noteOpen =
+                          expandedNoteKeys.has(row.rowKey) || row.catatan_item.trim().length > 0;
+
+                        return (
+                          <div
+                            key={row.rowKey}
+                            className={`grid grid-cols-1 gap-2.5 px-4 py-2.5 transition-colors sm:grid-cols-12 sm:items-center ${
+                              isUnassigned
+                                ? 'border-l-2 border-l-accent-amber-400 bg-accent-amber-50/20 dark:bg-accent-amber-950/10'
+                                : 'hover:bg-neutral-50/60 dark:hover:bg-neutral-800/30'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5 sm:col-span-5">
+                              <div className="pt-0.5">
+                                <CheckboxInput
+                                  aria-label={`Pilih ${row.nama_barang}`}
+                                  checked={selectedKeys.has(row.rowKey)}
+                                  onChange={(checked) => toggleRow(row.rowKey, checked)}
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-sm font-semibold text-neutral-900 dark:text-white">
+                                    {row.nama_barang}
+                                  </span>
+                                  {!row.inventory_id && (
+                                    <Badge variant="info" size="sm">
+                                      Baru
+                                    </Badge>
+                                  )}
+                                  {row.activeRef && row.activeRef.active_count > 0 && (
+                                    <Badge
+                                      variant="warning"
+                                      size="sm"
+                                      title={`Aktif di: ${row.activeRef.nomor_inquiries.join(', ')}`}
+                                    >
+                                      Aktif ({row.activeRef.active_count})
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-neutral-500">
+                                  {row.stok !== null && row.stok !== undefined && (
+                                    <span>
+                                      Stok: <strong>{row.stok}</strong>
+                                      {row.minimum_stock !== null && row.minimum_stock !== undefined
+                                        ? ` / ${row.minimum_stock}`
+                                        : ''}
+                                    </span>
+                                  )}
+                                  {row.harga_referensi !== null && (
+                                    <span
+                                      className={
+                                        isRefStale
+                                          ? 'font-medium text-accent-amber-700 dark:text-accent-amber-400'
+                                          : ''
+                                      }
+                                    >
+                                      Ref: {formatCurrency(row.harga_referensi)}
+                                      {isRefStale ? ' · Lama' : ''}
+                                    </span>
+                                  )}
+                                  {row.kode_barcode && (
+                                    <span className="font-mono">{row.kode_barcode}</span>
+                                  )}
+                                  {!noteOpen && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedNoteKeys((prev) => new Set(prev).add(row.rowKey))
+                                      }
+                                      className="inline-flex items-center gap-0.5 font-medium text-neutral-400 transition-colors hover:text-brand-600 dark:hover:text-brand-400"
+                                    >
+                                      <IconNote size={12} aria-hidden="true" />
+                                      <span>+ Catatan</span>
+                                    </button>
+                                  )}
+                                </div>
+
+                                {noteOpen && (
+                                  <input
+                                    type="text"
+                                    value={row.catatan_item}
+                                    aria-label={`Catatan untuk ${row.nama_barang}`}
+                                    onChange={(e) =>
+                                      setRows((prev) =>
+                                        prev.map((r) =>
+                                          r.rowKey === row.rowKey
+                                            ? { ...r, catatan_item: e.target.value }
+                                            : r,
+                                        ),
+                                      )
+                                    }
+                                    placeholder="Catatan opsional (kemasan dus / varian)"
+                                    className="mt-1.5 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-brand-400 focus:bg-white focus:outline-none dark:border-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200 dark:focus:bg-neutral-900"
+                                  />
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 pl-7 sm:col-span-2 sm:pl-0">
+                              <QtyDraftInput
+                                value={row.qty_minta}
+                                ariaLabel={`Qty minta untuk ${row.nama_barang}`}
+                                onChange={(val) =>
+                                  setRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey ? { ...r, qty_minta: val } : r,
+                                    ),
+                                  )
+                                }
+                              />
+                              <span className="text-xs text-neutral-500">{row.unit}</span>
+                            </div>
+
+                            <div className="pl-7 sm:col-span-4 sm:pl-0">
+                              <InquirySupplierPicker
+                                selectedIds={row.supplierIds}
+                                history={row.history}
+                                allSuppliers={suppliers}
+                                onChange={(nextIds) =>
+                                  setRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey ? { ...r, supplierIds: nextIds } : r,
+                                    ),
+                                  )
+                                }
+                                onOpenHistory={
+                                  row.inventory_id
+                                    ? () =>
+                                        setHistoryTarget({
+                                          id: row.inventory_id!,
+                                          name: row.nama_barang,
+                                        })
+                                    : undefined
+                                }
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-end gap-1 sm:col-span-1">
+                              {row.inventory_id && (
+                                <button
+                                  type="button"
+                                  aria-label={`Riwayat harga ${row.nama_barang}`}
+                                  onClick={() =>
+                                    setHistoryTarget({ id: row.inventory_id!, name: row.nama_barang })
+                                  }
+                                  className="focus-visible:ring-brand-500 rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-neutral-800 dark:hover:text-white"
+                                  title="Riwayat Harga Beli"
+                                >
+                                  <IconHistory size={16} aria-hidden="true" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Hapus ${row.nama_barang}`}
+                                onClick={() => {
+                                  setRows((prev) => prev.filter((r) => r.rowKey !== row.rowKey));
+                                  setSelectedKeys((prev) => {
+                                    const next = new Set(prev);
+                                    next.delete(row.rowKey);
+                                    return next;
+                                  });
+                                }}
+                                className="focus-visible:ring-brand-500 rounded-lg p-1.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-rose-950/40"
+                                title="Hapus baris"
+                              >
+                                <IconTrash size={16} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
 
           {/* Right Preview Panel */}
           <div className="lg:col-span-4 xl:col-span-3">
-            <div className="sticky top-20 space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="sticky top-4 space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-neutral-900 dark:text-white">
                   Preview Draft ({groups.length})
@@ -714,10 +1128,23 @@ function InquiryNewContent() {
                 </Badge>
               </div>
 
-              {groups.length > 1 && (
-                <div className="rounded-xl bg-indigo-50 px-3 py-2 text-[11px] text-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200">
-                  Seluruh draft akan diikat dalam <strong>1 grup perbandingan</strong> agar mudah
-                  dibandingkan berdampingan.
+              {(summary.comparedRowCount > 0 || summary.unassignedRowCount > 0) && (
+                <div className="space-y-1.5">
+                  {summary.comparedRowCount > 0 && (
+                    <div className="rounded-xl bg-accent-indigo-50 px-3 py-2 text-[11px] text-accent-indigo-800 dark:bg-accent-indigo-950/40 dark:text-accent-indigo-200">
+                      <strong>{summary.comparedRowCount} barang</strong> dibandingkan ke &gt;1
+                      supplier (diikat dalam 1 grup perbandingan).
+                    </div>
+                  )}
+                  {summary.unassignedRowCount > 0 && (
+                    <div className="flex items-center gap-1.5 rounded-xl bg-accent-amber-50 px-3 py-2 text-[11px] text-accent-amber-800 dark:bg-accent-amber-950/40 dark:text-accent-amber-200">
+                      <IconAlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+                      <span>
+                        <strong>{summary.unassignedRowCount} barang</strong> belum dipilih supplier
+                        (masuk Daftar Umum).
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -726,41 +1153,87 @@ function InquiryNewContent() {
                   Belum ada grup draft. Tambahkan barang untuk melihat pembagian per supplier.
                 </p>
               ) : (
-                <div className="max-h-60 space-y-2 overflow-y-auto">
+                <div className="max-h-[42vh] space-y-1.5 overflow-y-auto pr-0.5">
                   {groups.map((g) => {
-                    const label = g.supplierId
-                      ? supplierNameMap.get(g.supplierId) || 'Supplier'
-                      : 'Daftar Umum';
+                    const key = g.supplierId ?? '__UMUM__';
+                    const isUmum = g.supplierId === null;
+                    const label = isUmum
+                      ? 'Daftar Umum'
+                      : supplierNameMap.get(g.supplierId!) || 'Supplier';
+                    const groupEstimate = summary.estimatedTotalByKey[key] ?? 0;
+
                     return (
                       <div
-                        key={g.supplierId ?? '__UMUM__'}
-                        className="flex items-center justify-between rounded-xl border border-neutral-100 bg-neutral-50 px-3 py-2 text-xs dark:border-neutral-800 dark:bg-neutral-800/60"
+                        key={key}
+                        className={`rounded-xl border px-3 py-2 text-xs ${
+                          isUmum
+                            ? 'border-accent-amber-200 bg-accent-amber-50/60 dark:border-accent-amber-800/60 dark:bg-accent-amber-950/30'
+                            : 'border-neutral-100 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-800/60'
+                        }`}
                       >
-                        <span className="truncate font-semibold text-neutral-800 dark:text-neutral-200">
-                          {label}
-                        </span>
-                        <Badge variant={g.supplierId ? 'info' : 'default'} size="sm">
-                          {g.items.length} item
-                        </Badge>
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`truncate font-semibold ${
+                              isUmum
+                                ? 'text-accent-amber-900 dark:text-accent-amber-200'
+                                : 'text-neutral-800 dark:text-neutral-200'
+                            }`}
+                          >
+                            {label}
+                          </span>
+                          <Badge variant={isUmum ? 'warning' : 'info'} size="sm">
+                            {g.items.length} item
+                          </Badge>
+                        </div>
+                        {groupEstimate > 0 && (
+                          <div className="mt-1 text-[11px] font-medium tabular-nums text-neutral-500 dark:text-neutral-400">
+                            Est. {formatCurrency(groupEstimate)}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               )}
 
-              <TextareaInput
-                label="Catatan Umum (opsional)"
-                rows={2}
-                value={catatan}
-                onChange={(e) => setCatatan(e.target.value)}
-                placeholder="Mis. kirim sebelum Jumat, include ongkir..."
-              />
+              {rows.length > 0 && (
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-800/40">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-neutral-600 dark:text-neutral-400">Estimasi Total</span>
+                    <span className="font-bold tabular-nums text-neutral-900 dark:text-white">
+                      {formatCurrency(summary.grandEstimatedTotal)}
+                    </span>
+                  </div>
+                  {summary.itemsWithoutRefCount > 0 && (
+                    <div className="mt-0.5 text-[10px] text-neutral-500">
+                      {summary.itemsWithoutRefCount} barang belum memiliki harga referensi
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="catatan-umum-inquiry"
+                  className="mb-1 block text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400"
+                >
+                  Catatan Umum (opsional)
+                </label>
+                <textarea
+                  id="catatan-umum-inquiry"
+                  rows={2}
+                  value={catatan}
+                  onChange={(e) => setCatatan(e.target.value)}
+                  placeholder="Mis. kirim sebelum Jumat, include ongkir..."
+                  className="w-full resize-none rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-500/20 focus:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:focus:bg-neutral-900"
+                />
+              </div>
 
               <div className="space-y-2 pt-1">
                 {isSingleNamedSupplier && (
                   <Button
                     className="w-full"
-                    leftIcon={<IconBrandWhatsapp size={17} />}
+                    leftIcon={<IconBrandWhatsapp size={17} aria-hidden="true" />}
                     loading={submitting}
                     disabled={groups.length === 0}
                     onClick={() => handleSave(true)}
@@ -771,7 +1244,7 @@ function InquiryNewContent() {
                 <Button
                   className="w-full"
                   variant={isSingleNamedSupplier ? 'secondary' : 'primary'}
-                  leftIcon={<IconDeviceFloppy size={17} />}
+                  leftIcon={<IconDeviceFloppy size={17} aria-hidden="true" />}
                   loading={submitting}
                   disabled={groups.length === 0}
                   onClick={() => handleSave(false)}
@@ -784,7 +1257,7 @@ function InquiryNewContent() {
         </div>
       </div>
 
-      {/* Add Free / New Item Modal (NO inventoryApi.create called here!) */}
+      {/* Add Free / New Item Modal */}
       <Modal
         isOpen={showNewFreeItemModal}
         onClose={() => setShowNewFreeItemModal(false)}
@@ -834,14 +1307,14 @@ function InquiryNewContent() {
             <Button variant="ghost" onClick={() => setShowNewFreeItemModal(false)}>
               Batal
             </Button>
-            <Button leftIcon={<IconPlus size={16} />} onClick={handleAddFreeItem}>
+            <Button leftIcon={<IconPlus size={16} aria-hidden="true" />} onClick={handleAddFreeItem}>
               Tambahkan
             </Button>
           </div>
         </div>
       </Modal>
 
-      {/* Post-save panel for >1 drafts so user can send WA/PDF without bouncing back to list */}
+      {/* Post-save panel for >1 drafts */}
       <Modal
         isOpen={Boolean(createdBatch)}
         onClose={() => {
@@ -880,7 +1353,7 @@ function InquiryNewContent() {
                     {inq.supplier_id && (
                       <Button
                         size="sm"
-                        leftIcon={<IconBrandWhatsapp size={14} />}
+                        leftIcon={<IconBrandWhatsapp size={14} aria-hidden="true" />}
                         onClick={() => handleOpenWaFromModal(inq)}
                       >
                         Buka WA
@@ -889,7 +1362,7 @@ function InquiryNewContent() {
                     <Button
                       size="sm"
                       variant="secondary"
-                      leftIcon={<IconFileTypePdf size={14} />}
+                      leftIcon={<IconFileTypePdf size={14} aria-hidden="true" />}
                       onClick={() =>
                         downloadOrShareFile(
                           `/api/export/purchasing/inquiry/${inq.id}`,
@@ -903,7 +1376,7 @@ function InquiryNewContent() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      leftIcon={<IconCopy size={14} />}
+                      leftIcon={<IconCopy size={14} aria-hidden="true" />}
                       onClick={async () => {
                         const msg = buildInquiryWhatsAppMessage(inq, inq.items || []);
                         await navigator.clipboard.writeText(msg);
@@ -918,14 +1391,11 @@ function InquiryNewContent() {
             })}
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button
-              variant="secondary"
-              onClick={() => router.push('/purchasing/inquiry')}
-            >
+            <Button variant="secondary" onClick={() => router.push('/purchasing/inquiry')}>
               Ke Daftar Inquiry
             </Button>
             <Button
-              leftIcon={<IconCheck size={16} />}
+              leftIcon={<IconCheck size={16} aria-hidden="true" />}
               onClick={() => {
                 if (createdBatch?.[0]) router.push(`/purchasing/inquiry/${createdBatch[0].id}`);
               }}
@@ -936,7 +1406,21 @@ function InquiryNewContent() {
         </div>
       </Modal>
 
-      {/* Existing PurchaseHistoryModal reused cleanly! */}
+      {/* Unsaved changes confirmation when leaving page */}
+      <ConfirmDialog
+        isOpen={showLeaveConfirm}
+        onCancel={() => setShowLeaveConfirm(false)}
+        onConfirm={() => {
+          setShowLeaveConfirm(false);
+          router.push('/purchasing/inquiry');
+        }}
+        title="Tinggalkan halaman?"
+        message={`Anda memiliki ${rows.length} baris draft yang belum disimpan. Draft akan dicadangkan sementara di tab ini.`}
+        confirmLabel="Tetap Keluar"
+        cancelLabel="Batal"
+      />
+
+      {/* Existing PurchaseHistoryModal */}
       <PurchaseHistoryModal
         isOpen={Boolean(historyTarget)}
         onClose={() => setHistoryTarget(null)}

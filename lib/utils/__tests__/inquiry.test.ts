@@ -5,11 +5,13 @@ import {
   buildInquiryWhatsAppMessage,
   buildInquiryWhatsAppUrl,
   buildOverdueCutoff,
+  computeDraftGroupSummary,
   getAutoSelectedConversionIds,
   getInquiryAgingDays,
   getInquiryAgingMeta,
   getInquiryItemProgress,
   groupDraftRowsBySupplier,
+  isDraftRowRefStale,
   isPriceStale,
   pickRecommendedSupplier,
 } from '../inquiry';
@@ -313,5 +315,62 @@ describe('inquiry helpers', () => {
       skipped: 0,
       unavailable: 1,
     });
+  });
+
+  it('computes draft group summary without double-counting compared items', () => {
+    const rows: InquiryDraftRow[] = [
+      {
+        rowKey: 'r1',
+        inventory_id: 'inv-1',
+        kode_barcode: '111',
+        nama_barang: 'Item A',
+        unit: 'pcs',
+        qty_minta: 2,
+        harga_referensi: 10000,
+        catatan_item: '',
+        supplierIds: ['sup-1', 'sup-2'], // compared -> 2 groups
+        history: [
+          {
+            inventory_id: 'inv-1',
+            supplier_id: 'sup-1',
+            supplier_nama: 'PT A',
+            supplier_kontak: null,
+            last_harga_final: 10000,
+            last_harga_beli: 10000,
+            last_tanggal: daysAgoIso(120),
+            last_qty: 10,
+            purchase_count: 1,
+            has_global_discount: false,
+            is_within_window: true,
+            is_recommended: true,
+          },
+        ],
+      },
+      {
+        rowKey: 'r2',
+        inventory_id: 'inv-2',
+        kode_barcode: '222',
+        nama_barang: 'Item B',
+        unit: 'pcs',
+        qty_minta: 3,
+        harga_referensi: null,
+        catatan_item: '',
+        supplierIds: [], // unassigned -> Daftar Umum
+        history: [],
+      },
+    ];
+    const groups = groupDraftRowsBySupplier(rows);
+    const summary = computeDraftGroupSummary(rows, groups);
+
+    expect(summary.grandEstimatedTotal).toBe(20000);
+    expect(summary.estimatedTotalByKey['sup-1']).toBe(20000);
+    expect(summary.estimatedTotalByKey['sup-2']).toBe(20000);
+    expect(summary.estimatedTotalByKey['__UMUM__']).toBe(0);
+    expect(summary.itemsWithoutRefCount).toBe(1);
+    expect(summary.unassignedRowCount).toBe(1);
+    expect(summary.comparedRowCount).toBe(1);
+
+    expect(isDraftRowRefStale(rows[0])).toBe(true);
+    expect(isDraftRowRefStale(rows[1])).toBe(false);
   });
 });

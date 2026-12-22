@@ -157,6 +157,83 @@ export function getInquiryItemProgress(
   return progress;
 }
 
+export interface DraftGroupSummary {
+  estimatedTotalByKey: Record<string, number>;
+  grandEstimatedTotal: number;
+  itemsWithoutRefCount: number;
+  unassignedRowCount: number;
+  comparedRowCount: number;
+}
+
+/**
+ * Menghitung ringkasan estimasi nilai & statistik pengelompokan untuk panel Preview Draft.
+ * `grandEstimatedTotal` dihitung per baris unik agar item yang dibandingkan ke >1 supplier tidak dihitung ganda.
+ */
+export function computeDraftGroupSummary(
+  rows: InquiryDraftRow[],
+  groups: InquiryGroupedDraft[],
+): DraftGroupSummary {
+  const estimatedTotalByKey: Record<string, number> = {};
+  let grandEstimatedTotal = 0;
+  let itemsWithoutRefCount = 0;
+  let unassignedRowCount = 0;
+  let comparedRowCount = 0;
+
+  for (const row of rows) {
+    if (!row.nama_barang.trim()) continue;
+    const uniqueSuppliers = Array.from(new Set(row.supplierIds.filter(Boolean)));
+    if (uniqueSuppliers.length === 0) unassignedRowCount += 1;
+    if (uniqueSuppliers.length > 1) comparedRowCount += 1;
+
+    const qty = Number(row.qty_minta) > 0 ? Number(row.qty_minta) : 1;
+    if (row.harga_referensi !== null && row.harga_referensi !== undefined && Number.isFinite(Number(row.harga_referensi))) {
+      grandEstimatedTotal += qty * Number(row.harga_referensi);
+    } else {
+      itemsWithoutRefCount += 1;
+    }
+  }
+
+  for (const group of groups) {
+    const key = group.supplierId ?? '__UMUM__';
+    let total = 0;
+    for (const item of group.items) {
+      if (
+        item.harga_referensi !== null &&
+        item.harga_referensi !== undefined &&
+        Number.isFinite(Number(item.harga_referensi))
+      ) {
+        const qty = Number(item.qty_minta) > 0 ? Number(item.qty_minta) : 1;
+        total += qty * Number(item.harga_referensi);
+      }
+    }
+    estimatedTotalByKey[key] = total;
+  }
+
+  return {
+    estimatedTotalByKey,
+    grandEstimatedTotal,
+    itemsWithoutRefCount,
+    unassignedRowCount,
+    comparedRowCount,
+  };
+}
+
+/**
+ * Mengecek apakah harga referensi pada baris draft berasal dari transaksi lama (> staleDays, default 90 hari).
+ */
+export function isDraftRowRefStale(row: InquiryDraftRow, staleDays = 90): boolean {
+  if (row.harga_referensi === null || row.harga_referensi === undefined) return false;
+  if (!row.history || row.history.length === 0) return false;
+  const matching = row.history.find(
+    (h) => Number(h.last_harga_final) === Number(row.harga_referensi),
+  );
+  if (!matching) {
+    const rec = row.history.find((h) => h.is_recommended) || row.history[0];
+    return isPriceStale(rec?.last_tanggal, staleDays);
+  }
+  return isPriceStale(matching.last_tanggal, staleDays);
+}
+
 /**
  * Menentukan apakah tanggal harga terakhir sudah dianggap lama (> staleDays, default 90 hari).
  */

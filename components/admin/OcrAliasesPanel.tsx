@@ -34,7 +34,11 @@ function formatDateId(iso: string): string {
   }
 }
 
-export function OcrAliasesPanel() {
+interface OcrAliasesPanelProps {
+  refreshTrigger?: number;
+}
+
+export function OcrAliasesPanel({ refreshTrigger = 0 }: OcrAliasesPanelProps) {
   const { data: suppliers = [] } = useSuppliers({ activeOnly: false });
   const [selectedSupplierId, setSelectedSupplierId] = useState('');
   const [search, setSearch] = useState('');
@@ -91,7 +95,7 @@ export function OcrAliasesPanel() {
 
   useEffect(() => {
     void loadAliases(selectedSupplierId);
-  }, [selectedSupplierId, loadAliases]);
+  }, [selectedSupplierId, loadAliases, refreshTrigger]);
 
   const supplierOptions = useMemo(
     () => [
@@ -241,12 +245,18 @@ export function OcrAliasesPanel() {
   };
 
   return (
-    <section className="space-y-4 rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6 dark:border-neutral-800 dark:bg-neutral-900">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section
+      aria-labelledby="ocr-aliases-heading"
+      className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6 dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-bold text-neutral-900 sm:text-lg dark:text-white">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <IconBook size={18} />
+          <h2
+            id="ocr-aliases-heading"
+            className="flex items-center gap-2.5 text-base font-bold text-neutral-900 dark:text-white"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              <IconBook size={18} stroke={1.75} />
             </span>
             Kamus Alias &amp; Aturan OCR Supplier
           </h2>
@@ -255,7 +265,7 @@ export function OcrAliasesPanel() {
             supplier lintas perangkat.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -303,7 +313,7 @@ export function OcrAliasesPanel() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari singkatan nota atau nama barang..."
             aria-label="Cari alias supplier"
-            className="w-full rounded-xl border border-neutral-300 bg-white py-2 pr-3 pl-9 text-xs text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+            className="focus-visible:border-brand-500 focus-visible:ring-brand-500/25 w-full rounded-xl border border-neutral-300 bg-white py-2 pr-3 pl-9 text-xs text-neutral-900 transition focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
           />
         </div>
       </div>
@@ -325,7 +335,7 @@ export function OcrAliasesPanel() {
               value={customNoteDraft}
               onChange={(e) => setCustomNoteDraft(e.target.value)}
               placeholder="Contoh: Qty stabilo hijau = diskon Rp 500/pcs, 1 kodi = 20 pcs"
-              className="flex-1 resize-none rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-emerald-800 dark:bg-neutral-950 dark:text-white"
+              className="focus-visible:border-brand-500 focus-visible:ring-brand-500/25 flex-1 resize-none rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs text-neutral-900 transition focus-visible:ring-2 focus-visible:outline-none dark:border-emerald-800 dark:bg-neutral-950 dark:text-white"
             />
             <Button
               type="button"
@@ -375,7 +385,7 @@ export function OcrAliasesPanel() {
               value={newRawAlias}
               onChange={(e) => setNewRawAlias(e.target.value)}
               placeholder="Mis. PPN STD H"
-              className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-xs focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+              className="focus-visible:border-brand-500 focus-visible:ring-brand-500/25 w-full rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-xs transition focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
             />
           </div>
           <div className="sm:col-span-4">
@@ -431,8 +441,24 @@ export function OcrAliasesPanel() {
             ) : filteredAliases.length === 0 ? (
               <tr>
                 <td colSpan={selectedSupplierId ? 5 : 6} className="px-3 py-6 text-center text-neutral-500">
-                  Belum ada alias supplier. Alias akan terpelajari otomatis saat staf mencocokkan
-                  barang di Scan Nota OCR.
+                  {search.trim() ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <span>Tidak ada alias yang cocok dengan pencarian &ldquo;{search.trim()}&rdquo;.</span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setSearch('')}
+                      >
+                        Reset Pencarian
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      Belum ada alias supplier. Alias akan terpelajari otomatis saat staf mencocokkan
+                      barang di Scan Nota OCR.
+                    </>
+                  )}
                 </td>
               </tr>
             ) : (
@@ -450,7 +476,7 @@ export function OcrAliasesPanel() {
                           value={editRawAlias}
                           onChange={(e) => setEditRawAlias(e.target.value)}
                           aria-label="Edit singkatan nota"
-                          className="w-full rounded-lg border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
+                          className="focus-visible:border-brand-500 focus-visible:ring-brand-500/25 w-full rounded-lg border border-neutral-300 bg-white px-2 py-1 text-xs focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-950"
                         />
                       ) : (
                         row.raw_alias
@@ -502,7 +528,7 @@ export function OcrAliasesPanel() {
                               disabled={savingAlias}
                               onClick={() => void handleSaveEdit()}
                               aria-label="Simpan perubahan alias"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                              className="focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
                             >
                               <IconCheck size={15} />
                             </button>
@@ -510,7 +536,7 @@ export function OcrAliasesPanel() {
                               type="button"
                               onClick={() => setEditingId(null)}
                               aria-label="Batal edit alias"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              className="focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-neutral-800"
                             >
                               <IconX size={15} />
                             </button>
@@ -521,7 +547,7 @@ export function OcrAliasesPanel() {
                               type="button"
                               onClick={() => handleStartEdit(row)}
                               aria-label={`Edit alias ${row.raw_alias}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-brand-600 dark:hover:bg-neutral-800"
+                              className="hover:text-brand-600 focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-neutral-800"
                             >
                               <IconEdit size={15} />
                             </button>
@@ -529,7 +555,7 @@ export function OcrAliasesPanel() {
                               type="button"
                               onClick={() => setDeletingAlias(row)}
                               aria-label={`Hapus alias ${row.raw_alias}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                              className="focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-rose-950/40"
                             >
                               <IconTrash size={15} />
                             </button>

@@ -5,6 +5,7 @@ import {
   IconActivity,
   IconAlertCircle,
   IconCheck,
+  IconChevronDown,
   IconClock,
   IconRefresh,
   IconTrash,
@@ -46,6 +47,8 @@ interface OcrLogsPanelProps {
   refreshTrigger?: number;
 }
 
+const NUMBER_FMT = new Intl.NumberFormat('id-ID');
+
 function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms} ms`;
   return `${(ms / 1000).toFixed(1)} s`;
@@ -77,21 +80,21 @@ function formatTimestampWib(iso: string): string {
 function statusBadge(status: OcrLogRow['status']) {
   if (status === 'success') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-        <IconCheck size={12} /> Berhasil
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+        <IconCheck size={12} stroke={2} /> Berhasil
       </span>
     );
   }
   if (status === 'timeout') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-        <IconClock size={12} /> Timeout
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+        <IconClock size={12} stroke={2} /> Timeout
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-      <IconAlertCircle size={12} /> Error
+    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+      <IconAlertCircle size={12} stroke={2} /> Error
     </span>
   );
 }
@@ -111,6 +114,8 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
   const [eventTypeFilter, setEventTypeFilter] = useState<'all' | 'scan' | 'test_connection'>('all');
   const [clearing, setClearing] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  const hasActiveFilter = statusFilter !== 'all' || eventTypeFilter !== 'all';
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -172,12 +177,13 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
   return (
     <section
       aria-labelledby="ocr-logs-heading"
-      className="space-y-4 rounded-3xl border border-white/40 bg-white/75 p-5 shadow-sm backdrop-blur-xl sm:p-6 dark:border-white/10 dark:bg-neutral-900/65"
+      className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6 dark:border-neutral-800 dark:bg-neutral-900"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-            <IconActivity size={19} stroke={1.8} />
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+            <IconActivity size={19} stroke={1.75} />
           </span>
           <div>
             <h2 id="ocr-logs-heading" className="text-base font-bold text-neutral-900 dark:text-white">
@@ -189,12 +195,12 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            leftIcon={<IconRefresh size={15} className={loading ? 'animate-spin' : ''} />}
+            leftIcon={<IconRefresh size={15} stroke={1.75} className={loading ? 'animate-spin' : ''} />}
             disabled={loading}
             onClick={() => void loadLogs()}
           >
@@ -204,9 +210,10 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
             type="button"
             variant="subtle"
             size="sm"
-            leftIcon={<IconTrash size={15} />}
+            leftIcon={<IconTrash size={15} stroke={1.75} />}
             disabled={clearing || loading}
             onClick={() => setShowClearConfirm(true)}
+            className="hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/30 dark:hover:text-rose-300"
           >
             Bersihkan &gt;30 Hari
           </Button>
@@ -214,73 +221,109 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
       </div>
 
       {/* Summary & Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-lg bg-neutral-100 px-2.5 py-1 font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+      <div className="flex flex-col gap-3 border-y border-neutral-200/80 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800">
+        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+          <span className="rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 font-semibold text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
             Total: {summary.total}
           </span>
-          <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+          <span className="rounded-lg border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300">
             Berhasil: {summary.success}
           </span>
-          <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+          <span className="rounded-lg border border-amber-200/80 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/50 dark:text-amber-300">
             Timeout: {summary.timeout}
           </span>
-          <span className="rounded-lg bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+          <span className="rounded-lg border border-rose-200/80 bg-rose-50 px-2.5 py-1 font-semibold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/50 dark:text-rose-300">
             Error: {summary.error}
           </span>
           {summary.total > 0 && (
-            <span className="rounded-lg bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+            <span className="rounded-lg border border-sky-200/80 bg-sky-50 px-2.5 py-1 font-semibold text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/50 dark:text-sky-300">
               Rata-rata: {formatDuration(summary.avgDurationMs)}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Filter status log OCR"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as 'all' | 'success' | 'timeout' | 'error')
-            }
-            className="rounded-xl border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
-          >
-            <option value="all">Semua Status</option>
-            <option value="success">Berhasil</option>
-            <option value="timeout">Timeout</option>
-            <option value="error">Error</option>
-          </select>
+        <search className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <select
+              aria-label="Filter status log OCR"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as 'all' | 'success' | 'timeout' | 'error')
+              }
+              className="focus-visible:border-brand-500 focus-visible:ring-brand-500/25 min-w-[140px] appearance-none rounded-xl border border-neutral-300 bg-white py-2 pr-8 pl-3 text-xs font-medium text-neutral-800 transition focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+            >
+              <option value="all">Semua Status</option>
+              <option value="success">Berhasil</option>
+              <option value="timeout">Timeout</option>
+              <option value="error">Error</option>
+            </select>
+            <IconChevronDown
+              size={14}
+              stroke={1.75}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-neutral-500 dark:text-neutral-400"
+            />
+          </div>
 
-          <select
-            aria-label="Filter jenis aktivitas OCR"
-            value={eventTypeFilter}
-            onChange={(e) =>
-              setEventTypeFilter(e.target.value as 'all' | 'scan' | 'test_connection')
-            }
-            className="rounded-xl border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
-          >
-            <option value="all">Semua Jenis</option>
-            <option value="scan">Scan Nota</option>
-            <option value="test_connection">Tes Koneksi</option>
-          </select>
-        </div>
+          <div className="relative">
+            <select
+              aria-label="Filter jenis aktivitas OCR"
+              value={eventTypeFilter}
+              onChange={(e) =>
+                setEventTypeFilter(e.target.value as 'all' | 'scan' | 'test_connection')
+              }
+              className="focus-visible:border-brand-500 focus-visible:ring-brand-500/25 min-w-[136px] appearance-none rounded-xl border border-neutral-300 bg-white py-2 pr-8 pl-3 text-xs font-medium text-neutral-800 transition focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+            >
+              <option value="all">Semua Jenis</option>
+              <option value="scan">Scan Nota</option>
+              <option value="test_connection">Tes Koneksi</option>
+            </select>
+            <IconChevronDown
+              size={14}
+              stroke={1.75}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-neutral-500 dark:text-neutral-400"
+            />
+          </div>
+        </search>
       </div>
 
       {error && (
-        <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
-          <IconAlertCircle size={16} className="mt-0.5 shrink-0" />
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200"
+        >
+          <IconAlertCircle size={16} stroke={1.75} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {loading ? (
-        <div className="space-y-2">
-          <div className="h-14 animate-pulse rounded-2xl bg-neutral-100 dark:bg-neutral-800" />
-          <div className="h-14 animate-pulse rounded-2xl bg-neutral-100 dark:bg-neutral-800" />
+        <div className="space-y-2.5" aria-busy="true" aria-label="Memuat log OCR">
+          <div className="h-[72px] animate-pulse rounded-xl bg-neutral-100 dark:bg-neutral-800" />
+          <div className="h-[72px] animate-pulse rounded-xl bg-neutral-100 dark:bg-neutral-800" />
+          <div className="h-[72px] animate-pulse rounded-xl bg-neutral-100 dark:bg-neutral-800" />
         </div>
       ) : logs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-neutral-300 p-8 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
-          Belum ada log OCR yang cocok dengan filter saat ini. Coba lakukan{' '}
-          <strong>Tes Koneksi Key</strong> atau <strong>Scan Nota (OCR)</strong>.
+        <div className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+          <p>
+            Belum ada log OCR yang cocok dengan filter saat ini. Coba lakukan{' '}
+            <strong>Tes Koneksi Key</strong> atau <strong>Scan Nota (OCR)</strong>.
+          </p>
+          {hasActiveFilter && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              onClick={() => {
+                setStatusFilter('all');
+                setEventTypeFilter('all');
+              }}
+            >
+              Reset Filter
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -298,30 +341,37 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
               typeof meta.candidatesTokenCount === 'number' ? meta.candidatesTokenCount : null;
             const thinkingFallback = meta.thinkingFallback === true;
 
+            const accentBorder =
+              row.status === 'success'
+                ? 'border-l-emerald-500'
+                : row.status === 'timeout'
+                  ? 'border-l-amber-500'
+                  : 'border-l-rose-500';
+
             return (
               <div
                 key={row.id}
-                className="space-y-1.5 rounded-2xl border border-neutral-200 bg-white/90 p-3.5 text-xs dark:border-neutral-800 dark:bg-neutral-950/70"
+                className={`space-y-2 rounded-xl border border-l-[3px] border-neutral-200 bg-neutral-50/40 p-3.5 text-xs transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950/50 dark:hover:bg-neutral-800/30 ${accentBorder}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     {statusBadge(row.status)}
-                    <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                    <span className="rounded-md bg-neutral-200/70 px-2 py-0.5 font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200">
                       {row.event_type === 'scan'
                         ? `Scan Nota${row.mode ? ` (${row.mode === 'accurate' ? 'Teliti' : 'Standar'})` : ''}`
                         : 'Tes Koneksi'}
                     </span>
-                    <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-100">
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
                       {row.model_used}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
-                    <span className="font-semibold tabular-nums text-neutral-700 dark:text-neutral-200">
+                  <div className="flex flex-wrap items-center gap-2.5 text-xs tabular-nums text-neutral-600 dark:text-neutral-400">
+                    <span className="font-bold text-neutral-800 dark:text-neutral-100">
                       {formatDuration(row.duration_ms)}
                     </span>
                     {row.http_status != null && (
-                      <span>
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                         HTTP {row.http_status}
                         {row.upstream_status != null && row.upstream_status !== row.http_status
                           ? ` (API ${row.upstream_status})`
@@ -332,41 +382,42 @@ export function OcrLogsPanel({ refreshTrigger = 0 }: OcrLogsPanelProps) {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                  <span>Oleh: {row.user_label}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                  <span>
+                    Oleh: <strong className="font-medium text-neutral-800 dark:text-neutral-200">{row.user_label}</strong>
+                  </span>
                   {row.event_type === 'scan' && row.image_count != null && (
-                    <span>
+                    <span className="tabular-nums">
                       {row.image_count} foto{sizeText ? ` · ${sizeText}` : ''}
                     </span>
                   )}
                   {row.item_count != null && (
-                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                    <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                       {row.item_count} item terbaca
                     </span>
                   )}
                   {(thinkingLevel || thinkingBudget != null) && (
-                    <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
-                      think:{' '}
-                      {thinkingLevel ?? `${thinkingBudget} tok`}
+                    <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
+                      think: {thinkingLevel ?? `${NUMBER_FMT.format(thinkingBudget ?? 0)} tok`}
                       {thinkingFallback ? ' (fallback)' : ''}
                     </span>
                   )}
                   {(thoughtsTokens != null || outputTokens != null) && (
-                    <span className="font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
-                      {outputTokens != null ? `out ${outputTokens}` : ''}
+                    <span className="font-mono text-[11px] tabular-nums text-neutral-600 dark:text-neutral-400">
+                      {outputTokens != null ? `out ${NUMBER_FMT.format(outputTokens)}` : ''}
                       {outputTokens != null && thoughtsTokens != null ? ' · ' : ''}
-                      {thoughtsTokens != null ? `reason ${thoughtsTokens}` : ''} tok
+                      {thoughtsTokens != null ? `reason ${NUMBER_FMT.format(thoughtsTokens)}` : ''} tok
                     </span>
                   )}
                   {row.error_code && (
-                    <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                    <span className="rounded bg-neutral-200/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200">
                       {row.error_code}
                     </span>
                   )}
                 </div>
 
                 {hasDetails && row.error_message && (
-                  <p className="rounded-xl bg-rose-50/80 px-2.5 py-1.5 font-mono text-[11px] break-words text-rose-800 dark:bg-rose-950/35 dark:text-rose-200">
+                  <p className="rounded-lg border border-rose-200/70 bg-rose-50/80 px-3 py-2 font-mono text-[11px] break-words text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/35 dark:text-rose-200">
                     {row.error_message}
                   </p>
                 )}

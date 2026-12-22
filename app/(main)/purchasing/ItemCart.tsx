@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   IconX,
-  IconCamera,
+  IconPackageImport,
+  IconFileImport,
   IconTrendingUp,
   IconTrendingDown,
   IconAlertTriangle,
@@ -29,6 +30,7 @@ interface ItemCartProps {
   onToggleSelectAll: () => void;
   removeItem: (id: string) => void;
   canViewHpp?: boolean;
+  onCsvFileSelected?: (file: File) => void;
 }
 
 export const ItemCart = React.memo(function ItemCart({
@@ -47,9 +49,11 @@ export const ItemCart = React.memo(function ItemCart({
   onToggleSelectAll,
   removeItem,
   canViewHpp = true,
+  onCsvFileSelected,
 }: ItemCartProps) {
   const [historyItem, setHistoryItem] = useState<{ id: string; name: string } | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const suppressBlurRef = useRef(false);
 
   const safeItems = Array.isArray(items) ? items : [];
@@ -68,10 +72,12 @@ export const ItemCart = React.memo(function ItemCart({
   }, [isIndeterminate]);
 
   if (safeItems.length === 0) {
+    const canImportCsv = Boolean(canViewHpp && onCsvFileSelected);
+
     return (
       <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-neutral-400">
         <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-[2rem] border-2 border-dashed border-neutral-200 bg-neutral-50/50 shadow-sm backdrop-blur-md sm:mb-6 sm:h-28 sm:w-28 dark:border-neutral-800 dark:bg-neutral-900/50">
-          <IconCamera className="h-10 w-10 text-neutral-400 sm:h-12 sm:w-12" stroke={1.5} />
+          <IconPackageImport className="h-10 w-10 text-neutral-400 sm:h-12 sm:w-12" stroke={1.5} />
         </div>
         <h3 className="mb-2 text-center text-lg font-bold text-neutral-700 sm:text-xl dark:text-neutral-200">
           Belum ada barang
@@ -79,6 +85,37 @@ export const ItemCart = React.memo(function ItemCart({
         <p className="max-w-xs text-center text-sm leading-relaxed text-neutral-500 sm:max-w-sm sm:text-base dark:text-neutral-400">
           Gunakan fitur pencarian atau scan barcode untuk mulai menambahkan barang masuk.
         </p>
+
+        {canImportCsv && (
+          <div className="mt-5 flex flex-col items-center gap-2">
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              aria-label="Pilih file CSV untuk diimpor"
+              onChange={(e) => {
+                const selectedFile = e.target.files?.[0];
+                e.target.value = '';
+                if (selectedFile) {
+                  onCsvFileSelected?.(selectedFile);
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => csvInputRef.current?.click()}
+              className="btn-press inline-flex items-center gap-2 rounded-xl border border-neutral-200 bg-white/90 px-4 py-2 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 dark:border-neutral-700 dark:bg-neutral-900/90 dark:text-neutral-200 dark:hover:border-brand-700 dark:hover:bg-brand-950/40 dark:hover:text-brand-300"
+            >
+              <IconFileImport size={18} stroke={1.75} />
+              <span>Pilih File CSV</span>
+            </button>
+            <p className="hidden text-xs text-neutral-400 lg:block dark:text-neutral-500">
+              atau tarik &amp; lepas file CSV ke area ini
+            </p>
+          </div>
+        )}
+
         <p className="mt-6 hidden rounded-xl border border-neutral-200/50 bg-neutral-100/80 px-4 py-2.5 text-xs text-neutral-400 sm:text-sm lg:block dark:border-neutral-800/50 dark:bg-neutral-900/80">
           <span className="font-semibold text-neutral-500 dark:text-neutral-300">Shortcut:</span>{' '}
           Tekan F2 (Qty), F3 (Harga Beli), F7 (Diskon), F4 (Harga Jual). Gunakan Enter, Tab, atau

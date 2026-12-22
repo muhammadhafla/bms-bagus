@@ -184,6 +184,9 @@ function PembelianPageContent() {
   }, [editIdParam, loadPembelian, reset]);
 
   const [showImportWizard, setShowImportWizard] = useState(false);
+  const [initialImportFile, setInitialImportFile] = useState<File | null>(null);
+  const [isCsvDragging, setIsCsvDragging] = useState(false);
+  const csvDragCounterRef = useRef(0);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const { submitting, runWithLock } = useSubmitLock();
@@ -626,6 +629,88 @@ function PembelianPageContent() {
     showBulkRemoveConfirm ||
     Boolean(confirmDiscontinuedItem);
 
+  const isCsvFile = useCallback((file: File) => {
+    const lowerName = file.name.toLowerCase();
+    return (
+      lowerName.endsWith('.csv') ||
+      file.type === 'text/csv' ||
+      file.type === 'application/csv'
+    );
+  }, []);
+
+  const hasDraggedFiles = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    return Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  }, []);
+
+  const handleOpenCsvFile = useCallback(
+    (selectedFile: File) => {
+      if (!canViewHpp) return;
+      if (!isCsvFile(selectedFile)) {
+        toast.error('Hanya file CSV (.csv) yang didukung');
+        return;
+      }
+      setInitialImportFile(selectedFile);
+      setShowImportWizard(true);
+    },
+    [canViewHpp, isCsvFile],
+  );
+
+  const handleTableDragEnter = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!canViewHpp || isAnyModalOpen || !hasDraggedFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      csvDragCounterRef.current += 1;
+      setIsCsvDragging(true);
+    },
+    [canViewHpp, isAnyModalOpen, hasDraggedFiles],
+  );
+
+  const handleTableDragOver = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!canViewHpp || isAnyModalOpen || !hasDraggedFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    },
+    [canViewHpp, isAnyModalOpen, hasDraggedFiles],
+  );
+
+  const handleTableDragLeave = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!canViewHpp || isAnyModalOpen || !hasDraggedFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      csvDragCounterRef.current = Math.max(0, csvDragCounterRef.current - 1);
+      if (csvDragCounterRef.current === 0) {
+        setIsCsvDragging(false);
+      }
+    },
+    [canViewHpp, isAnyModalOpen, hasDraggedFiles],
+  );
+
+  const handleTableDrop = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!canViewHpp || isAnyModalOpen) return;
+      if (!hasDraggedFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      csvDragCounterRef.current = 0;
+      setIsCsvDragging(false);
+
+      const droppedFiles = e.dataTransfer?.files;
+      if (!droppedFiles || droppedFiles.length === 0) return;
+      if (droppedFiles.length > 1) {
+        toast.error('Harap jatuhkan satu file CSV saja dalam satu waktu');
+        return;
+      }
+      handleOpenCsvFile(droppedFiles[0]);
+    },
+    [canViewHpp, isAnyModalOpen, hasDraggedFiles, handleOpenCsvFile],
+  );
+
   const canTransferLastPurchase = useMemo(() => {
     if (!lastSavedPurchase?.id) return false;
     return canUserTransferFromWarehouse({
@@ -887,14 +972,6 @@ function PembelianPageContent() {
                     }}
                     disabled={loading || submitting}
                   />
-                  <Button
-                    variant="secondary"
-                    onClick={() => setShowImportWizard(true)}
-                    className="flex w-[54px] shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white !p-0 shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
-                    title="Import CSV"
-                  >
-                    <IconFileImport size={22} className="text-neutral-600 dark:text-neutral-400" />
-                  </Button>
                 </div>
 
                 <div className="animate-fade-in-up hidden xl:block">
@@ -952,7 +1029,30 @@ function PembelianPageContent() {
             />
 
             {/* Main Table Area */}
-            <div className="shadow-elevated mb-6 flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
+            <div
+              onDragEnter={handleTableDragEnter}
+              onDragOver={handleTableDragOver}
+              onDragLeave={handleTableDragLeave}
+              onDrop={handleTableDrop}
+              className={`relative shadow-elevated mb-6 flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-3xl border bg-white/70 backdrop-blur-xl transition-colors lg:min-h-0 dark:bg-neutral-900/60 ${
+                isCsvDragging
+                  ? 'border-2 border-dashed border-brand-500'
+                  : 'border-white/40 dark:border-white/10'
+              }`}
+            >
+              {isCsvDragging && canViewHpp && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-3xl bg-brand-50/90 px-6 text-center backdrop-blur-sm dark:bg-brand-950/85">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-white text-brand-600 shadow-sm dark:bg-neutral-900 dark:text-brand-400">
+                    <IconFileImport size={30} stroke={1.75} />
+                  </div>
+                  <p className="text-lg font-bold text-brand-800 dark:text-brand-200">
+                    Lepaskan file CSV untuk mengimpor
+                  </p>
+                  <p className="max-w-sm text-sm text-brand-700/80 dark:text-brand-300/80">
+                    File akan dibuka di langkah pemetaan kolom sebelum dimasukkan ke keranjang.
+                  </p>
+                </div>
+              )}
               <ItemCart
                 items={items}
                 selectedIndex={selectedIndex}
@@ -969,6 +1069,7 @@ function PembelianPageContent() {
                 onToggleSelectAll={handleToggleSelectAll}
                 removeItem={removeItem}
                 canViewHpp={canViewHpp}
+                onCsvFileSelected={canViewHpp ? handleOpenCsvFile : undefined}
               />
             </div>
 
@@ -1026,8 +1127,10 @@ function PembelianPageContent() {
 
           <ImportCSVWizard
             open={showImportWizard}
+            initialFile={initialImportFile}
             onClose={() => {
               setShowImportWizard(false);
+              setInitialImportFile(null);
               focusInput();
             }}
             onComplete={(
@@ -1052,6 +1155,7 @@ function PembelianPageContent() {
                 );
               });
               setShowImportWizard(false);
+              setInitialImportFile(null);
               toast.success(`${importedItems.length} macam barang berhasil diimpor`);
               focusInput();
             }}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 
 import { IconUpload, IconArrowRight, IconCheck, IconX, IconAlertCircle } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
@@ -12,6 +12,7 @@ import { PriceInput } from '@/components/ui/PriceInput';
 
 interface ImportCSVWizardProps {
   open: boolean;
+  initialFile?: File | null;
   onClose: () => void;
   onComplete: (
     items: Array<{
@@ -22,13 +23,36 @@ interface ImportCSVWizardProps {
   ) => void;
 }
 
-export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSVWizardProps) {
+const isValidCsvFile = (file: File) => {
+  const lowerName = file.name.toLowerCase();
+  return (
+    lowerName.endsWith('.csv') || file.type === 'text/csv' || file.type === 'application/csv'
+  );
+};
+
+const findHeaderByPriority = (fields: string[], keywords: string[]) => {
+  const normalized = fields.map((field) => field.toLowerCase().trim());
+  for (const keyword of keywords) {
+    const idx = normalized.findIndex((x) => x.includes(keyword));
+    if (idx !== -1) return fields[idx];
+  }
+  return '';
+};
+
+export default function ImportCSVWizard({
+  open,
+  initialFile = null,
+  onClose,
+  onComplete,
+}: ImportCSVWizardProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [file, setFile] = useState<File | null>(null);
   const [headers, setHeaders] = useState<string[]>([]);
   const [rawParsedData, setRawParsedData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragCounterRef = useRef(0);
 
   // Mappings
   const [mapping, setMapping] = useState({
@@ -53,20 +77,80 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
   >({});
   const [categories, setCategories] = useState<{ id: string; nama: string }[]>([]);
 
-  useEffect(() => {
-    if (open) {
-      setStep(1);
-      setFile(null);
-      setHeaders([]);
-      setRawParsedData([]);
-      setMapping({ nama_barang: '', qty: '', harga_beli: '' });
-      setMappedData([]);
-      setExistingItems([]);
-      setMissingItems([]);
-      setNewItemsData({});
-      setError(null);
+  const processFile = useCallback(async (selectedFile: File, isCancelled?: () => boolean) => {
+    if (!isValidCsvFile(selectedFile)) {
+      setError('Hanya file CSV (.csv) yang didukung.');
+      return;
     }
-  }, [open]);
+
+    setFile(selectedFile);
+    setError(null);
+
+    const { default: Papa } = await import('papaparse');
+    if (isCancelled?.()) return;
+
+    Papa.parse(selectedFile, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (results) => {
+        if (isCancelled?.()) return;
+        if (results.meta.fields) {
+          setHeaders(results.meta.fields);
+
+          setMapping({
+            nama_barang: findHeaderByPriority(results.meta.fields, [
+              'nama_barang',
+              'nama barang',
+              'nama',
+              'item',
+              'barang',
+              'produk',
+            ]),
+            qty: findHeaderByPriority(results.meta.fields, ['qty', 'quantity', 'jumlah', 'jml']),
+            harga_beli: findHeaderByPriority(results.meta.fields, [
+              'harga_beli',
+              'harga beli',
+              'hpp',
+              'beli',
+              'cost',
+              'harga',
+              'price',
+            ]),
+          });
+        }
+        setRawParsedData(results.data);
+      },
+      error: (parseError) => {
+        if (isCancelled?.()) return;
+        setError(parseError.message);
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setStep(1);
+    setFile(null);
+    setHeaders([]);
+    setRawParsedData([]);
+    setMapping({ nama_barang: '', qty: '', harga_beli: '' });
+    setMappedData([]);
+    setExistingItems([]);
+    setMissingItems([]);
+    setNewItemsData({});
+    setError(null);
+    setIsDragging(false);
+    dragCounterRef.current = 0;
+
+    if (initialFile) {
+      void processFile(initialFile, () => cancelled);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, initialFile, processFile]);
 
   useEffect(() => {
     if (step === 3 && categories.length === 0) {
@@ -78,44 +162,50 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
+    e.target.value = '';
     if (!selectedFile) return;
-    setFile(selectedFile);
-    setError(null);
+    await processFile(selectedFile);
+  };
 
-    const { default: Papa } = await import('papaparse');
+  const handleDropZoneDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current += 1;
+    setIsDragging(true);
+  };
 
-    Papa.parse(selectedFile, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        if (results.meta.fields) {
-          setHeaders(results.meta.fields);
+  const handleDropZoneDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
 
-          // Auto-map if names match
-          const f = results.meta.fields.map((field) => field.toLowerCase());
-          setMapping({
-            nama_barang:
-              results.meta.fields[
-                f.findIndex((x) => x.includes('nama') || x.includes('item') || x.includes('barang'))
-              ] || '',
-            qty:
-              results.meta.fields[
-                f.findIndex(
-                  (x) => x.includes('qty') || x.includes('jumlah') || x.includes('quantity'),
-                )
-              ] || '',
-            harga_beli:
-              results.meta.fields[
-                f.findIndex((x) => x.includes('harga') || x.includes('price') || x.includes('cost'))
-              ] || '',
-          });
-        }
-        setRawParsedData(results.data);
-      },
-      error: (error) => {
-        setError(error.message);
-      },
-    });
+  const handleDropZoneDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDropZoneDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = 0;
+    setIsDragging(false);
+    const droppedFiles = e.dataTransfer?.files;
+    if (!droppedFiles || droppedFiles.length === 0) return;
+    if (droppedFiles.length > 1) {
+      setError('Harap jatuhkan satu file CSV saja dalam satu waktu.');
+      return;
+    }
+    await processFile(droppedFiles[0]);
   };
 
   const handleProcessMapping = () => {
@@ -306,10 +396,20 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
             {step === 1 && (
               <div className="animate-fade-in space-y-6">
                 {!file ? (
-                  <div className="relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-neutral-300 bg-neutral-50 p-10 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800/50 dark:hover:bg-neutral-800">
+                  <div
+                    onDragEnter={handleDropZoneDragEnter}
+                    onDragOver={handleDropZoneDragOver}
+                    onDragLeave={handleDropZoneDragLeave}
+                    onDrop={handleDropZoneDrop}
+                    className={`relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 transition-colors ${
+                      isDragging
+                        ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-950/40'
+                        : 'border-neutral-300 bg-neutral-50 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800/50 dark:hover:bg-neutral-800'
+                    }`}
+                  >
                     <input
                       type="file"
-                      accept=".csv"
+                      accept=".csv,text/csv"
                       className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                       onChange={handleFileUpload}
                     />
@@ -317,7 +417,7 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
                       <IconUpload size={28} />
                     </div>
                     <h3 className="text-lg font-semibold text-neutral-800 dark:text-neutral-200">
-                      Klik atau Drag & Drop file CSV
+                      {isDragging ? 'Lepaskan file CSV di sini' : 'Klik atau Drag & Drop file CSV'}
                     </h3>
                     <p className="mt-2 max-w-sm text-center text-sm text-neutral-500">
                       Pastikan file CSV Anda memiliki kolom untuk nama barang, jumlah (qty), dan
@@ -338,7 +438,17 @@ export default function ImportCSVWizard({ open, onClose, onComplete }: ImportCSV
                           </p>
                         </div>
                       </div>
-                      <Button variant="secondary" size="sm" onClick={() => setFile(null)}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setFile(null);
+                          setHeaders([]);
+                          setRawParsedData([]);
+                          setMapping({ nama_barang: '', qty: '', harga_beli: '' });
+                          setError(null);
+                        }}
+                      >
                         Ganti File
                       </Button>
                     </div>

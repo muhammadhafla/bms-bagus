@@ -53,6 +53,7 @@ export interface SelectInputProps {
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  triggerClassName?: string;
   usePortal?: boolean;
   onFocus?: React.FocusEventHandler<HTMLButtonElement>;
   onTriggerKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>, isOpen: boolean) => void;
@@ -80,6 +81,7 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
       required,
       disabled,
       className = '',
+      triggerClassName = '',
       usePortal = false,
       onFocus,
       onTriggerKeyDown,
@@ -371,7 +373,7 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
                 : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 hover:bg-neutral-100/50 focus:border-brand-500 focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.1)] dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700 dark:hover:bg-neutral-800/60 dark:focus:border-brand-400 dark:focus:bg-neutral-950'
             } text-neutral-900 dark:text-neutral-100 ${
               disabled ? 'cursor-not-allowed opacity-50' : ''
-            }`}
+            } ${triggerClassName}`}
           >
             {/* Selected Value Text & Optional Icon/Badge */}
             <div className="flex flex-1 items-center gap-2 overflow-hidden pr-2">

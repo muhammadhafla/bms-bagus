@@ -145,12 +145,22 @@ export interface InquiryPrefillPayload {
 
 export interface InquiryFilterOptions {
   status?: InquiryStatus | 'all';
+  statuses?: InquiryStatus[];
   supplierIds?: string[];
   gudangId?: string | 'all';
   search?: string;
+  startDate?: string;
+  endDate?: string;
+  overdueOnly?: boolean;
+  overdueDays?: number;
+  sortBy?: 'newest' | 'oldest';
   groupId?: string;
   page?: number;
   limit?: number;
+}
+
+export interface InquiryStatusCounts extends Record<InquiryStatus, number> {
+  overdue_sent: number;
 }
 
 export interface ConvertInquiryResult {

@@ -72,4 +72,86 @@ describe('supplierInquiryApi', () => {
     expect(res.data?.skipped_sibling_count).toBe(2);
     expect(res.data?.inquiry_status).toBe('partial');
   });
+
+  it('filters list with multi-status, date range, and expanded supplier/item search', async () => {
+    const chain: Record<string, any> = {};
+    for (const method of ['select', 'order', 'eq', 'in', 'gte', 'lte', 'or', 'ilike', 'limit']) {
+      chain[method] = vi.fn().mockReturnValue(chain);
+    }
+    chain.range = vi.fn().mockResolvedValue({ data: [], count: 0, error: null });
+
+    const supplierChain: Record<string, any> = {};
+    supplierChain.select = vi.fn().mockReturnValue(supplierChain);
+    supplierChain.ilike = vi.fn().mockReturnValue(supplierChain);
+    supplierChain.limit = vi.fn().mockResolvedValue({ data: [{ id: 'sup-99' }], error: null });
+
+    const itemChain: Record<string, any> = {};
+    itemChain.select = vi.fn().mockReturnValue(itemChain);
+    itemChain.ilike = vi.fn().mockReturnValue(itemChain);
+    itemChain.limit = vi.fn().mockResolvedValue({ data: [{ inquiry_id: 'inq-42' }], error: null });
+
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'supplier') return supplierChain as any;
+      if (table === 'supplier_inquiry_items') return itemChain as any;
+      return chain as any;
+    });
+
+    await supplierInquiryApi.list({
+      statuses: ['partial', 'converted'],
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      search: 'beras',
+      sortBy: 'oldest',
+    });
+
+    expect(chain.order).toHaveBeenCalledWith('tanggal', { ascending: true });
+    expect(chain.in).toHaveBeenCalledWith('status', ['partial', 'converted']);
+    expect(chain.gte).toHaveBeenCalledWith('tanggal', '2026-12-01');
+    expect(chain.lte).toHaveBeenCalledWith('tanggal', '2026-12-31');
+    expect(chain.or).toHaveBeenCalledWith(
+      'nomor_inquiry.ilike.%beras%,catatan.ilike.%beras%,supplier_id.in.(sup-99),id.in.(inq-42)',
+    );
+  });
+
+  it('applies overdue filter and counts overdue_sent inquiries', async () => {
+    const listChain: Record<string, any> = {};
+    for (const method of ['select', 'order', 'eq', 'or']) {
+      listChain[method] = vi.fn().mockReturnValue(listChain);
+    }
+    listChain.range = vi.fn().mockResolvedValue({ data: [], count: 0, error: null });
+
+    vi.mocked(supabase.from).mockReturnValueOnce(listChain as any);
+    await supplierInquiryApi.list({ overdueOnly: true, overdueDays: 3 });
+    expect(listChain.eq).toHaveBeenCalledWith('status', 'sent');
+    expect(listChain.or).toHaveBeenCalledWith(expect.stringContaining('sent_at.lte.'));
+
+    const oldDate = new Date();
+    oldDate.setUTCDate(oldDate.getUTCDate() - 6);
+    const recentDate = new Date();
+    recentDate.setUTCDate(recentDate.getUTCDate() - 1);
+
+    const countChain: Record<string, any> = {
+      select: vi.fn().mockResolvedValue({
+        data: [
+          { status: 'draft', sent_at: null, tanggal: oldDate.toISOString().slice(0, 10) },
+          { status: 'sent', sent_at: oldDate.toISOString(), tanggal: oldDate.toISOString().slice(0, 10) },
+          { status: 'sent', sent_at: recentDate.toISOString(), tanggal: recentDate.toISOString().slice(0, 10) },
+          { status: 'partial', sent_at: null, tanggal: recentDate.toISOString().slice(0, 10) },
+          { status: 'converted', sent_at: null, tanggal: recentDate.toISOString().slice(0, 10) },
+        ],
+        error: null,
+      }),
+    };
+    vi.mocked(supabase.from).mockReturnValueOnce(countChain as any);
+    const countsRes = await supplierInquiryApi.getStatusCounts('all');
+    expect(countsRes.data).toEqual({
+      draft: 1,
+      sent: 2,
+      quoted: 0,
+      partial: 1,
+      converted: 1,
+      cancelled: 0,
+      overdue_sent: 1,
+    });
+  });
 });

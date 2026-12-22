@@ -9,6 +9,7 @@ export interface TextInputProps extends React.InputHTMLAttributes<HTMLInputEleme
   icon?: React.ReactNode;
   rightElement?: React.ReactNode;
   inputSize?: 'sm' | 'md' | 'lg'; // Kept for backwards compatibility
+  inputVariant?: 'default' | 'toolbar';
 }
 
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
@@ -20,6 +21,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
       icon,
       rightElement,
       inputSize = 'md', // Not strictly used in floating label, but kept for interface compatibility
+      inputVariant = 'default',
       className = '',
       id,
       required,
@@ -35,11 +37,17 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
     // If a label is provided but no placeholder, use a space or the label itself.
     const actualPlaceholder = placeholder || label || ' ';
 
+    const isToolbar = inputVariant === 'toolbar';
+
     return (
-      <div className="w-full space-y-1.5">
+      <div className={isToolbar ? 'w-full' : 'w-full space-y-1.5'}>
         <div className="group relative w-full">
           {icon && (
-            <div className="group-focus-within:text-brand-500 pointer-events-none absolute top-1/2 left-4 z-10 -translate-y-1/2 text-neutral-400 transition-colors">
+            <div
+              className={`group-focus-within:text-brand-500 pointer-events-none absolute top-1/2 ${
+                isToolbar ? 'left-3.5' : 'left-4'
+              } z-10 -translate-y-1/2 text-neutral-400 transition-colors`}
+            >
               {icon}
             </div>
           )}
@@ -47,7 +55,11 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
           <input
             ref={ref}
             id={inputId}
-            className={`peer w-full ${icon ? 'pl-12' : 'pl-4'} ${rightElement ? 'pr-12' : 'pr-4'} ${label ? 'pt-6 pb-2' : 'py-3'} rounded-xl border-2 transition-all outline-none ${
+            className={`peer w-full ${
+              isToolbar
+                ? `${icon ? 'pl-10' : 'pl-3.5'} ${rightElement ? 'pr-9' : 'pr-3.5'} h-[42px] py-0 text-sm border`
+                : `${icon ? 'pl-12' : 'pl-4'} ${rightElement ? 'pr-12' : 'pr-4'} ${label ? 'pt-6 pb-2' : 'py-3'} border-2`
+            } rounded-xl transition-all outline-none ${
               error
                 ? 'border-accent-rose-400 focus:border-accent-rose-500 bg-accent-rose-50/30 focus:shadow-[0_0_0_4px_rgba(244,63,94,0.15)]'
                 : 'focus:border-brand-500 border-neutral-200 bg-neutral-50 focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.1)] dark:border-neutral-800 dark:bg-neutral-900 dark:focus:bg-neutral-950'

@@ -4,7 +4,11 @@ import {
   buildInquiryCsvPayload,
   buildInquiryWhatsAppMessage,
   buildInquiryWhatsAppUrl,
+  buildOverdueCutoff,
   getAutoSelectedConversionIds,
+  getInquiryAgingDays,
+  getInquiryAgingMeta,
+  getInquiryItemProgress,
   groupDraftRowsBySupplier,
   isPriceStale,
   pickRecommendedSupplier,
@@ -247,5 +251,67 @@ describe('inquiry helpers', () => {
     const csv = buildInquiryCsvPayload(inquiries[1], inquiries[1].items!);
     expect(csv.filename).toBe('Inquiry_INQ-202612-0002.csv');
     expect(csv.rows[0][6]).toBe(46500);
+  });
+
+  it('computes SLA aging days and severity only for sent inquiries', () => {
+    const now = new Date('2026-12-22T03:00:00Z'); // 10:00 WIB
+
+    expect(
+      getInquiryAgingDays({ status: 'draft', sent_at: null, tanggal: '2026-12-01' }, now),
+    ).toBeNull();
+
+    // 3 hari -> normal (no badge)
+    expect(
+      getInquiryAgingMeta(
+        { status: 'sent', sent_at: '2026-12-19T02:00:00Z', tanggal: '2026-12-10' },
+        now,
+      ),
+    ).toBeNull();
+
+    // 5 hari -> warning
+    expect(
+      getInquiryAgingMeta(
+        { status: 'sent', sent_at: '2026-12-17T02:00:00Z', tanggal: '2026-12-10' },
+        now,
+      ),
+    ).toEqual({ days: 5, severity: 'warning', label: 'Menunggu 5 hr' });
+
+    // Fallback ke tanggal saat sent_at null, 9 hari -> critical
+    expect(
+      getInquiryAgingMeta({ status: 'sent', sent_at: null, tanggal: '2026-12-13' }, now),
+    ).toEqual({ days: 9, severity: 'critical', label: 'Terlambat 9 hr' });
+
+    expect(buildOverdueCutoff(3, now)).toEqual({
+      cutoffDate: '2026-12-18',
+      cutoffIso: '2026-12-18T23:59:59.999+07:00',
+    });
+  });
+
+  it('summarizes item progress statuses accurately', () => {
+    expect(getInquiryItemProgress(undefined)).toEqual({
+      total: 0,
+      pending: 0,
+      quoted: 0,
+      converted: 0,
+      skipped: 0,
+      unavailable: 0,
+    });
+
+    expect(
+      getInquiryItemProgress([
+        { item_status: 'pending' },
+        { item_status: 'quoted' },
+        { item_status: 'quoted' },
+        { item_status: 'converted' },
+        { item_status: 'unavailable' },
+      ]),
+    ).toEqual({
+      total: 5,
+      pending: 1,
+      quoted: 2,
+      converted: 1,
+      skipped: 0,
+      unavailable: 1,
+    });
   });
 });

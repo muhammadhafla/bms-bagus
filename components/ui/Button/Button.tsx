@@ -5,7 +5,7 @@ import { IconLoader2 } from '@tabler/icons-react';
 
 import { useHaptic } from '@/hooks/useHaptic';
 
-type ButtonVariant =
+export type ButtonVariant =
   | 'primary'
   | 'secondary'
   | 'ghost'
@@ -14,7 +14,7 @@ type ButtonVariant =
   | 'warning'
   | 'success'
   | 'success-solid';
-type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -49,6 +49,34 @@ const sizeStyles: Record<ButtonSize, string> = {
   md: 'px-4 py-2 text-base min-h-[44px]',
   lg: 'px-6 py-2 text-lg min-h-[48px]',
 };
+
+/**
+ * Helper className tombol agar `<Link>` dapat bergaya identik tanpa nested `<Link><Button>`.
+ */
+export function getButtonClassName({
+  variant = 'primary',
+  size = 'md',
+  fullWidth = false,
+  disabled = false,
+  className = '',
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  fullWidth?: boolean;
+  disabled?: boolean;
+  className?: string;
+} = {}): string {
+  return [
+    'btn-press focus-visible:ring-brand-500 inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-neutral-900',
+    variantStyles[variant],
+    sizeStyles[size],
+    fullWidth && 'w-full',
+    disabled && 'cursor-not-allowed opacity-50',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
@@ -92,14 +120,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={isDisabled}
         onClick={handleClick}
-        className={[
-          'btn-press focus-visible:ring-brand-500 inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-neutral-900',
-          variantStyles[variant],
-          sizeStyles[size],
-          fullWidth && 'w-full',
-          isDisabled && 'cursor-not-allowed opacity-50',
+        className={getButtonClassName({
+          variant,
+          size,
+          fullWidth,
+          disabled: isDisabled,
           className,
-        ].join(' ')}
+        })}
         {...props}
       >
         {loading ? (

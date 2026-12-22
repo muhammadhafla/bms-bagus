@@ -38,8 +38,10 @@ export interface MultiSelectInputProps {
   mode?: FilterMode;
   maxVisibleBadges?: number;
   id?: string;
+  ariaLabel?: string;
   disabled?: boolean;
   className?: string;
+  triggerClassName?: string;
 }
 
 export function MultiSelectInput({
@@ -57,8 +59,10 @@ export function MultiSelectInput({
   mode = 'include',
   maxVisibleBadges = 2,
   id,
+  ariaLabel,
   disabled = false,
   className = '',
+  triggerClassName = '',
 }: MultiSelectInputProps) {
   const generatedId = useId();
   const inputId = id || generatedId;
@@ -310,6 +314,7 @@ export function MultiSelectInput({
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           aria-controls={isOpen ? `${inputId}-listbox` : undefined}
+          aria-label={!label ? ariaLabel : undefined}
           aria-labelledby={label ? `${inputId}-label` : undefined}
           aria-describedby={
             error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined
@@ -318,7 +323,7 @@ export function MultiSelectInput({
             isClearable ? 'pr-14' : 'pr-9'
           } ${triggerBorderClass} text-neutral-900 dark:text-neutral-100 ${
             disabled ? 'cursor-not-allowed opacity-50' : ''
-          }`}
+          } ${triggerClassName}`}
         >
           <div className="flex flex-1 flex-wrap items-center gap-1.5 overflow-hidden pr-1">
             {hasValues ? (

@@ -1,6 +1,11 @@
 import { supabase } from './client';
 import { safeQuery } from './utils';
 import { sanitizeSearchQuery } from '@/lib/utils';
+import {
+  buildOverdueCutoff,
+  getInquiryAgingDays,
+  INQUIRY_OVERDUE_WARNING_DAYS,
+} from '@/lib/utils/inquiry';
 import type { Database } from '@/types/supabase';
 import type {
   ActiveInquiryRef,
@@ -9,6 +14,7 @@ import type {
   InquiryGroupedDraft,
   InquiryItemStatus,
   InquiryStatus,
+  InquiryStatusCounts,
   ItemSupplierHistory,
   SupplierInquiry,
   SupplierInquiryItem,
@@ -56,11 +62,34 @@ export const supplierInquiryApi = {
             items:supplier_inquiry_items(id, nama_barang, item_status)
           `,
           { count: 'exact' },
-        )
-        .order('created_at', { ascending: false });
+        );
 
-      if (options.status && options.status !== 'all') {
+      if (options.sortBy === 'oldest') {
+        query = query
+          .order('tanggal', { ascending: true })
+          .order('created_at', { ascending: true });
+      } else {
+        query = query.order('created_at', { ascending: false });
+      }
+
+      if (options.overdueOnly) {
+        const overdueDays = options.overdueDays ?? INQUIRY_OVERDUE_WARNING_DAYS;
+        const { cutoffDate, cutoffIso } = buildOverdueCutoff(overdueDays);
+        query = query
+          .eq('status', 'sent')
+          .or(`sent_at.lte.${cutoffIso},and(sent_at.is.null,tanggal.lte.${cutoffDate})`);
+      } else if (options.statuses && options.statuses.length > 0) {
+        query = query.in('status', options.statuses);
+      } else if (options.status && options.status !== 'all') {
         query = query.eq('status', options.status);
+      }
+
+      if (options.startDate) {
+        query = query.gte('tanggal', options.startDate);
+      }
+
+      if (options.endDate) {
+        query = query.lte('tanggal', options.endDate);
       }
 
       if (options.supplierIds && options.supplierIds.length > 0) {
@@ -86,7 +115,39 @@ export const supplierInquiryApi = {
       if (options.search && options.search.trim()) {
         const clean = sanitizeSearchQuery(options.search);
         if (clean) {
-          query = query.or(`nomor_inquiry.ilike.%${clean}%,catatan.ilike.%${clean}%`);
+          const orClauses = [
+            `nomor_inquiry.ilike.%${clean}%`,
+            `catatan.ilike.%${clean}%`,
+          ];
+
+          const [supplierMatchRes, itemMatchRes] = await Promise.all([
+            supabase
+              .from('supplier')
+              .select('id')
+              .ilike('nama', `%${clean}%`)
+              .limit(100),
+            supabase
+              .from('supplier_inquiry_items')
+              .select('inquiry_id')
+              .ilike('nama_barang', `%${clean}%`)
+              .limit(100),
+          ]);
+
+          const matchedSupplierIds = Array.from(
+            new Set((supplierMatchRes.data || []).map((s) => s.id).filter(Boolean)),
+          );
+          if (matchedSupplierIds.length > 0) {
+            orClauses.push(`supplier_id.in.(${matchedSupplierIds.join(',')})`);
+          }
+
+          const matchedInquiryIds = Array.from(
+            new Set((itemMatchRes.data || []).map((it) => it.inquiry_id).filter(Boolean)),
+          );
+          if (matchedInquiryIds.length > 0) {
+            orClauses.push(`id.in.(${matchedInquiryIds.join(',')})`);
+          }
+
+          query = query.or(orClauses.join(','));
         }
       }
 
@@ -131,25 +192,36 @@ export const supplierInquiryApi = {
   },
 
   async getStatusCounts(gudangId?: string | null) {
-    return safeQuery<Record<InquiryStatus, number>>(async () => {
-      let query = supabase.from('supplier_inquiries').select('status');
+    return safeQuery<InquiryStatusCounts>(async () => {
+      let query = supabase.from('supplier_inquiries').select('status, sent_at, tanggal');
       if (gudangId && gudangId !== 'all') {
         query = query.eq('gudang_id', gudangId);
       }
       const res = await query;
       if (res.error) return { data: null, error: res.error as Error };
 
-      const counts: Record<InquiryStatus, number> = {
+      const counts: InquiryStatusCounts = {
         draft: 0,
         sent: 0,
         quoted: 0,
         partial: 0,
         converted: 0,
         cancelled: 0,
+        overdue_sent: 0,
       };
+      const now = new Date();
       for (const row of res.data || []) {
         const st = row.status as InquiryStatus;
         if (st in counts) counts[st] += 1;
+        if (st === 'sent') {
+          const agingDays = getInquiryAgingDays(
+            { status: st, sent_at: row.sent_at ?? null, tanggal: row.tanggal },
+            now,
+          );
+          if (agingDays !== null && agingDays > INQUIRY_OVERDUE_WARNING_DAYS) {
+            counts.overdue_sent += 1;
+          }
+        }
       }
       return { data: counts, error: null };
     });

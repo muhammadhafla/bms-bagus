@@ -17,7 +17,9 @@ export interface DateRangePickerProps {
   endDate: string;
   onChange: (start: string, end: string) => void;
   label?: string;
+  placeholder?: string;
   className?: string;
+  triggerClassName?: string;
   variant?: 'default' | 'floating';
 }
 
@@ -26,7 +28,9 @@ export function DateRangePicker({
   endDate,
   onChange,
   label,
+  placeholder = 'Semua Waktu',
   className = '',
+  triggerClassName = '',
   variant = 'default',
 }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -212,7 +216,7 @@ export function DateRangePicker({
         ? `Mulai: ${formatShortDate(startDate)}`
         : endDate
           ? `Sampai: ${formatShortDate(endDate)}`
-          : 'Semua Waktu';
+          : placeholder;
 
   const isFloating = variant === 'floating';
 
@@ -252,8 +256,8 @@ export function DateRangePicker({
         aria-label={label ? `${label}: ${displayValue}` : displayValue}
         className={
           isFloating
-            ? `peer flex w-full items-center gap-3 pr-4 pl-4 ${label ? 'pt-6 pb-2' : 'py-3'} focus:border-brand-500 rounded-xl border-2 border-neutral-200 bg-neutral-50 text-left transition-all outline-none focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.1)] dark:border-neutral-800 dark:bg-neutral-900 dark:focus:bg-neutral-950`
-            : `focus:ring-brand-500/50 flex w-full items-center justify-between gap-3 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-700 shadow-sm transition-colors hover:bg-neutral-50 focus:ring-2 focus:outline-none sm:w-auto dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800`
+            ? `peer flex w-full items-center gap-3 pr-4 pl-4 ${label ? 'pt-6 pb-2' : 'py-3'} focus:border-brand-500 rounded-xl border-2 border-neutral-200 bg-neutral-50 text-left transition-all outline-none focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.1)] dark:border-neutral-800 dark:bg-neutral-900 dark:focus:bg-neutral-950 ${triggerClassName}`
+            : `focus:ring-brand-500/50 flex w-full items-center justify-between gap-3 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-700 shadow-sm transition-colors hover:bg-neutral-50 focus:ring-2 focus:outline-none sm:w-auto dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 ${triggerClassName}`
         }
       >
         <div

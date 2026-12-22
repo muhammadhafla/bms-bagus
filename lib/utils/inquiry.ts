@@ -34,6 +34,129 @@ export const INQUIRY_ITEM_STATUS_META: Record<
   unavailable: { label: 'Kosong', variant: 'danger' },
 };
 
+export const INQUIRY_OVERDUE_WARNING_DAYS = 3;
+export const INQUIRY_OVERDUE_CRITICAL_DAYS = 7;
+
+export type InquiryAgingSeverity = 'normal' | 'warning' | 'critical';
+
+export interface InquiryAgingMeta {
+  days: number;
+  severity: InquiryAgingSeverity;
+  label: string;
+}
+
+export interface InquiryItemProgress {
+  total: number;
+  pending: number;
+  quoted: number;
+  converted: number;
+  skipped: number;
+  unavailable: number;
+}
+
+function parseDateToUtcDayMs(input: string | null | undefined): number | null {
+  if (!input) return null;
+  const datePart = input.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
+  const parsed = new Date(`${datePart}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.getTime();
+}
+
+function getTodayWibDateString(now: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return formatter.format(now);
+}
+
+/**
+ * Menghitung umur (hari) inquiry berstatus `sent` sejak `sent_at` (fallback `tanggal`)
+ * relatif terhadap tanggal WIB hari ini. Mengembalikan `null` untuk status selain `sent`.
+ */
+export function getInquiryAgingDays(
+  inquiry: Pick<SupplierInquiry, 'status' | 'sent_at' | 'tanggal'>,
+  now: Date = new Date(),
+): number | null {
+  if (inquiry.status !== 'sent') return null;
+  const startMs = parseDateToUtcDayMs(inquiry.sent_at || inquiry.tanggal);
+  const todayMs = parseDateToUtcDayMs(getTodayWibDateString(now));
+  if (startMs === null || todayMs === null) return null;
+  return Math.max(0, Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24)));
+}
+
+/**
+ * Menghasilkan metadata badge SLA aging untuk inquiry berstatus `sent`.
+ * - <= 3 hari: `normal` (tidak perlu badge peringatan)
+ * - 4..7 hari: `warning` (amber)
+ * - > 7 hari: `critical` (rose)
+ */
+export function getInquiryAgingMeta(
+  inquiry: Pick<SupplierInquiry, 'status' | 'sent_at' | 'tanggal'>,
+  now: Date = new Date(),
+): InquiryAgingMeta | null {
+  const days = getInquiryAgingDays(inquiry, now);
+  if (days === null || days <= INQUIRY_OVERDUE_WARNING_DAYS) return null;
+  if (days > INQUIRY_OVERDUE_CRITICAL_DAYS) {
+    return {
+      days,
+      severity: 'critical',
+      label: `Terlambat ${days} hr`,
+    };
+  }
+  return {
+    days,
+    severity: 'warning',
+    label: `Menunggu ${days} hr`,
+  };
+}
+
+/**
+ * Menghitung tanggal cutoff (YYYY-MM-DD WIB) & ISO timestamp untuk filter inquiry `sent` overdue.
+ */
+export function buildOverdueCutoff(
+  days: number = INQUIRY_OVERDUE_WARNING_DAYS,
+  now: Date = new Date(),
+): { cutoffDate: string; cutoffIso: string } {
+  const todayMs = parseDateToUtcDayMs(getTodayWibDateString(now)) ?? Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  // Strict > days: jika hari ini T dan days = 3, item dengan tanggal <= T - 4 sudah berumur >= 4 hari.
+  const cutoffDateMs = todayMs - (days + 1) * 24 * 60 * 60 * 1000;
+  const cutoffDate = new Date(cutoffDateMs).toISOString().slice(0, 10);
+  // Untuk sent_at (timestamptz), akhir hari WIB (23:59:59.999+07:00) pada cutoffDate.
+  const cutoffIso = `${cutoffDate}T23:59:59.999+07:00`;
+  return { cutoffDate, cutoffIso };
+}
+
+/**
+ * Ringkasan status item pada satu inquiry dari array `items` hasil query list.
+ */
+export function getInquiryItemProgress(
+  items: Pick<SupplierInquiryItem, 'item_status'>[] | undefined,
+): InquiryItemProgress {
+  const progress: InquiryItemProgress = {
+    total: 0,
+    pending: 0,
+    quoted: 0,
+    converted: 0,
+    skipped: 0,
+    unavailable: 0,
+  };
+  if (!items || items.length === 0) return progress;
+  for (const item of items) {
+    progress.total += 1;
+    if (item.item_status in progress) {
+      progress[item.item_status] += 1;
+    }
+  }
+  return progress;
+}
+
 /**
  * Menentukan apakah tanggal harga terakhir sudah dianggap lama (> staleDays, default 90 hari).
  */

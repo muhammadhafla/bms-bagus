@@ -1,4 +1,10 @@
-export { Button, default as ButtonDefault } from './Button/Button';
+export {
+  Button,
+  getButtonClassName,
+  type ButtonVariant,
+  type ButtonSize,
+  default as ButtonDefault,
+} from './Button/Button';
 export { Badge, default as BadgeDefault } from './Badge/Badge';
 export { Banner, default as BannerDefault } from './Banner/Banner';
 export {

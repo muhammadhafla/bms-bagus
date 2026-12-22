@@ -74,6 +74,7 @@ describe('Navigation & Sidebar Restructuring', () => {
     expect(allowedCommands).toContain('/members/tiers');
     expect(allowedCommands).toContain('/loyalty');
     expect(allowedCommands).toContain('/admin/wa-bridge');
+    expect(allowedCommands).toContain('/admin/ocr-settings');
     expect(allowedCommands).toContain('/warehouse/master');
     expect(allowedCommands).toContain('/inventory/kategori');
     expect(allowedCommands).toContain('/finance/ledger');
@@ -137,6 +138,21 @@ describe('Navigation & Sidebar Restructuring', () => {
     expect(getActiveSectionByPathname('/inventory/stock-opname/abc-123')).toBe('inventory');
     expect(getActiveSectionByPathname('/admin/payroll/gaji/emp-1')).toBe('finance');
     expect(getActiveSectionByPathname('/admin/wa-bridge')).toBe('settings');
+    expect(getActiveSectionByPathname('/admin/ocr-settings')).toBe('settings');
+  });
+
+  it('restricts /admin/ocr-settings strictly to admin inside settings section', () => {
+    const adminCmds = getFilteredCommands(adminPerms).map((c) => c.href);
+    const financeCmds = getFilteredCommands(financePerms).map((c) => c.href);
+    const kasirCmds = getFilteredCommands(kasirPerms).map((c) => c.href);
+    const ocrItem = APP_NAVIGATION_ITEMS.find((i) => i.href === '/admin/ocr-settings');
+
+    expect(ocrItem).toBeDefined();
+    expect(ocrItem?.section).toBe('settings');
+    expect(ocrItem?.showInSidebar).toBe(false);
+    expect(adminCmds).toContain('/admin/ocr-settings');
+    expect(financeCmds).not.toContain('/admin/ocr-settings');
+    expect(kasirCmds).not.toContain('/admin/ocr-settings');
   });
 
   it('hides ModuleTabs on detail pages and shows role-appropriate tabs on list pages', () => {

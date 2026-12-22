@@ -26,6 +26,7 @@ import {
   IconShieldLock,
   IconBrandWhatsapp,
   IconGift,
+  IconCamera,
 } from '@tabler/icons-react';
 
 export interface RolePermissions {
@@ -517,6 +518,19 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     showInSidebar: false,
     tabGroup: 'pengaturan',
     keywords: ['whatsapp', 'wa bridge', 'notifikasi wa', 'pesan otomatis', 'gateway'],
+    isAllowedForRole: (p) => p.isAdminUser,
+  },
+  {
+    id: 'nav-ocr-settings',
+    href: '/admin/ocr-settings',
+    title: 'Scan Nota (OCR)',
+    tabLabel: 'Scan Nota (OCR)',
+    subtitle: 'Konfigurasi API Key Gemini dan model OCR pembelian',
+    icon: IconCamera,
+    section: 'settings',
+    showInSidebar: false,
+    tabGroup: 'pengaturan',
+    keywords: ['ocr', 'scan nota', 'gemini', 'ai', 'api key', 'pembelian'],
     isAllowedForRole: (p) => p.isAdminUser,
   },
 ];

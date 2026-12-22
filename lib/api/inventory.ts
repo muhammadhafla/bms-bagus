@@ -131,6 +131,39 @@ export const inventoryApi = {
     });
   },
 
+  async getAllForMatching() {
+    return safeQuery<InventoryItem[]>(async () => {
+      const pageSize = 1000;
+      const allItems: InventoryItem[] = [];
+      let offset = 0;
+
+      while (true) {
+        const result = await supabase
+          .from('inventory')
+          .select(
+            'id, nama_barang, kode_barcode, harga_beli_terakhir, harga_jual, unit, is_discontinued, id_kategori:id_kategori(id, nama)',
+          )
+          .order('nama_barang')
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+
+        if (result.error) {
+          return { data: null, error: result.error as Error };
+        }
+
+        const batch = (result.data ?? []) as unknown as InventoryItem[];
+        allItems.push(...batch);
+
+        if (batch.length < pageSize) {
+          break;
+        }
+        offset += pageSize;
+      }
+
+      return { data: allItems, error: null };
+    });
+  },
+
   async getByIds(ids: string[]) {
     if (!ids || ids.length === 0) return { data: [], error: null };
     return safeQuery<InventoryItem[]>(async () => {

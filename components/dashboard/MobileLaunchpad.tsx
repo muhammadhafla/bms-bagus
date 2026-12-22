@@ -22,6 +22,7 @@ import {
   IconUserCheck,
   IconShieldLock,
   IconBrandWhatsapp,
+  IconCamera,
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -343,6 +344,13 @@ export function MobileLaunchpad({
       title: 'WhatsApp',
       icon: IconBrandWhatsapp,
       color: 'text-emerald-600',
+      bg: 'bg-neutral-100 dark:bg-neutral-800',
+    },
+    {
+      href: '/admin/ocr-settings',
+      title: 'OCR Nota',
+      icon: IconCamera,
+      color: 'text-brand-600',
       bg: 'bg-neutral-100 dark:bg-neutral-800',
     },
     {

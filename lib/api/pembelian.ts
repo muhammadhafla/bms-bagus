@@ -304,6 +304,51 @@ export const purchasesApi = {
 
     return { data: count ?? 0, error: null };
   },
+
+  getSupplierItemHints: async (supplierId: string, limit = 120): Promise<string[]> => {
+    if (!supplierId) return [];
+    try {
+      const { data: purchases, error: purchaseError } = await supabase
+        .from('pembelian')
+        .select('id')
+        .eq('supplier_id', supplierId)
+        .order('tanggal', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+      if (purchaseError || !purchases || purchases.length === 0) {
+        return [];
+      }
+
+      const purchaseIds = purchases.map((p) => p.id);
+      const { data: items, error: itemsError } = await supabase
+        .from('pembelian_items')
+        .select('nama_barang')
+        .in('pembelian_id', purchaseIds)
+        .limit(500);
+
+      if (itemsError || !items || items.length === 0) {
+        return [];
+      }
+
+      const seen = new Set<string>();
+      const hints: string[] = [];
+      for (const row of items) {
+        const name = String(row.nama_barang ?? '').trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        hints.push(name);
+        if (hints.length >= limit) break;
+      }
+
+      return hints;
+    } catch (err) {
+      console.error('Error loading supplier item hints:', err);
+      return [];
+    }
+  },
 };
 
 export const purchaseApi = {

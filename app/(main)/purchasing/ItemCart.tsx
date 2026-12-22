@@ -3,6 +3,7 @@ import {
   IconX,
   IconPackageImport,
   IconFileImport,
+  IconCamera,
   IconTrendingUp,
   IconTrendingDown,
   IconAlertTriangle,
@@ -31,6 +32,7 @@ interface ItemCartProps {
   removeItem: (id: string) => void;
   canViewHpp?: boolean;
   onCsvFileSelected?: (file: File) => void;
+  onOcrClick?: () => void;
 }
 
 export const ItemCart = React.memo(function ItemCart({
@@ -50,6 +52,7 @@ export const ItemCart = React.memo(function ItemCart({
   removeItem,
   canViewHpp = true,
   onCsvFileSelected,
+  onOcrClick,
 }: ItemCartProps) {
   const [historyItem, setHistoryItem] = useState<{ id: string; name: string } | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
@@ -73,6 +76,7 @@ export const ItemCart = React.memo(function ItemCart({
 
   if (safeItems.length === 0) {
     const canImportCsv = Boolean(canViewHpp && onCsvFileSelected);
+    const canScanOcr = Boolean(canViewHpp && onOcrClick);
 
     return (
       <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-neutral-400">
@@ -86,32 +90,48 @@ export const ItemCart = React.memo(function ItemCart({
           Gunakan fitur pencarian atau scan barcode untuk mulai menambahkan barang masuk.
         </p>
 
-        {canImportCsv && (
+        {(canImportCsv || canScanOcr) && (
           <div className="mt-5 flex flex-col items-center gap-2">
-            <input
-              ref={csvInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              className="hidden"
-              aria-label="Pilih file CSV untuk diimpor"
-              onChange={(e) => {
-                const selectedFile = e.target.files?.[0];
-                e.target.value = '';
-                if (selectedFile) {
-                  onCsvFileSelected?.(selectedFile);
-                }
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => csvInputRef.current?.click()}
-              className="btn-press inline-flex items-center gap-2 rounded-xl border border-neutral-200 bg-white/90 px-4 py-2 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 dark:border-neutral-700 dark:bg-neutral-900/90 dark:text-neutral-200 dark:hover:border-brand-700 dark:hover:bg-brand-950/40 dark:hover:text-brand-300"
-            >
-              <IconFileImport size={18} stroke={1.75} />
-              <span>Pilih File CSV</span>
-            </button>
+            {canImportCsv && (
+              <input
+                ref={csvInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                aria-label="Pilih file CSV untuk diimpor"
+                onChange={(e) => {
+                  const selectedFile = e.target.files?.[0];
+                  e.target.value = '';
+                  if (selectedFile) {
+                    onCsvFileSelected?.(selectedFile);
+                  }
+                }}
+              />
+            )}
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {canScanOcr && (
+                <button
+                  type="button"
+                  onClick={onOcrClick}
+                  className="btn-press inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
+                >
+                  <IconCamera size={18} stroke={1.75} />
+                  <span>Scan Nota (OCR)</span>
+                </button>
+              )}
+              {canImportCsv && (
+                <button
+                  type="button"
+                  onClick={() => csvInputRef.current?.click()}
+                  className="btn-press inline-flex items-center gap-2 rounded-xl border border-neutral-200 bg-white/90 px-4 py-2 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 dark:border-neutral-700 dark:bg-neutral-900/90 dark:text-neutral-200 dark:hover:border-brand-700 dark:hover:bg-brand-950/40 dark:hover:text-brand-300"
+                >
+                  <IconFileImport size={18} stroke={1.75} />
+                  <span>Pilih File CSV</span>
+                </button>
+              )}
+            </div>
             <p className="hidden text-xs text-neutral-400 lg:block dark:text-neutral-500">
-              atau tarik &amp; lepas file CSV ke area ini
+              atau tarik &amp; lepas file CSV atau 1–4 foto nota ke area ini
             </p>
           </div>
         )}

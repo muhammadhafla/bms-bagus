@@ -76,6 +76,11 @@ const ImportCSVWizard = dynamic(() => import('@/components/purchasing/ImportCSVW
   ssr: false,
 });
 
+const ImportOCRWizard = dynamic(() => import('@/components/purchasing/ImportOCRWizard'), {
+  loading: () => <div className="skeleton-shimmer h-64 rounded-2xl" />,
+  ssr: false,
+});
+
 import { useSuppliers } from '@/lib/hooks/useSuppliers';
 
 import { useTableNavigation } from '@/components/inventory/useTableNavigation';
@@ -85,6 +90,12 @@ import { CheckoutPanel } from '@/components/purchasing/CheckoutPanel';
 import { PurchasingBulkActionBar } from '@/components/purchasing/PurchasingBulkActionBar';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 import type { DiscountMode } from '@/lib/utils/pembelian-discount';
+import { isSupportedOcrImageFile } from '@/lib/utils/ocr-image';
+import { OCR_MAX_IMAGES } from '@/lib/utils/ocr-invoice';
+import type {
+  OcrHeaderUpdates,
+  OcrImportedItem,
+} from '@/components/purchasing/ImportOCRWizard';
 
 // Then the component:
 function PembelianPageContent() {
@@ -185,6 +196,8 @@ function PembelianPageContent() {
 
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [initialImportFile, setInitialImportFile] = useState<File | null>(null);
+  const [showOcrWizard, setShowOcrWizard] = useState(false);
+  const [initialOcrFiles, setInitialOcrFiles] = useState<File[]>([]);
   const [isCsvDragging, setIsCsvDragging] = useState(false);
   const csvDragCounterRef = useRef(0);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
@@ -622,6 +635,7 @@ function PembelianPageContent() {
   const isAnyModalOpen =
     showNewItemDialog ||
     showImportWizard ||
+    showOcrWizard ||
     showSuccessDialog ||
     showTransferOverwriteConfirm ||
     showResetConfirm ||
@@ -700,15 +714,32 @@ function PembelianPageContent() {
       csvDragCounterRef.current = 0;
       setIsCsvDragging(false);
 
-      const droppedFiles = e.dataTransfer?.files;
-      if (!droppedFiles || droppedFiles.length === 0) return;
-      if (droppedFiles.length > 1) {
-        toast.error('Harap jatuhkan satu file CSV saja dalam satu waktu');
+      const droppedFiles = Array.from(e.dataTransfer?.files ?? []);
+      if (droppedFiles.length === 0) return;
+
+      const csvFiles = droppedFiles.filter(isCsvFile);
+      const imageFiles = droppedFiles.filter(isSupportedOcrImageFile);
+
+      if (csvFiles.length === 1 && droppedFiles.length === 1) {
+        handleOpenCsvFile(csvFiles[0]);
         return;
       }
-      handleOpenCsvFile(droppedFiles[0]);
+
+      if (imageFiles.length === droppedFiles.length) {
+        if (imageFiles.length > OCR_MAX_IMAGES) {
+          toast.error(`Maksimal ${OCR_MAX_IMAGES} foto nota dapat dijatuhkan sekaligus`);
+          return;
+        }
+        setInitialOcrFiles(imageFiles);
+        setShowOcrWizard(true);
+        return;
+      }
+
+      toast.error(
+        `Harap jatuhkan 1 file CSV atau 1–${OCR_MAX_IMAGES} foto nota (JPG/PNG/WebP), jangan dicampur`,
+      );
     },
-    [canViewHpp, isAnyModalOpen, hasDraggedFiles, handleOpenCsvFile],
+    [canViewHpp, isAnyModalOpen, hasDraggedFiles, handleOpenCsvFile, isCsvFile],
   );
 
   const canTransferLastPurchase = useMemo(() => {
@@ -936,23 +967,38 @@ function PembelianPageContent() {
                   </div>
                 </div>
 
-                <div className="hidden items-end gap-3 lg:gap-4 xl:flex">
-                  <div className="min-w-[140px] flex-1">
-                    <DateInput
-                      value={tanggal}
-                      onChange={setTanggal}
-                      label="Tanggal:"
-                      inputSize="md"
-                    />
-                  </div>
-                  <div className="min-w-[140px] flex-1">
-                    <TextInput
-                      label="Nota:"
-                      value={nomorNota}
-                      onChange={(e) => setNomorNota(e.target.value)}
-                      placeholder="Nomor nota..."
-                      inputSize="md"
-                    />
+                <div className="flex flex-wrap items-end gap-2 lg:gap-3">
+                  {canViewHpp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInitialOcrFiles([]);
+                        setShowOcrWizard(true);
+                      }}
+                      className="btn-press inline-flex h-[42px] items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 text-xs font-semibold whitespace-nowrap text-white shadow-sm transition-colors hover:bg-brand-700 sm:text-sm"
+                    >
+                      <IconCamera size={17} stroke={1.8} />
+                      <span>Scan Nota (OCR)</span>
+                    </button>
+                  )}
+                  <div className="hidden items-end gap-3 lg:gap-4 xl:flex">
+                    <div className="min-w-[140px] flex-1">
+                      <DateInput
+                        value={tanggal}
+                        onChange={setTanggal}
+                        label="Tanggal:"
+                        inputSize="md"
+                      />
+                    </div>
+                    <div className="min-w-[140px] flex-1">
+                      <TextInput
+                        label="Nota:"
+                        value={nomorNota}
+                        onChange={(e) => setNomorNota(e.target.value)}
+                        placeholder="Nomor nota..."
+                        inputSize="md"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1046,10 +1092,11 @@ function PembelianPageContent() {
                     <IconFileImport size={30} stroke={1.75} />
                   </div>
                   <p className="text-lg font-bold text-brand-800 dark:text-brand-200">
-                    Lepaskan file CSV untuk mengimpor
+                    Lepaskan file CSV atau foto nota
                   </p>
                   <p className="max-w-sm text-sm text-brand-700/80 dark:text-brand-300/80">
-                    File akan dibuka di langkah pemetaan kolom sebelum dimasukkan ke keranjang.
+                    1 file CSV membuka impor kolom; 1–{OCR_MAX_IMAGES} foto (JPG/PNG/WebP) membuka
+                    Scan Nota (OCR).
                   </p>
                 </div>
               )}
@@ -1070,6 +1117,14 @@ function PembelianPageContent() {
                 removeItem={removeItem}
                 canViewHpp={canViewHpp}
                 onCsvFileSelected={canViewHpp ? handleOpenCsvFile : undefined}
+                onOcrClick={
+                  canViewHpp
+                    ? () => {
+                        setInitialOcrFiles([]);
+                        setShowOcrWizard(true);
+                      }
+                    : undefined
+                }
               />
             </div>
 
@@ -1157,6 +1212,68 @@ function PembelianPageContent() {
               setShowImportWizard(false);
               setInitialImportFile(null);
               toast.success(`${importedItems.length} macam barang berhasil diimpor`);
+              focusInput();
+            }}
+          />
+
+          <ImportOCRWizard
+            open={showOcrWizard}
+            initialFiles={initialOcrFiles}
+            currentHeader={{
+              tanggal,
+              nomorNota,
+              supplierId: selectedSupplierId,
+              diskonGlobalMode,
+              diskonGlobalValue,
+              totalSupplier: totalSupplier || 0,
+            }}
+            suppliers={selectableSuppliers}
+            onClose={() => {
+              setShowOcrWizard(false);
+              setInitialOcrFiles([]);
+              focusInput();
+            }}
+            onComplete={({
+              items: importedItems,
+              headerUpdates,
+            }: {
+              items: OcrImportedItem[];
+              headerUpdates: OcrHeaderUpdates;
+            }) => {
+              importedItems.forEach(({ item, qty, harga_beli, diskon_mode, diskon_value }) => {
+                addItem(
+                  {
+                    ...item,
+                    barcode: item.kode_barcode || item.barcode,
+                    harga_beli: harga_beli || item.harga_beli_terakhir || 0,
+                    harga_beli_terakhir: item.harga_beli_terakhir || 0,
+                    diskon: diskon_mode === 'rp' ? diskon_value : 0,
+                    diskon_persen: diskon_mode === 'persen' ? diskon_value : 0,
+                    diskon_mode,
+                  },
+                  qty,
+                );
+              });
+
+              if (headerUpdates.tanggal) setTanggal(headerUpdates.tanggal);
+              if (headerUpdates.nomorNota !== undefined) setNomorNota(headerUpdates.nomorNota);
+              if (headerUpdates.supplierId) {
+                handleSelectSupplierChange(headerUpdates.supplierId);
+                if (headerUpdates.supplierNama) setSupplier(headerUpdates.supplierNama);
+              }
+              if (
+                headerUpdates.diskonGlobalMode !== undefined &&
+                headerUpdates.diskonGlobalValue !== undefined
+              ) {
+                setDiskonGlobal(headerUpdates.diskonGlobalValue, headerUpdates.diskonGlobalMode);
+              }
+              if (headerUpdates.totalSupplier !== undefined) {
+                setTotalSupplier(headerUpdates.totalSupplier);
+              }
+
+              setShowOcrWizard(false);
+              setInitialOcrFiles([]);
+              toast.success(`${importedItems.length} macam barang dari scan nota ditambahkan`);
               focusInput();
             }}
           />

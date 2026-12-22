@@ -23,6 +23,10 @@ const {
   posOtaMock,
   authLogoutMock,
   cspReportMock,
+  purchasingOcrInvoiceMock,
+  adminOcrConfigGetMock,
+  adminOcrConfigPutMock,
+  adminOcrConfigTestMock,
 } = vi.hoisted(() => ({
   ledgerCsvMock: vi.fn(),
   kehadiranCsvMock: vi.fn(),
@@ -45,6 +49,10 @@ const {
   posOtaMock: vi.fn(),
   authLogoutMock: vi.fn(),
   cspReportMock: vi.fn(),
+  purchasingOcrInvoiceMock: vi.fn(),
+  adminOcrConfigGetMock: vi.fn(),
+  adminOcrConfigPutMock: vi.fn(),
+  adminOcrConfigTestMock: vi.fn(),
 }));
 
 vi.mock('@/app/api/_handlers/export/finance-ledger-csv', () => ({ GET: ledgerCsvMock }));
@@ -54,6 +62,12 @@ vi.mock('@/app/api/_handlers/export/payroll-mutasi-pdf', () => ({ GET: mutasiPdf
 vi.mock('@/app/api/_handlers/export/payroll-slip-gaji-pdf', () => ({ GET: slipGajiPdfMock }));
 vi.mock('@/app/api/_handlers/export/warehouse-surat-jalan-pdf', () => ({ GET: suratJalanPdfMock }));
 
+vi.mock('@/app/api/_handlers/admin/ocr-config', () => ({
+  GET: adminOcrConfigGetMock,
+  PUT: adminOcrConfigPutMock,
+  POST_TEST: adminOcrConfigTestMock,
+}));
+vi.mock('@/app/api/_handlers/purchasing/ocr-invoice', () => ({ POST: purchasingOcrInvoiceMock }));
 vi.mock('@/app/api/_handlers/auth/logout', () => ({ POST: authLogoutMock }));
 vi.mock('@/app/api/_handlers/loyalty/broadcast', () => ({ POST: loyaltyBroadcastMock }));
 vi.mock('@/app/api/_handlers/pos/ota', () => ({ GET: posOtaMock }));
@@ -113,6 +127,10 @@ describe('API catch-all dispatchers', () => {
     posOtaMock.mockImplementation(ok);
     authLogoutMock.mockImplementation(ok);
     cspReportMock.mockImplementation(ok);
+    purchasingOcrInvoiceMock.mockImplementation(ok);
+    adminOcrConfigGetMock.mockImplementation(ok);
+    adminOcrConfigPutMock.mockImplementation(ok);
+    adminOcrConfigTestMock.mockImplementation(ok);
   });
 
   describe('/api/export/[...slug]', () => {
@@ -180,6 +198,29 @@ describe('API catch-all dispatchers', () => {
         params: Promise.resolve({ slug: ['security', 'csp-report'] }),
       });
       expect(cspReportMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchPost(
+        new Request('http://localhost/api/purchasing/ocr-invoice', { method: 'POST' }),
+        { params: Promise.resolve({ slug: ['purchasing', 'ocr-invoice'] }) },
+      );
+      expect(purchasingOcrInvoiceMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchGet(new Request('http://localhost/api/admin/ocr-config'), {
+        params: Promise.resolve({ slug: ['admin', 'ocr-config'] }),
+      });
+      expect(adminOcrConfigGetMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchPut(
+        new Request('http://localhost/api/admin/ocr-config', { method: 'PUT' }),
+        { params: Promise.resolve({ slug: ['admin', 'ocr-config'] }) },
+      );
+      expect(adminOcrConfigPutMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchPost(
+        new Request('http://localhost/api/admin/ocr-config/test', { method: 'POST' }),
+        { params: Promise.resolve({ slug: ['admin', 'ocr-config', 'test'] }) },
+      );
+      expect(adminOcrConfigTestMock).toHaveBeenCalledTimes(1);
     });
 
     it('routes parameterized [id] routes and resolves params.id', async () => {

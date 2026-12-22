@@ -1,4 +1,9 @@
 import { NextResponse } from 'next/server';
+import {
+  GET as adminOcrConfigGet,
+  PUT as adminOcrConfigPut,
+  POST_TEST as adminOcrConfigTestPost,
+} from '@/app/api/_handlers/admin/ocr-config';
 import { POST as authLogoutPost } from '@/app/api/_handlers/auth/logout';
 import { POST as loyaltyBroadcastPost } from '@/app/api/_handlers/loyalty/broadcast';
 import { GET as posOtaGet } from '@/app/api/_handlers/pos/ota';
@@ -6,6 +11,7 @@ import { POST as printCreatePost } from '@/app/api/_handlers/print/create';
 import { GET as printHistoryGet } from '@/app/api/_handlers/print/history';
 import { GET as printJobsPendingGet } from '@/app/api/_handlers/print/jobs-pending';
 import { PATCH as printJobPatch } from '@/app/api/_handlers/print/job-by-id';
+import { POST as purchasingOcrInvoicePost } from '@/app/api/_handlers/purchasing/ocr-invoice';
 import { POST as pushNotifyBandingAbsenPost } from '@/app/api/_handlers/push/notify-banding-absen';
 import { POST as pushNotifyKasbonPost } from '@/app/api/_handlers/push/notify-kasbon';
 import { POST as pushNotifyPosAuthPost } from '@/app/api/_handlers/push/notify-pos-auth';
@@ -25,6 +31,7 @@ import { GET as waOutboxGet, PATCH as waOutboxPatch } from '@/app/api/_handlers/
 import { POST as waStatusPost } from '@/app/api/_handlers/wa-bridge/status';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 type CatchAllContext = { params: Promise<{ slug?: string[] }> };
@@ -38,12 +45,15 @@ type StaticMethodMap = Partial<Record<HttpMethod, StaticHandler>>;
 type IdMethodMap = Partial<Record<HttpMethod, IdHandler>>;
 
 const STATIC_ROUTES: Record<string, StaticMethodMap> = {
+  'admin/ocr-config': { GET: adminOcrConfigGet, PUT: adminOcrConfigPut },
+  'admin/ocr-config/test': { POST: adminOcrConfigTestPost },
   'auth/logout': { POST: authLogoutPost },
   'loyalty/broadcast': { POST: loyaltyBroadcastPost },
   'pos/ota': { GET: posOtaGet },
   print: { POST: printCreatePost },
   'print/history': { GET: printHistoryGet },
   'print/jobs/pending': { GET: printJobsPendingGet },
+  'purchasing/ocr-invoice': { POST: purchasingOcrInvoicePost },
   'push/notify-banding-absen': { POST: pushNotifyBandingAbsenPost },
   'push/notify-kasbon': { POST: pushNotifyKasbonPost },
   'push/notify-pos-auth': { POST: pushNotifyPosAuthPost },

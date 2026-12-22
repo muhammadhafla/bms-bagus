@@ -372,6 +372,60 @@ export function buildInquiryWhatsAppMessage(
 }
 
 /**
+ * Membuat nama file PDF inquiry yang konsisten antara server dan client,
+ * menyertakan nama supplier agar file tidak tertukar saat dikirim manual.
+ */
+export function buildInquiryPdfFilename(
+  nomorInquiry: string,
+  supplierNama?: string | null,
+  mode: 'supplier' | 'internal' = 'supplier',
+): string {
+  const safeNo = nomorInquiry.replace(/[/\\:*?"<>|]/g, '-').trim();
+  const safeSupplier = supplierNama
+    ? supplierNama
+        .replace(/[/\\:*?"<>|]/g, '')
+        .trim()
+        .replace(/\s+/g, '-')
+        .slice(0, 40)
+    : '';
+  const supplierPart = safeSupplier ? `_${safeSupplier}` : '';
+  const suffix = mode === 'internal' ? '_Internal' : '';
+  return `Inquiry_${safeNo}${supplierPart}${suffix}.pdf`;
+}
+
+/**
+ * Membuat teks pengantar WhatsApp singkat (3-5 baris) untuk mendampingi lampiran PDF inquiry.
+ * Sengaja ringkas agar mudah dipersonalisasi dan tidak mengulang isi tabel PDF.
+ */
+export function buildInquiryPdfIntroMessage(
+  inquiry: Pick<SupplierInquiry, 'nomor_inquiry' | 'tanggal' | 'catatan' | 'supplier' | 'gudang'>,
+  items: Pick<SupplierInquiryItem, 'item_status'>[],
+): string {
+  const activeCount = items.filter((item) => item.item_status !== 'skipped').length;
+  const supplierLabel = inquiry.supplier?.nama ? `Halo *${inquiry.supplier.nama}*` : 'Halo';
+  const tanggalLabel = formatDateWIB(inquiry.tanggal, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  const lines: string[] = [
+    `${supplierLabel},`,
+    `Terlampir kami kirimkan PDF permintaan harga (*${inquiry.nomor_inquiry}*, ${tanggalLabel}) untuk ${activeCount} item.`,
+  ];
+
+  if (inquiry.gudang?.nama) {
+    lines.push(`Tujuan kirim: ${inquiry.gudang.nama}`);
+  }
+  if (inquiry.catatan) {
+    lines.push(`Catatan: ${inquiry.catatan}`);
+  }
+
+  lines.push('', 'Mohon info ketersediaan stok & harga penawarannya ya. Terima kasih.');
+  return lines.join('\n');
+}
+
+/**
  * Membuat URL wa.me menggunakan normalisasi nomor Indonesia eksisting (`normalizeWhatsappPhone`).
  */
 export function buildInquiryWhatsAppUrl(phone: string | null | undefined, message: string): string {

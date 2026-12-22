@@ -11,6 +11,7 @@ import {
   IconArrowsSort,
   IconBrandWhatsapp,
   IconCheck,
+  IconChevronDown,
   IconCopy,
   IconDeviceFloppy,
   IconFileTypePdf,
@@ -34,6 +35,7 @@ import {
   SelectInput,
   TextInput,
 } from '@/components/ui';
+import { DropdownMenu } from '@/components/ui/DropdownMenu/DropdownMenu';
 import { RoleGuard } from '@/components/role';
 import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
 import { PurchaseHistoryModal } from '@/components/inventory/PurchaseHistoryModal';
@@ -50,6 +52,8 @@ import { invalidateInquiryMutation, queryKeys } from '@/lib/queryKeys';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
 import { formatCurrency, formatDateForInputWIB } from '@/lib/utils';
 import {
+  buildInquiryPdfFilename,
+  buildInquiryPdfIntroMessage,
   buildInquiryWhatsAppMessage,
   buildInquiryWhatsAppUrl,
   computeDraftGroupSummary,
@@ -123,6 +127,9 @@ function InquiryNewContent() {
   const [rowFilterMode, setRowFilterMode] = useState<RowFilterMode>('all');
   const [restoredFromStorage, setRestoredFromStorage] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<
+    { kind: 'single'; rowKey: string; namaBarang: string } | { kind: 'bulk'; count: number } | null
+  >(null);
 
   const [showNewFreeItemModal, setShowNewFreeItemModal] = useState(false);
   const [freeNama, setFreeNama] = useState('');
@@ -133,6 +140,7 @@ function InquiryNewContent() {
 
   const [historyTarget, setHistoryTarget] = useState<{ id: string; name: string } | null>(null);
   const [createdBatch, setCreatedBatch] = useState<SupplierInquiry[] | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const { submitting, runWithLock } = useSubmitLock();
   const autoLoadDoneRef = useRef(false);
   const draftHydratedRef = useRef(false);
@@ -528,11 +536,66 @@ function InquiryNewContent() {
     toast.success('Draft lokal dibersihkan.');
   };
 
-  const handleSave = async (openWaIfSingle = false) => {
+  const markInquirySent = async (
+    inq: SupplierInquiry,
+    options?: { updateModalState?: boolean },
+  ) => {
+    const updated = await supplierInquiryApi.updateHeader(inq.id, {
+      status: 'sent',
+      sent_at: new Date().toISOString(),
+    });
+    if (updated.error) {
+      toast.error(updated.error.message || 'Gagal menandai inquiry terkirim');
+      return;
+    }
+    if (options?.updateModalState) {
+      setCreatedBatch((prev) =>
+        prev ? prev.map((x) => (x.id === inq.id ? { ...x, status: 'sent' } : x)) : prev,
+      );
+    }
+    await invalidateInquiryMutation(queryClient);
+    toast.success(`${inq.nomor_inquiry} ditandai Terkirim`);
+  };
+
+  const exportInquiryPdfWithSentToast = async (
+    inq: SupplierInquiry,
+    options?: { updateModalState?: boolean },
+  ) => {
+    const filename = buildInquiryPdfFilename(inq.nomor_inquiry, inq.supplier?.nama, 'supplier');
+    return downloadOrShareFile(
+      `/api/export/purchasing/inquiry/${inq.id}`,
+      filename,
+      inq.nomor_inquiry,
+      'application/pdf',
+      inq.status === 'draft'
+        ? {
+            successMessage: `PDF ${inq.nomor_inquiry} siap dikirim.`,
+            duration: 15000,
+            successAction: {
+              label: 'Tandai Terkirim',
+              onClick: () => markInquirySent(inq, options),
+            },
+          }
+        : undefined,
+    );
+  };
+
+  const copyInquiryText = async (message: string, successMessage: string) => {
+    try {
+      await navigator.clipboard.writeText(message);
+      toast.success(successMessage);
+    } catch {
+      toast.error('Gagal menyalin ke clipboard');
+    }
+  };
+
+  const handleSave = async (exportPdfIfSingle = false) => {
     if (groups.length === 0) {
       toast.error('Tambahkan minimal 1 barang terlebih dahulu.');
       return;
     }
+
+    let savedList: SupplierInquiry[] | null = null;
 
     await runWithLock(async () => {
       const res = await supplierInquiryApi.createBatchFromGroups(groups, {
@@ -549,39 +612,32 @@ function InquiryNewContent() {
       clearStoredDraft();
       setRestoredFromStorage(false);
       await invalidateInquiryMutation(queryClient);
-      const savedList = res.data;
-
-      if (savedList.length === 1 && openWaIfSingle && savedList[0].supplier_id) {
-        const single = savedList[0];
-        const msg = buildInquiryWhatsAppMessage(single, single.items || []);
-        const url = buildInquiryWhatsAppUrl(single.supplier?.kontak, msg);
-        window.open(url, '_blank', 'noopener,noreferrer');
-        toast.success(`Draft ${single.nomor_inquiry} disimpan & WhatsApp dibuka.`, {
-          action: {
-            label: 'Tandai Terkirim',
-            onClick: async () => {
-              await supplierInquiryApi.updateHeader(single.id, {
-                status: 'sent',
-                sent_at: new Date().toISOString(),
-              });
-              await invalidateInquiryMutation(queryClient);
-              toast.success('Inquiry ditandai Terkirim');
-            },
-          },
-        });
-        router.push(`/purchasing/inquiry/${single.id}`);
-        return;
-      }
-
-      if (savedList.length === 1) {
-        toast.success(`Draft ${savedList[0].nomor_inquiry} berhasil disimpan.`);
-        router.push(`/purchasing/inquiry/${savedList[0].id}`);
-        return;
-      }
-
-      setCreatedBatch(savedList);
-      toast.success(`${savedList.length} draft inquiry berhasil dibuat dalam 1 grup.`);
+      savedList = res.data;
     });
+
+    const saved = savedList as SupplierInquiry[] | null;
+    if (!saved || saved.length === 0) return;
+
+    if (saved.length === 1 && exportPdfIfSingle && saved[0].supplier_id) {
+      const single = saved[0];
+      setExportingPdf(true);
+      try {
+        await exportInquiryPdfWithSentToast(single);
+      } finally {
+        setExportingPdf(false);
+      }
+      router.push(`/inquiry/${single.id}`);
+      return;
+    }
+
+    if (saved.length === 1) {
+      toast.success(`Draft ${saved[0].nomor_inquiry} berhasil disimpan.`);
+      router.push(`/inquiry/${saved[0].id}`);
+      return;
+    }
+
+    setCreatedBatch(saved);
+    toast.success(`${saved.length} draft inquiry berhasil dibuat dalam 1 grup.`);
   };
 
   const gudangOptions = useMemo(
@@ -644,7 +700,7 @@ function InquiryNewContent() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
-              href="/purchasing/inquiry"
+              href="/inquiry"
               onClick={handleBackClick}
               className="focus-visible:ring-brand-500 flex h-9 w-9 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
               aria-label="Kembali ke daftar inquiry"
@@ -779,8 +835,8 @@ function InquiryNewContent() {
                 toast.success(`Qty ${selectedKeys.size} baris diubah menjadi ${qty}.`);
               }}
               onRemoveSelected={() => {
-                setRows((prev) => prev.filter((r) => !selectedKeys.has(r.rowKey)));
-                setSelectedKeys(new Set());
+                if (selectedKeys.size === 0) return;
+                setDeleteConfirmTarget({ kind: 'bulk', count: selectedKeys.size });
               }}
               onClearSelection={() => setSelectedKeys(new Set())}
             />
@@ -1092,14 +1148,13 @@ function InquiryNewContent() {
                               <button
                                 type="button"
                                 aria-label={`Hapus ${row.nama_barang}`}
-                                onClick={() => {
-                                  setRows((prev) => prev.filter((r) => r.rowKey !== row.rowKey));
-                                  setSelectedKeys((prev) => {
-                                    const next = new Set(prev);
-                                    next.delete(row.rowKey);
-                                    return next;
-                                  });
-                                }}
+                                onClick={() =>
+                                  setDeleteConfirmTarget({
+                                    kind: 'single',
+                                    rowKey: row.rowKey,
+                                    namaBarang: row.nama_barang,
+                                  })
+                                }
                                 className="focus-visible:ring-brand-500 rounded-lg p-1.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-rose-950/40"
                                 title="Hapus baris"
                               >
@@ -1230,27 +1285,28 @@ function InquiryNewContent() {
               </div>
 
               <div className="space-y-2 pt-1">
-                {isSingleNamedSupplier && (
-                  <Button
-                    className="w-full"
-                    leftIcon={<IconBrandWhatsapp size={17} aria-hidden="true" />}
-                    loading={submitting}
-                    disabled={groups.length === 0}
-                    onClick={() => handleSave(true)}
-                  >
-                    Simpan &amp; Buka WA
-                  </Button>
-                )}
                 <Button
                   className="w-full"
-                  variant={isSingleNamedSupplier ? 'secondary' : 'primary'}
+                  variant="primary"
                   leftIcon={<IconDeviceFloppy size={17} aria-hidden="true" />}
                   loading={submitting}
-                  disabled={groups.length === 0}
+                  disabled={groups.length === 0 || exportingPdf}
                   onClick={() => handleSave(false)}
                 >
                   {groups.length > 1 ? `Simpan Semua Draft (${groups.length})` : 'Simpan Draft'}
                 </Button>
+                {isSingleNamedSupplier && (
+                  <Button
+                    className="w-full"
+                    variant="secondary"
+                    leftIcon={<IconFileTypePdf size={17} aria-hidden="true" />}
+                    loading={exportingPdf}
+                    disabled={groups.length === 0 || submitting}
+                    onClick={() => handleSave(true)}
+                  >
+                    Simpan &amp; Export PDF
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -1318,7 +1374,7 @@ function InquiryNewContent() {
       <Modal
         isOpen={Boolean(createdBatch)}
         onClose={() => {
-          if (createdBatch?.[0]) router.push(`/purchasing/inquiry/${createdBatch[0].id}`);
+          if (createdBatch?.[0]) router.push(`/inquiry/${createdBatch[0].id}`);
         }}
         title={`${createdBatch?.length || 0} Draft Inquiry Siap Dikirim`}
         size="lg"
@@ -1329,75 +1385,102 @@ function InquiryNewContent() {
             Seluruh draft sudah terikat dalam 1 grup perbandingan. Kirim sekarang langsung dari sini:
           </p>
           <div className="space-y-2">
-            {(createdBatch || []).map((inq) => {
-              const safeNo = inq.nomor_inquiry.replace(/[/\\:*?"<>|]/g, '-');
-              return (
-                <div
-                  key={inq.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-3 dark:border-neutral-700"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-neutral-900 dark:text-white">
-                        {inq.supplier?.nama || 'Daftar Umum'}
-                      </span>
-                      <Badge variant={inq.status === 'sent' ? 'info' : 'default'} size="sm">
-                        {inq.status === 'sent' ? 'Terkirim' : 'Draft'}
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-neutral-500">
-                      {inq.nomor_inquiry} • {inq.items?.length || 0} item
-                    </div>
+            {(createdBatch || []).map((inq) => (
+              <div
+                key={inq.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-3 dark:border-neutral-700"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-neutral-900 dark:text-white">
+                      {inq.supplier?.nama || 'Daftar Umum'}
+                    </span>
+                    <Badge variant={inq.status === 'sent' ? 'info' : 'default'} size="sm">
+                      {inq.status === 'sent' ? 'Terkirim' : 'Draft'}
+                    </Badge>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {inq.supplier_id && (
+                  <div className="text-xs text-neutral-500">
+                    {inq.nomor_inquiry} • {inq.items?.length || 0} item
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {inq.supplier_id ? (
+                    <>
                       <Button
                         size="sm"
+                        variant="primary"
+                        leftIcon={<IconFileTypePdf size={14} aria-hidden="true" />}
+                        onClick={() =>
+                          void exportInquiryPdfWithSentToast(inq, { updateModalState: true })
+                        }
+                      >
+                        PDF
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
                         leftIcon={<IconBrandWhatsapp size={14} aria-hidden="true" />}
                         onClick={() => handleOpenWaFromModal(inq)}
                       >
-                        Buka WA
+                        WA
                       </Button>
-                    )}
+                      <DropdownMenu
+                        align="right"
+                        items={[
+                          {
+                            label: 'Pengantar PDF',
+                            value: 'pdf-intro',
+                            icon: <IconCopy size={14} aria-hidden="true" />,
+                          },
+                          {
+                            label: 'Teks Lengkap',
+                            value: 'full-wa',
+                            icon: <IconCopy size={14} aria-hidden="true" />,
+                          },
+                        ]}
+                        onSelect={(val) => {
+                          if (val === 'pdf-intro') {
+                            void copyInquiryText(
+                              buildInquiryPdfIntroMessage(inq, inq.items || []),
+                              'Pengantar PDF disalin',
+                            );
+                          } else {
+                            void copyInquiryText(
+                              buildInquiryWhatsAppMessage(inq, inq.items || []),
+                              'Teks WA disalin',
+                            );
+                          }
+                        }}
+                        trigger={
+                          <span className="inline-flex h-8 items-center gap-1 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700">
+                            <IconCopy size={14} aria-hidden="true" />
+                            Salin
+                            <IconChevronDown size={13} aria-hidden="true" />
+                          </span>
+                        }
+                      />
+                    </>
+                  ) : (
                     <Button
                       size="sm"
                       variant="secondary"
-                      leftIcon={<IconFileTypePdf size={14} aria-hidden="true" />}
-                      onClick={() =>
-                        downloadOrShareFile(
-                          `/api/export/purchasing/inquiry/${inq.id}`,
-                          `Inquiry_${safeNo}.pdf`,
-                          inq.nomor_inquiry,
-                        )
-                      }
+                      onClick={() => router.push(`/inquiry/${inq.id}`)}
                     >
-                      PDF
+                      Pilih Supplier
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      leftIcon={<IconCopy size={14} aria-hidden="true" />}
-                      onClick={async () => {
-                        const msg = buildInquiryWhatsAppMessage(inq, inq.items || []);
-                        await navigator.clipboard.writeText(msg);
-                        toast.success('Teks WA disalin');
-                      }}
-                    >
-                      Salin
-                    </Button>
-                  </div>
+                  )}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => router.push('/purchasing/inquiry')}>
+            <Button variant="secondary" onClick={() => router.push('/inquiry')}>
               Ke Daftar Inquiry
             </Button>
             <Button
               leftIcon={<IconCheck size={16} aria-hidden="true" />}
               onClick={() => {
-                if (createdBatch?.[0]) router.push(`/purchasing/inquiry/${createdBatch[0].id}`);
+                if (createdBatch?.[0]) router.push(`/inquiry/${createdBatch[0].id}`);
               }}
             >
               Buka Matriks Perbandingan
@@ -1406,13 +1489,64 @@ function InquiryNewContent() {
         </div>
       </Modal>
 
+      {/* Delete inline / bulk row confirmation */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteConfirmTarget)}
+        onCancel={() => setDeleteConfirmTarget(null)}
+        onConfirm={() => {
+          if (!deleteConfirmTarget) return;
+          if (deleteConfirmTarget.kind === 'single') {
+            const { rowKey, namaBarang } = deleteConfirmTarget;
+            setRows((prev) => prev.filter((r) => r.rowKey !== rowKey));
+            setSelectedKeys((prev) => {
+              const next = new Set(prev);
+              next.delete(rowKey);
+              return next;
+            });
+            setExpandedNoteKeys((prev) => {
+              const next = new Set(prev);
+              next.delete(rowKey);
+              return next;
+            });
+            toast.success(`"${namaBarang}" dihapus dari draft.`);
+          } else {
+            const removedKeys = new Set(selectedKeys);
+            const removedCount = removedKeys.size;
+            setRows((prev) => prev.filter((r) => !removedKeys.has(r.rowKey)));
+            setExpandedNoteKeys((prev) => {
+              const next = new Set(prev);
+              for (const k of removedKeys) next.delete(k);
+              return next;
+            });
+            setSelectedKeys(new Set());
+            toast.success(`${removedCount} baris dihapus dari draft.`);
+          }
+          setDeleteConfirmTarget(null);
+        }}
+        title={
+          deleteConfirmTarget?.kind === 'bulk'
+            ? `Hapus ${deleteConfirmTarget.count} Baris Terpilih?`
+            : 'Hapus Baris Barang?'
+        }
+        message={
+          deleteConfirmTarget?.kind === 'bulk'
+            ? `${deleteConfirmTarget.count} barang yang dipilih akan dihapus dari draft inquiry ini.`
+            : `Barang "${deleteConfirmTarget?.namaBarang || ''}" akan dihapus dari draft inquiry ini.`
+        }
+        confirmLabel={
+          deleteConfirmTarget?.kind === 'bulk' ? `Hapus (${deleteConfirmTarget.count})` : 'Hapus'
+        }
+        cancelLabel="Batal"
+        danger
+      />
+
       {/* Unsaved changes confirmation when leaving page */}
       <ConfirmDialog
         isOpen={showLeaveConfirm}
         onCancel={() => setShowLeaveConfirm(false)}
         onConfirm={() => {
           setShowLeaveConfirm(false);
-          router.push('/purchasing/inquiry');
+          router.push('/inquiry');
         }}
         title="Tinggalkan halaman?"
         message={`Anda memiliki ${rows.length} baris draft yang belum disimpan. Draft akan dicadangkan sementara di tab ini.`}

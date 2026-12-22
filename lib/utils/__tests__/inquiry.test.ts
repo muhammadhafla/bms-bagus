@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildComparisonMatrix,
   buildInquiryCsvPayload,
+  buildInquiryPdfFilename,
+  buildInquiryPdfIntroMessage,
   buildInquiryWhatsAppMessage,
   buildInquiryWhatsAppUrl,
   buildOverdueCutoff,
@@ -183,6 +185,42 @@ describe('inquiry helpers', () => {
 
     const url = buildInquiryWhatsAppUrl('0812-3456-7890', msg);
     expect(url.startsWith('https://wa.me/6281234567890?text=')).toBe(true);
+  });
+
+  it('builds consistent supplier-named PDF filenames and sanitizes illegal characters', () => {
+    expect(buildInquiryPdfFilename('INQ/202612/0001', 'PT Maju Jaya', 'supplier')).toBe(
+      'Inquiry_INQ-202612-0001_PT-Maju-Jaya.pdf',
+    );
+    expect(buildInquiryPdfFilename('INQ/202612/0001', 'CV A:B/C', 'internal')).toBe(
+      'Inquiry_INQ-202612-0001_CV-ABC_Internal.pdf',
+    );
+    expect(buildInquiryPdfFilename('INQ/202612/0002', null, 'supplier')).toBe(
+      'Inquiry_INQ-202612-0002.pdf',
+    );
+  });
+
+  it('builds concise PDF intro message without full item list or internal price', () => {
+    const intro = buildInquiryPdfIntroMessage(
+      {
+        nomor_inquiry: 'INQ/202612/0001',
+        tanggal: '2026-12-22',
+        catatan: 'Kirim sebelum Jumat',
+        supplier: { id: 's1', nama: 'PT Maju', kontak: '0812-3456-7890' },
+        gudang: { id: 'g1', nama: 'Cabang Pusat', kode_gudang: 'PST' },
+      },
+      [
+        { item_status: 'pending' },
+        { item_status: 'quoted' },
+        { item_status: 'skipped' },
+      ],
+    );
+
+    expect(intro).toContain('Halo *PT Maju*');
+    expect(intro).toContain('INQ/202612/0001');
+    expect(intro).toContain('2 item');
+    expect(intro).toContain('Tujuan kirim: Cabang Pusat');
+    expect(intro).toContain('Catatan: Kirim sebelum Jumat');
+    expect(intro).not.toContain('Rp ');
   });
 
   it('builds comparison matrix highlighting lowest price and auto-selects cheapest items', () => {

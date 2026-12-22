@@ -1,17 +1,28 @@
 import { toast } from 'sonner';
 
+export interface DownloadOrShareOptions {
+  successMessage?: string;
+  successAction?: {
+    label: string;
+    onClick: () => void | Promise<void>;
+  };
+  duration?: number;
+}
+
 /**
  * Downloads a file silently or triggers the native OS Share Sheet if supported.
  * @param fetchUrl The API endpoint to fetch the file from (e.g. '/api/export/...')
  * @param filename The desired filename including extension
  * @param shareTitle Title for the OS Share Sheet
  * @param mimeType Optional MIME type (defaults to 'application/pdf')
+ * @param options Optional single-toast customization (e.g. success message, action button, duration)
  */
 export const downloadOrShareFile = async (
-  fetchUrl: string, 
-  filename: string, 
-  shareTitle: string, 
-  mimeType: string = 'application/pdf'
+  fetchUrl: string,
+  filename: string,
+  shareTitle: string,
+  mimeType: string = 'application/pdf',
+  options?: DownloadOrShareOptions,
 ) => {
   const toastId = toast.loading('Mempersiapkan dokumen...');
   try {
@@ -37,12 +48,22 @@ export const downloadOrShareFile = async (
     ) {
       const file = new File([blob], filename, { type: mimeType });
       if (navigator.canShare({ files: [file] })) {
-        toast.dismiss(toastId);
-        await navigator.share({
-          files: [file],
-          title: shareTitle,
-        });
-        shared = true;
+        try {
+          toast.dismiss(toastId);
+          await navigator.share({
+            files: [file],
+            title: shareTitle,
+          });
+          shared = true;
+        } catch (shareError: unknown) {
+          const shareErrName = shareError instanceof Error ? shareError.name : '';
+          if (shareErrName === 'AbortError') {
+            URL.revokeObjectURL(blobUrl);
+            return false;
+          }
+          // Non-abort errors (e.g. NotAllowedError after async save/render) fall back cleanly to download
+          console.warn('Web Share unavailable, falling back to download:', shareError);
+        }
       }
     }
 
@@ -54,16 +75,28 @@ export const downloadOrShareFile = async (
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      toast.success('Dokumen berhasil diunduh', { id: toastId });
+    }
+
+    const toastMessage = options?.successMessage ?? 'Dokumen berhasil diunduh';
+    const hasCustomToast = Boolean(options?.successMessage || options?.successAction);
+
+    if (!shared || hasCustomToast) {
+      toast.success(toastMessage, {
+        ...(shared ? {} : { id: toastId }),
+        ...(options?.duration !== undefined ? { duration: options.duration } : {}),
+        ...(options?.successAction ? { action: options.successAction } : {}),
+      });
     }
 
     // Cleanup blob URL after a short delay
     setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     return true;
-  } catch (error: any) {
-    if (error.name !== 'AbortError') {
+  } catch (error: unknown) {
+    const errName = error instanceof Error ? error.name : '';
+    if (errName !== 'AbortError') {
       console.error('Error sharing/downloading PDF:', error);
-      toast.error(error.message || 'Terjadi kesalahan saat memproses dokumen.', { id: toastId });
+      const errMsg = error instanceof Error ? error.message : '';
+      toast.error(errMsg || 'Terjadi kesalahan saat memproses dokumen.', { id: toastId });
     } else {
       toast.dismiss(toastId); // User canceled share
     }

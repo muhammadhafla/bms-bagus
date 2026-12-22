@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import InquiryNewPage from './page';
 import { supabase } from '@/lib/api/client';
 import { supplierInquiryApi } from '@/lib/api/inquiry';
+import { downloadOrShareFile } from '@/lib/utils/file-share';
 
 const mockPush = vi.fn();
 let mockSearchParams = new URLSearchParams();
@@ -81,6 +82,10 @@ vi.mock('@/hooks/useMediaQuery', () => ({
 
 vi.mock('@/hooks/useHaptic', () => ({
   useHaptic: () => ({ light: vi.fn(), medium: vi.fn(), heavy: vi.fn() }),
+}));
+
+vi.mock('@/lib/utils/file-share', () => ({
+  downloadOrShareFile: vi.fn().mockResolvedValue(true),
 }));
 
 function renderPage() {
@@ -216,5 +221,126 @@ describe('InquiryNewPage', () => {
     // Klik kembali -> tampilkan ConfirmDialog
     fireEvent.click(screen.getByRole('link', { name: /Kembali ke daftar inquiry/i }));
     expect(screen.getByText('Tinggalkan halaman?')).toBeInTheDocument();
+  });
+
+  it('shows ConfirmDialog before deleting a single row inline', async () => {
+    renderPage();
+
+    expect(await screen.findByText('DULUX 740D')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus DULUX 740D' }));
+    expect(screen.getByText('Hapus Baris Barang?')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Barang "DULUX 740D" akan dihapus dari draft inquiry ini\./i),
+    ).toBeInTheDocument();
+
+    // Batal -> baris tetap ada
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+    expect(screen.getByText('DULUX 740D')).toBeInTheDocument();
+
+    // Hapus -> baris terhapus
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus DULUX 740D' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hapus$/ }));
+    await waitFor(() => {
+      expect(screen.queryByText('DULUX 740D')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('HARLES KC')).toBeInTheDocument();
+  });
+
+  it('shows ConfirmDialog before bulk deleting selected rows', async () => {
+    renderPage();
+
+    expect(await screen.findByText('DULUX 740D')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Pilih semua baris'));
+    fireEvent.click(screen.getByRole('button', { name: /^Hapus$/ }));
+    expect(screen.getByText('Hapus 2 Baris Terpilih?')).toBeInTheDocument();
+
+    // Batal -> baris tetap ada
+    const cancelButtons = screen.getAllByRole('button', { name: 'Batal' });
+    fireEvent.click(cancelButtons[cancelButtons.length - 1]);
+    expect(screen.getByText('DULUX 740D')).toBeInTheDocument();
+    expect(screen.getByText('HARLES KC')).toBeInTheDocument();
+
+    // Konfirmasi hapus bulk
+    fireEvent.click(screen.getByRole('button', { name: /^Hapus$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus (2)' }));
+    await waitFor(() => {
+      expect(screen.queryByText('DULUX 740D')).not.toBeInTheDocument();
+      expect(screen.queryByText('HARLES KC')).not.toBeInTheDocument();
+    });
+  });
+
+  it('hides Simpan & Export PDF for Daftar Umum and omits Simpan & Buka WA', async () => {
+    renderPage();
+    expect(await screen.findByText('HARLES KC')).toBeInTheDocument();
+
+    // Hapus DULUX (yang bersupplier BERLIN) -> tersisa HARLES KC (Daftar Umum)
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus DULUX 740D' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hapus$/ }));
+    await waitFor(() => {
+      expect(screen.queryByText('DULUX 740D')).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('button', { name: 'Simpan Draft' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Simpan & Export PDF/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Simpan & Buka WA/i })).not.toBeInTheDocument();
+  });
+
+  it('exports supplier-named PDF with 15s Tandai Terkirim action instead of opening WA on single supplier save', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.mocked(supplierInquiryApi.createBatchFromGroups).mockResolvedValue({
+      data: [
+        {
+          id: 'inq-1',
+          nomor_inquiry: 'INQ/202612/0001',
+          tanggal: '2026-12-22',
+          status: 'draft',
+          catatan: null,
+          supplier_id: 'sup-1',
+          gudang_id: 'g-1',
+          inquiry_group_id: null,
+          supplier: { id: 'sup-1', nama: 'BERLIN', kontak: '0811' },
+          gudang: { id: 'g-1', nama: 'Wonopringgo', kode_gudang: 'PK01' },
+          items: [],
+          created_at: '2026-12-22T05:00:00Z',
+          updated_at: '2026-12-22T05:00:00Z',
+        } as any,
+      ],
+      error: null,
+    });
+
+    renderPage();
+    expect(await screen.findByText('DULUX 740D')).toBeInTheDocument();
+
+    // Hapus HARLES KC (Daftar Umum) -> tersisa 1 supplier spesifik (BERLIN)
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus HARLES KC' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hapus$/ }));
+    await waitFor(() => {
+      expect(screen.queryByText('HARLES KC')).not.toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('button', { name: /Simpan & Buka WA/i })).not.toBeInTheDocument();
+    const exportBtn = screen.getByRole('button', { name: /Simpan & Export PDF/i });
+    fireEvent.click(exportBtn);
+
+    await waitFor(() => {
+      expect(supplierInquiryApi.createBatchFromGroups).toHaveBeenCalledTimes(1);
+      expect(downloadOrShareFile).toHaveBeenCalledWith(
+        '/api/export/purchasing/inquiry/inq-1',
+        'Inquiry_INQ-202612-0001_BERLIN.pdf',
+        'INQ/202612/0001',
+        'application/pdf',
+        expect.objectContaining({
+          successMessage: 'PDF INQ/202612/0001 siap dikirim.',
+          duration: 15000,
+          successAction: expect.objectContaining({ label: 'Tandai Terkirim' }),
+        }),
+      );
+      expect(mockPush).toHaveBeenCalledWith('/inquiry/inq-1');
+    });
+
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
   });
 });

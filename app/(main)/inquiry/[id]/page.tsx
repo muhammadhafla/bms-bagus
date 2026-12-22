@@ -9,6 +9,7 @@ import {
   IconArrowLeft,
   IconBan,
   IconBrandWhatsapp,
+  IconCheck,
   IconCopy,
   IconDeviceFloppy,
   IconDotsVertical,
@@ -51,6 +52,8 @@ import { exportToCSV, formatCurrency, formatDateWIB } from '@/lib/utils';
 import {
   buildComparisonMatrix,
   buildInquiryCsvPayload,
+  buildInquiryPdfFilename,
+  buildInquiryPdfIntroMessage,
   buildInquiryWhatsAppMessage,
   buildInquiryWhatsAppUrl,
   getAutoSelectedConversionIds,
@@ -177,6 +180,11 @@ function InquiryDetailContent() {
   } | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteItemTarget, setDeleteItemTarget] = useState<{
+    id: string;
+    nama_barang: string;
+  } | null>(null);
+  const [isDeletingItem, setIsDeletingItem] = useState(false);
   const [showAddFreeModal, setShowAddFreeModal] = useState(false);
   const [freeNama, setFreeNama] = useState('');
   const [freeQty, setFreeQty] = useState(1);
@@ -282,6 +290,22 @@ function InquiryDetailContent() {
     });
   };
 
+  const markAsSent = useCallback(
+    async (target: SupplierInquiry) => {
+      const res = await supplierInquiryApi.updateHeader(target.id, {
+        status: 'sent',
+        sent_at: new Date().toISOString(),
+      });
+      if (res.error) {
+        toast.error(res.error.message || 'Gagal menandai inquiry terkirim');
+        return;
+      }
+      await refreshAll();
+      toast.success(`${target.nomor_inquiry} ditandai Terkirim`);
+    },
+    [refreshAll],
+  );
+
   const openWaDirect = useCallback(
     (target: SupplierInquiry) => {
       const targetItems =
@@ -292,35 +316,44 @@ function InquiryDetailContent() {
 
       if (target.status === 'draft') {
         toast.info(`WhatsApp dibuka untuk ${target.supplier?.nama || 'supplier'}.`, {
+          duration: 15000,
           action: {
             label: 'Tandai Terkirim',
-            onClick: async () => {
-              const res = await supplierInquiryApi.updateHeader(target.id, {
-                status: 'sent',
-                sent_at: new Date().toISOString(),
-              });
-              if (!res.error) {
-                await refreshAll();
-                toast.success(`${target.nomor_inquiry} ditandai Terkirim`);
-              }
-            },
+            onClick: () => markAsSent(target),
           },
         });
       }
     },
-    [inquiry?.id, getEffectiveItem, refreshAll],
+    [inquiry?.id, getEffectiveItem, markAsSent],
   );
 
-  const downloadPdfDirect = (target: SupplierInquiry, mode: 'supplier' | 'internal' = 'supplier') => {
-    const safeNo = target.nomor_inquiry.replace(/[/\\:*?"<>|]/g, '-');
-    const suffix = mode === 'internal' ? '_Internal' : '';
-    const qs = mode === 'internal' ? '?mode=internal' : '';
-    void downloadOrShareFile(
-      `/api/export/purchasing/inquiry/${target.id}${qs}`,
-      `Inquiry_${safeNo}${suffix}.pdf`,
-      target.nomor_inquiry,
-    );
-  };
+  const downloadPdfDirect = useCallback(
+    (target: SupplierInquiry, mode: 'supplier' | 'internal' = 'supplier') => {
+      const filename = buildInquiryPdfFilename(
+        target.nomor_inquiry,
+        target.supplier?.nama,
+        mode,
+      );
+      const qs = mode === 'internal' ? '?mode=internal' : '';
+      void downloadOrShareFile(
+        `/api/export/purchasing/inquiry/${target.id}${qs}`,
+        filename,
+        target.nomor_inquiry,
+        'application/pdf',
+        mode === 'supplier' && target.status === 'draft'
+          ? {
+              successMessage: `PDF ${target.nomor_inquiry} siap dikirim.`,
+              duration: 15000,
+              successAction: {
+                label: 'Tandai Terkirim',
+                onClick: () => markAsSent(target),
+              },
+            }
+          : undefined,
+      );
+    },
+    [markAsSent],
+  );
 
   const executeConversion = useCallback(
     async (target: SupplierInquiry, itemIds: string[]) => {
@@ -478,6 +511,7 @@ function InquiryDetailContent() {
       nama_barang: data.nama_barang,
       kode_barcode: data.barcode,
       id_kategori: data.id_kategori,
+      kategori: data.kategori,
       harga_beli_terakhir: data.harga_beli,
       harga_jual: data.harga_jual,
       diskon: data.diskon,
@@ -581,10 +615,24 @@ function InquiryDetailContent() {
 
   const currentQueueItem = newItemQueue ? newItemQueue.items[newItemQueue.index] : null;
   const secondaryMenuItems = [
+    ...(inquiry.status === 'draft' && inquiry.supplier_id
+      ? [
+          {
+            label: 'Tandai Terkirim',
+            value: 'mark-sent',
+            icon: <IconCheck size={15} />,
+          },
+        ]
+      : []),
     {
       label: 'PDF Arsip Internal',
       value: 'pdf-internal',
       icon: <IconFileTypePdf size={15} />,
+    },
+    {
+      label: 'Salin Pengantar PDF',
+      value: 'copy-pdf-intro',
+      icon: <IconCopy size={15} />,
     },
     {
       label: 'Salin Teks WA',
@@ -617,12 +665,26 @@ function InquiryDetailContent() {
   ];
 
   const handleSecondaryMenu = async (val: string) => {
-    if (val === 'pdf-internal') {
+    if (val === 'mark-sent') {
+      await markAsSent(inquiry);
+    } else if (val === 'pdf-internal') {
       downloadPdfDirect(inquiry, 'internal');
+    } else if (val === 'copy-pdf-intro') {
+      try {
+        const msg = buildInquiryPdfIntroMessage(inquiry, items.map(getEffectiveItem));
+        await navigator.clipboard.writeText(msg);
+        toast.success('Pengantar PDF berhasil disalin.');
+      } catch {
+        toast.error('Gagal menyalin pengantar PDF.');
+      }
     } else if (val === 'copy-wa') {
-      const msg = buildInquiryWhatsAppMessage(inquiry, items.map(getEffectiveItem));
-      await navigator.clipboard.writeText(msg);
-      toast.success('Teks WA berhasil disalin.');
+      try {
+        const msg = buildInquiryWhatsAppMessage(inquiry, items.map(getEffectiveItem));
+        await navigator.clipboard.writeText(msg);
+        toast.success('Teks WA berhasil disalin.');
+      } catch {
+        toast.error('Gagal menyalin teks WA.');
+      }
     } else if (val === 'csv') {
       const payload = buildInquiryCsvPayload(inquiry, items.map(getEffectiveItem));
       exportToCSV(payload.rows, payload.headers, payload.filename);
@@ -644,7 +706,7 @@ function InquiryDetailContent() {
         <div className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4 sm:flex-row sm:items-start sm:justify-between dark:border-neutral-800 dark:bg-neutral-900">
           <div className="flex items-start gap-3">
             <Link
-              href="/purchasing/inquiry"
+              href="/inquiry"
               className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
               aria-label="Kembali ke daftar inquiry"
             >
@@ -741,7 +803,7 @@ function InquiryDetailContent() {
                 <button
                   key={sib.id}
                   type="button"
-                  onClick={() => router.push(`/purchasing/inquiry/${sib.id}`)}
+                  onClick={() => router.push(`/inquiry/${sib.id}`)}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-brand-600 text-white shadow-xs'
@@ -1049,24 +1111,17 @@ function InquiryDetailContent() {
                           {!isLocked && (
                             <button
                               type="button"
-                              onClick={async () => {
-                                const res = await supplierInquiryApi.deleteItem(item.id);
-                                if (res.error) {
-                                  toast.error(res.error.message || 'Gagal menghapus item');
-                                  return;
-                                }
-                                setSelectedItemIds((prev) => {
-                                  const next = new Set(prev);
-                                  next.delete(item.id);
-                                  return next;
-                                });
-                                await refreshAll();
-                                toast.success('Baris dihapus.');
-                              }}
-                              className="rounded-lg p-1.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                              aria-label={`Hapus ${item.nama_barang}`}
+                              onClick={() =>
+                                setDeleteItemTarget({
+                                  id: item.id,
+                                  nama_barang: item.nama_barang,
+                                })
+                              }
+                              className="focus-visible:ring-brand-500 rounded-lg p-1.5 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:ring-2 focus-visible:outline-none dark:hover:bg-rose-950/40"
                               title="Hapus baris"
                             >
-                              <IconTrash size={15} />
+                              <IconTrash size={15} aria-hidden="true" />
                             </button>
                           )}
                         </td>
@@ -1197,6 +1252,48 @@ function InquiryDetailContent() {
         confirmLabel="Ya, Ganti Keranjang"
       />
 
+      {/* Delete single item confirmation */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteItemTarget)}
+        isLoading={isDeletingItem}
+        onCancel={() => {
+          if (!isDeletingItem) setDeleteItemTarget(null);
+        }}
+        onConfirm={async () => {
+          if (!deleteItemTarget || isDeletingItem) return;
+          setIsDeletingItem(true);
+          try {
+            const res = await supplierInquiryApi.deleteItem(deleteItemTarget.id);
+            if (res.error) {
+              toast.error(res.error.message || 'Gagal menghapus item');
+              return;
+            }
+            const removedId = deleteItemTarget.id;
+            setSelectedItemIds((prev) => {
+              const next = new Set(prev);
+              next.delete(removedId);
+              return next;
+            });
+            setDrafts((prev) => {
+              if (!(removedId in prev)) return prev;
+              const next = { ...prev };
+              delete next[removedId];
+              return next;
+            });
+            setDeleteItemTarget(null);
+            await refreshAll();
+            toast.success('Baris dihapus.');
+          } finally {
+            setIsDeletingItem(false);
+          }
+        }}
+        title="Hapus Baris Barang?"
+        message={`Barang "${deleteItemTarget?.nama_barang || ''}" akan dihapus dari inquiry ${inquiry.nomor_inquiry}. Tindakan ini tidak dapat dibatalkan.`}
+        confirmLabel="Hapus Baris"
+        cancelLabel="Batal"
+        danger
+      />
+
       {/* Cancel confirmation */}
       <ConfirmDialog
         isOpen={showCancelConfirm}
@@ -1230,7 +1327,7 @@ function InquiryDetailContent() {
           }
           await invalidateInquiryMutation(queryClient);
           toast.success('Inquiry dihapus.');
-          router.push('/purchasing/inquiry');
+          router.push('/inquiry');
         }}
         title="Hapus Permanen Inquiry?"
         message={`Tindakan ini akan menghapus ${inquiry.nomor_inquiry} beserta seluruh barisnya secara permanen.`}

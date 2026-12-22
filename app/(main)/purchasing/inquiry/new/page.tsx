@@ -71,14 +71,15 @@ function InquiryNewContent() {
   const isAdminOrFinance = isAdmin || hasAnyRole(['finance']);
 
   const { data: suppliers = [] } = useSuppliers({ activeOnly: true });
-  const { data: gudangs = [] } = useQuery({
+  const { data: gudangRes } = useQuery({
     queryKey: queryKeys.warehouse.list,
-    queryFn: async () => {
-      const res = await gudangApi.getAll();
-      return res.data || [];
-    },
+    queryFn: () => gudangApi.getAll({ activeOnly: true }),
     staleTime: 5 * 60 * 1000,
   });
+  const gudangs = useMemo(
+    () => (Array.isArray(gudangRes?.data) ? gudangRes.data : []),
+    [gudangRes],
+  );
 
   const initialGudangParam = searchParams.get('gudangId');
   const [gudangId, setGudangId] = useState<string>('');

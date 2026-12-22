@@ -62,14 +62,15 @@ function InquiryListContent() {
   const effectiveGudangId = isAdminOrFinance ? gudangFilter : userGudangId || 'all';
 
   const { data: suppliers = [] } = useSuppliers();
-  const { data: gudangs = [] } = useQuery({
+  const { data: gudangRes } = useQuery({
     queryKey: queryKeys.warehouse.list,
-    queryFn: async () => {
-      const res = await gudangApi.getAll();
-      return res.data || [];
-    },
+    queryFn: () => gudangApi.getAll({ activeOnly: true }),
     staleTime: 5 * 60 * 1000,
   });
+  const gudangs = useMemo(
+    () => (Array.isArray(gudangRes?.data) ? gudangRes.data : []),
+    [gudangRes],
+  );
 
   const filters = useMemo(
     () => ({

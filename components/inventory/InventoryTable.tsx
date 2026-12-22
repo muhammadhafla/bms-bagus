@@ -1,8 +1,11 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import { IconPackage } from '@tabler/icons-react';
 import { InventoryItem } from '@/types/inventory';
+import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { INQUIRY_HANDOFF_STORAGE_KEY } from '@/types/inquiry';
 import {
   useInventoryTableState,
   InventoryPaginationProps,
@@ -30,12 +33,27 @@ export const InventoryTable = React.memo(function InventoryTable({
   pagination,
   kategoriList,
 }: InventoryTableProps) {
+  const router = useRouter();
+  const isAdmin = useIsAdmin();
+  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const canCreateInquiry = isAdmin || hasAnyRole(['kepala_gudang', 'kepala_cabang', 'finance']);
   const state = useInventoryTableState({
     items,
     onUpdate,
     onDelete,
     onRefresh,
   });
+
+  const handleCreateInquiryFromSelection = () => {
+    const ids = state.selectedItems.map((it) => it.id);
+    if (ids.length === 0) return;
+    if (ids.length <= 20) {
+      router.push(`/purchasing/inquiry/new?addItemIds=${encodeURIComponent(ids.join(','))}`);
+    } else if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(INQUIRY_HANDOFF_STORAGE_KEY, JSON.stringify(ids));
+      router.push('/purchasing/inquiry/new?handoff=1');
+    }
+  };
 
   if (items.length === 0) {
     return (
@@ -63,6 +81,7 @@ export const InventoryTable = React.memo(function InventoryTable({
         bulkSnoozeRef={state.bulkSnoozeRef}
         onOpenBulkCategory={state.handleOpenBulkCategory}
         onOpenBulkComplimentary={state.handleOpenBulkComplimentary}
+        onCreateInquiry={canCreateInquiry ? handleCreateInquiryFromSelection : undefined}
         onOpenBulkMerge={state.handleOpenBulkMerge}
         onOpenBulkDelete={state.handleOpenBulkDelete}
         onOpenBulkDiscontinue={() => state.handleOpenBulkDiscontinue(true)}

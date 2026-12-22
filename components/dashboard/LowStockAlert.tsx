@@ -1,5 +1,11 @@
 import { LowStockItem } from '@/lib/api/dashboard';
-import { IconAlertTriangle, IconCirclePlus, IconSwitch, IconClock } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconCirclePlus,
+  IconClipboardList,
+  IconSwitch,
+  IconClock,
+} from '@tabler/icons-react';
 import Link from 'next/link';
 import { inventoryApi } from '@/lib/api/inventory';
 import { useState, useRef, useEffect } from 'react';
@@ -62,6 +68,14 @@ function LowStockItemRow({ item }: { item: LowStockItem }) {
         </span>
 
         <div className="flex items-center gap-1 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100">
+          <Link
+            href={`/purchasing/inquiry/new?addItemIds=${item.id}`}
+            className="hover:bg-brand-100 dark:hover:bg-brand-900/30 text-brand-600 dark:text-brand-400 rounded-md p-1.5 transition-colors"
+            title="Buat Inquiry"
+          >
+            <IconClipboardList size={18} stroke={2} />
+          </Link>
+
           <Link
             href="/purchasing"
             className="hover:bg-accent-teal-100 dark:hover:bg-accent-teal-900/30 text-accent-teal-600 dark:text-accent-teal-400 rounded-md p-1.5 transition-colors"

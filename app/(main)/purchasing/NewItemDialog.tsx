@@ -13,6 +13,7 @@ interface NewItemDialogProps {
   open: boolean;
   initialBarcode?: string;
   initialName?: string;
+  initialHargaBeli?: number;
   onClose: () => void;
   onSubmit: (data: {
     nama_barang: string;
@@ -29,6 +30,7 @@ export function NewItemDialog({
   open,
   initialBarcode,
   initialName,
+  initialHargaBeli,
   onClose,
   onSubmit,
 }: NewItemDialogProps) {
@@ -48,14 +50,14 @@ export function NewItemDialog({
 
   const marginWarning = harga_beli > 0 && harga_jual > 0 && harga_beli >= harga_jual;
 
-  const openKey = open ? `${initialBarcode ?? ''}|${initialName ?? ''}` : null;
+  const openKey = open ? `${initialBarcode ?? ''}|${initialName ?? ''}|${initialHargaBeli ?? ''}` : null;
   const [prevOpenKey, setPrevOpenKey] = useState<string | null>(null);
   if (openKey !== prevOpenKey) {
     setPrevOpenKey(openKey);
     if (openKey !== null) {
       setNamaBarang(initialName || '');
       setKategori('Umum');
-      setHargaBeli(0);
+      setHargaBeli(initialHargaBeli && initialHargaBeli > 0 ? initialHargaBeli : 0);
       setHargaJual(0);
       setBarcode(initialBarcode && initialBarcode.trim() ? initialBarcode : '');
     }

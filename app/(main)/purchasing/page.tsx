@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef, useMemo, Suspense } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePembelianStore, useBulkPrintStore } from '@/lib/store';
 import { useTransferStore } from '@/lib/store/useTransferStore';
+import { supplierInquiryApi } from '@/lib/api/inquiry';
 import {
   inventoryApi,
   PembelianItem,
@@ -126,6 +127,8 @@ function PembelianPageContent() {
     setGudangId,
     editId,
     loadPembelian,
+    sourceInquiry,
+    clearSourceInquiry,
   } = usePembelianStore();
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [lastPurchaseItems, setLastPurchaseItems] = useState<typeof items>([]);
@@ -538,16 +541,45 @@ function PembelianPageContent() {
             throw new Error(result.error.message || 'Gagal menyimpan transaksi');
           }
 
+          const savedPembelianId = String(result.data?.pembelian_id || '');
+          const activeInquiry = sourceInquiry;
           toast.success('Transaksi berhasil disimpan');
           setLastPurchaseItems([...items]);
           setLastSavedPurchase({
-            id: String(result.data?.pembelian_id || ''),
+            id: savedPembelianId,
             nomorNota,
             supplierNama: supplier || null,
             tanggal,
             gudangId: effectiveGudangId || defaultGudang?.id || null,
             items: [...items],
           });
+
+          if (activeInquiry && savedPembelianId) {
+            const convRes = await supplierInquiryApi.markItemsConverted(
+              activeInquiry.inquiryId,
+              activeInquiry.inquiryItemIds,
+              savedPembelianId,
+            );
+            if (convRes.error || !convRes.data) {
+              toast.warning(
+                `Pembelian tersimpan, namun status ${activeInquiry.nomorInquiry} gagal diperbarui.`,
+                {
+                  action: {
+                    label: 'Buka Inquiry',
+                    onClick: () => router.push(`/purchasing/inquiry/${activeInquiry.inquiryId}`),
+                  },
+                },
+              );
+            } else {
+              const skipped = convRes.data.skipped_sibling_count || 0;
+              toast.success(
+                skipped > 0
+                  ? `${activeInquiry.nomorInquiry} diperbarui (${skipped} item kompetitor otomatis dilewati).`
+                  : `${activeInquiry.nomorInquiry} berhasil dikonversi.`,
+              );
+            }
+          }
+
           setShowSuccessDialog(true);
           reset();
           setSelectedLineIds(new Set());
@@ -770,6 +802,28 @@ function PembelianPageContent() {
       <AmbientLayout>
         <RoleGuard roles={['kepala_gudang', 'kepala_cabang', 'finance']}>
           <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)]">
+            {/* Source Inquiry Banner */}
+            {sourceInquiry && !editId && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <Banner variant="info" className="w-full">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm">
+                      Mengonversi dari inquiry <strong>{sourceInquiry.nomorInquiry}</strong> (
+                      {sourceInquiry.inquiryItemIds.length} item). Simpan transaksi ini untuk
+                      memperbarui status inquiry.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearSourceInquiry}
+                      className="text-xs font-semibold underline hover:opacity-80"
+                    >
+                      Lepas Tautan
+                    </button>
+                  </div>
+                </Banner>
+              </div>
+            )}
+
             {/* Header Section */}
             <div className="mb-4 flex-shrink-0 lg:mb-6">
               <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { InventoryItem } from '@/types/inventory';
 import { getLocalDateString } from '@/lib/utils';
+import type { InquiryPrefillPayload } from '@/types/inquiry';
 import {
   DiscountMode,
   calculateItemDiscount,
@@ -43,8 +44,15 @@ interface PembelianStore {
   diskonGlobalMode: DiscountMode;
   diskonGlobalValue: number;
   editId: string | null;
+  sourceInquiry: {
+    inquiryId: string;
+    inquiryItemIds: string[];
+    nomorInquiry: string;
+  } | null;
 
   loadPembelian: (pembelian: any) => void;
+  loadFromInquiry: (payload: InquiryPrefillPayload) => void;
+  clearSourceInquiry: () => void;
   addItem: (
     item: InventoryItem & {
       lineId?: string;
@@ -94,6 +102,48 @@ export const usePembelianStore = create<PembelianStore>()(
       diskonGlobalMode: 'rp',
       diskonGlobalValue: 0,
       editId: null,
+      sourceInquiry: null,
+
+      loadFromInquiry: (payload) =>
+        set({
+          items: payload.items.map((item) => {
+            const hargaBeli = Math.max(0, Number(item.harga_beli || 0));
+            const qty = Math.max(1, Math.round(Number(item.qty || 1)));
+            return {
+              id: item.inventory_id,
+              lineId: createCartLineId(item.inventory_id),
+              kode_barcode: item.kode_barcode || '',
+              barcode: item.kode_barcode || '',
+              nama_barang: item.nama_barang,
+              unit: item.unit || 'pcs',
+              harga_beli: hargaBeli,
+              harga_beli_terakhir: hargaBeli,
+              harga_jual: Math.max(0, Number(item.harga_jual || 0)),
+              stok: 0,
+              qty,
+              diskon: 0,
+              diskon_persen: 0,
+              diskon_mode: 'rp' as DiscountMode,
+              harga_final: hargaBeli,
+              subtotal: qty * hargaBeli,
+            } as unknown as CartItem;
+          }),
+          supplierId: payload.supplierId,
+          gudangId: payload.gudangId,
+          tanggal: getLocalDateString(),
+          nomorNota: '',
+          totalSupplier: 0,
+          diskonGlobalMode: 'rp',
+          diskonGlobalValue: 0,
+          editId: null,
+          sourceInquiry: {
+            inquiryId: payload.inquiryId,
+            inquiryItemIds: payload.inquiryItemIds,
+            nomorInquiry: payload.nomorInquiry,
+          },
+        }),
+
+      clearSourceInquiry: () => set({ sourceInquiry: null }),
 
       loadPembelian: (pembelian) => {
         const globalMode = resolveInitialDiscountMode(
@@ -341,6 +391,7 @@ export const usePembelianStore = create<PembelianStore>()(
           diskonGlobalMode: 'rp',
           diskonGlobalValue: 0,
           editId: null,
+          sourceInquiry: null,
         }),
 
       getTotalBruto: () => {

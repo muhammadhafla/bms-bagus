@@ -1,14 +1,17 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   IconPackage,
   IconEdit,
   IconArrowsExchange,
+  IconClipboardList,
   IconExternalLink,
   IconMapPin,
 } from '@tabler/icons-react';
 import { Button, Badge, ModernPagination } from '@/components/ui';
+import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { WarehouseItemStock, Gudang } from '@/types/warehouse';
 
 interface StockDataSectionProps {
@@ -35,6 +38,7 @@ export function StockDataSection({
   error,
   items,
   activeGudang,
+  activeGudangId,
   hasActiveFilters,
   page,
   totalPages,
@@ -47,6 +51,15 @@ export function StockDataSection({
   onNavigateTransfer,
   onNavigateCatalog,
 }: StockDataSectionProps) {
+  const isAdmin = useIsAdmin();
+  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const canCreateInquiry = isAdmin || hasAnyRole(['kepala_gudang', 'kepala_cabang', 'finance']);
+  const buildInquiryHref = (inventoryId: string) => {
+    const qs = new URLSearchParams({ addItemIds: inventoryId });
+    if (activeGudangId) qs.set('gudangId', activeGudangId);
+    return `/purchasing/inquiry/new?${qs.toString()}`;
+  };
+
   return (
     <div className="flex-1">
       {stocksLoading ? (
@@ -301,6 +314,16 @@ export function StockDataSection({
                           >
                             Transfer
                           </Button>
+                          {canCreateInquiry && (
+                            <Link
+                              href={buildInquiryHref(row.inventory_id)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-brand-600 transition-colors hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-950/40"
+                              title="Buat Inquiry Supplier"
+                              aria-label={`Buat Inquiry untuk ${row.nama_barang}`}
+                            >
+                              <IconClipboardList className="h-4 w-4" />
+                            </Link>
+                          )}
                           <Button
                             size="sm"
                             variant="ghost"
@@ -454,6 +477,15 @@ export function StockDataSection({
                     >
                       Transfer
                     </Button>
+                    {canCreateInquiry && (
+                      <Link
+                        href={buildInquiryHref(row.inventory_id)}
+                        className="inline-flex h-8 items-center justify-center gap-1 rounded-xl border border-brand-200 bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-900/50 dark:bg-brand-950/40 dark:text-brand-300"
+                        title="Buat Inquiry Supplier"
+                      >
+                        <IconClipboardList size={14} /> Inquiry
+                      </Link>
+                    )}
                     <Button
                       size="sm"
                       variant="ghost"

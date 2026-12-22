@@ -5,6 +5,7 @@ import {
   IconBan,
   IconCategory,
   IconCheck,
+  IconClipboardList,
   IconGift,
   IconGitMerge,
   IconTrash,
@@ -24,6 +25,7 @@ interface InventoryBulkActionBarProps {
   bulkSnoozeRef: React.RefObject<HTMLDivElement | null>;
   onOpenBulkCategory: () => void;
   onOpenBulkComplimentary?: () => void;
+  onCreateInquiry?: () => void;
   onOpenBulkMerge: () => void;
   onOpenBulkDelete: () => void;
   onOpenBulkDiscontinue: () => void;
@@ -44,6 +46,7 @@ export function InventoryBulkActionBar({
   bulkSnoozeRef,
   onOpenBulkCategory,
   onOpenBulkComplimentary,
+  onCreateInquiry,
   onOpenBulkMerge,
   onOpenBulkDelete,
   onOpenBulkDiscontinue,
@@ -82,6 +85,17 @@ export function InventoryBulkActionBar({
             >
               Ganti Kategori
             </Button>
+            {onCreateInquiry && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onCreateInquiry}
+                leftIcon={<IconClipboardList size={16} />}
+                className="shadow-2xs whitespace-nowrap"
+              >
+                Buat Inquiry
+              </Button>
+            )}
             {onOpenBulkComplimentary && (
               <Button
                 variant="secondary"

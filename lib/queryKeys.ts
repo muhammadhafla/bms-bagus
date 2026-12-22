@@ -22,6 +22,18 @@ export const queryKeys = {
     all: ['suppliers'] as const,
   },
 
+  // Supplier Inquiries (Daftar Pesanan / RFQ)
+  inquiry: {
+    all: ['supplier-inquiries'] as const,
+    list: (filters?: Record<string, any>) => ['supplier-inquiries', 'list', filters] as const,
+    counts: (gudangId?: string | null) => ['supplier-inquiries', 'counts', gudangId || 'all'] as const,
+    detail: (id: string | null) => ['supplier-inquiries', 'detail', id] as const,
+    group: (groupId: string | null) => ['supplier-inquiries', 'group', groupId] as const,
+    activeRefs: (gudangId?: string | null) => ['supplier-inquiries', 'active-refs', gudangId || 'all'] as const,
+    supplierHistory: (inventoryIds: string[], days = 180) =>
+      ['supplier-inquiries', 'supplier-history', days, ...[...inventoryIds].sort()] as const,
+  },
+
   // Gudang & Stok Gudang
   warehouse: {
     list: ['warehouse-list'] as const,
@@ -258,12 +270,17 @@ export async function invalidateFinanceMutation(client: QueryInvalidator) {
   ]);
 }
 
+export async function invalidateInquiryMutation(client: QueryInvalidator) {
+  await client.invalidateQueries({ queryKey: queryKeys.inquiry.all });
+}
+
 /**
  * Helper invalidasi lintas modul setelah transaksi pembelian / retur stok.
  */
 export async function invalidatePurchasingMutation(client: QueryInvalidator) {
   await Promise.all([
     invalidateInventoryMutation(client),
+    client.invalidateQueries({ queryKey: queryKeys.inquiry.all }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.pembelianAll }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseDetailAll }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.transactionDetailAll }),

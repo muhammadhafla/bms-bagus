@@ -3015,6 +3015,160 @@ export type Database = {
         }
         Relationships: []
       }
+      supplier_inquiries: {
+        Row: {
+          catatan: string | null
+          converted_at: string | null
+          created_at: string
+          created_by: string | null
+          gudang_id: string | null
+          id: string
+          inquiry_group_id: string | null
+          nomor_inquiry: string
+          quoted_at: string | null
+          sent_at: string | null
+          status: string
+          supplier_id: string | null
+          tanggal: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          catatan?: string | null
+          converted_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          gudang_id?: string | null
+          id?: string
+          inquiry_group_id?: string | null
+          nomor_inquiry: string
+          quoted_at?: string | null
+          sent_at?: string | null
+          status?: string
+          supplier_id?: string | null
+          tanggal?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          catatan?: string | null
+          converted_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          gudang_id?: string | null
+          id?: string
+          inquiry_group_id?: string | null
+          nomor_inquiry?: string
+          quoted_at?: string | null
+          sent_at?: string | null
+          status?: string
+          supplier_id?: string | null
+          tanggal?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_inquiries_gudang_id_fkey"
+            columns: ["gudang_id"]
+            isOneToOne: false
+            referencedRelation: "gudang"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_inquiries_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "supplier"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      supplier_inquiry_items: {
+        Row: {
+          catatan_item: string | null
+          converted_pembelian_id: string | null
+          created_at: string
+          harga_penawaran: number | null
+          harga_referensi: number | null
+          id: string
+          inquiry_id: string
+          inventory_id: string | null
+          item_status: string
+          kode_barcode: string | null
+          nama_barang: string
+          qty_minta: number
+          qty_tersedia: number | null
+          unit: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          catatan_item?: string | null
+          converted_pembelian_id?: string | null
+          created_at?: string
+          harga_penawaran?: number | null
+          harga_referensi?: number | null
+          id?: string
+          inquiry_id: string
+          inventory_id?: string | null
+          item_status?: string
+          kode_barcode?: string | null
+          nama_barang: string
+          qty_minta: number
+          qty_tersedia?: number | null
+          unit?: string | null
+          updated_at?: string
+        }
+        Update: {
+          catatan_item?: string | null
+          converted_pembelian_id?: string | null
+          created_at?: string
+          harga_penawaran?: number | null
+          harga_referensi?: number | null
+          id?: string
+          inquiry_id?: string
+          inventory_id?: string | null
+          item_status?: string
+          kode_barcode?: string | null
+          nama_barang?: string
+          qty_minta?: number
+          qty_tersedia?: number | null
+          unit?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_inquiry_items_converted_pembelian_id_fkey"
+            columns: ["converted_pembelian_id"]
+            isOneToOne: false
+            referencedRelation: "pembelian"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_inquiry_items_inquiry_id_fkey"
+            columns: ["inquiry_id"]
+            isOneToOne: false
+            referencedRelation: "supplier_inquiries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_inquiry_items_inventory_id_fkey"
+            columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_inquiry_items_inventory_id_fkey"
+            columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "vw_katalog_publik"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       system_config: {
         Row: {
           created_at: string | null
@@ -3662,6 +3816,14 @@ export type Database = {
       check_inventory_can_delete: { Args: { p_id: string }; Returns: Json }
       check_supplier_can_delete: { Args: { p_id: string }; Returns: Json }
       claim_pos_authorization: { Args: { p_id: string }; Returns: Json }
+      convert_inquiry_items_to_pembelian: {
+        Args: {
+          p_inquiry_id: string
+          p_inquiry_item_ids: string[]
+          p_pembelian_id: string
+        }
+        Returns: Json
+      }
       create_penjualan: { Args: { p_user: string }; Returns: string }
       create_penjualan_return: {
         Args: {
@@ -3760,6 +3922,10 @@ export type Database = {
         Args: { p_periode: string }
         Returns: undefined
       }
+      generate_nomor_inquiry: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       generate_nomor_pengeluaran_gudang: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -3775,6 +3941,14 @@ export type Database = {
           penjualan: number
           profit: number
           trend_date: string
+        }[]
+      }
+      get_active_inquiry_inventory_ids: {
+        Args: { p_gudang_id?: string }
+        Returns: {
+          active_count: number
+          inventory_id: string
+          nomor_inquiries: string[]
         }[]
       }
       get_active_shifts: {
@@ -4089,6 +4263,23 @@ export type Database = {
           total_count: number
           total_retail_value: number
           total_value: number
+        }[]
+      }
+      get_item_supplier_history: {
+        Args: { p_days?: number; p_inventory_ids: string[] }
+        Returns: {
+          has_global_discount: boolean
+          inventory_id: string
+          is_recommended: boolean
+          is_within_window: boolean
+          last_harga_beli: number
+          last_harga_final: number
+          last_qty: number
+          last_tanggal: string
+          purchase_count: number
+          supplier_id: string
+          supplier_kontak: string
+          supplier_nama: string
         }[]
       }
       get_kas_summary: {

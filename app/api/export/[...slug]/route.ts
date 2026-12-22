@@ -6,6 +6,7 @@ import { GET as exportReturnPdf } from '@/app/api/_handlers/export/inventory-ret
 import { GET as exportMutasiPdf } from '@/app/api/_handlers/export/payroll-mutasi-pdf';
 import { GET as exportSlipGajiPdf } from '@/app/api/_handlers/export/payroll-slip-gaji-pdf';
 import { GET as exportSuratJalanPdf } from '@/app/api/_handlers/export/warehouse-surat-jalan-pdf';
+import { GET as exportInquiryPdf } from '@/app/api/_handlers/export/purchasing-inquiry-pdf';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,7 @@ const ID_EXPORT_ROUTES: Record<string, IdExportHandler> = {
   'payroll/mutasi': exportMutasiPdf,
   'payroll/slip-gaji': exportSlipGajiPdf,
   'warehouse/surat-jalan': exportSuratJalanPdf,
+  'purchasing/inquiry': exportInquiryPdf,
 };
 
 /**

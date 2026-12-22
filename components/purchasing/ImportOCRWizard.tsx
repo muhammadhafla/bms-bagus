@@ -104,6 +104,10 @@ export default function ImportOCRWizard({
   const [itemHints, setItemHints] = useState<string[]>([]);
 
   // OCR result & review state
+  const [ocrModels, setOcrModels] = useState<{ default: string | null; accurate: string | null }>({
+    default: null,
+    accurate: null,
+  });
   const [modelUsed, setModelUsed] = useState<string | null>(null);
   const [durationMs, setDurationMs] = useState<number | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -142,6 +146,7 @@ export default function ImportOCRWizard({
       setIsNotConfiguredError(false);
       setRows([]);
       setWarnings([]);
+      setOcrModels({ default: null, accurate: null });
       setModelUsed(null);
       setDurationMs(null);
       setHighlightedQtyWritten(null);
@@ -169,12 +174,27 @@ export default function ImportOCRWizard({
       currentHeader.supplierId
         ? purchasesApi.getSupplierItemHints(currentHeader.supplierId)
         : Promise.resolve([]),
+      fetchApi('/api/purchasing/ocr-invoice', { method: 'GET', cache: 'no-store' })
+        .then(async (res) => {
+          if (!res.ok) return null;
+          const json = (await res.json().catch(() => ({}))) as {
+            data?: { modelDefault?: string; modelAccurate?: string };
+          };
+          return json.data ?? null;
+        })
+        .catch(() => null),
     ])
-      .then(([catalogRes, catRes, hints]) => {
+      .then(([catalogRes, catRes, hints, modelConfig]) => {
         if (cancelled) return;
         if (catalogRes.data) setCatalog(catalogRes.data);
         if (catRes.data) setCategories(catRes.data);
         setItemHints(hints);
+        if (modelConfig) {
+          setOcrModels({
+            default: modelConfig.modelDefault || null,
+            accurate: modelConfig.modelAccurate || null,
+          });
+        }
       })
       .catch((err) => {
         console.error('[ImportOCRWizard] Gagal memuat data referensi:', err);
@@ -672,6 +692,8 @@ export default function ImportOCRWizard({
                 photos={photos}
                 mode={mode}
                 onModeChange={setMode}
+                modelDefault={ocrModels.default}
+                modelAccurate={ocrModels.accurate}
                 customNote={customNote}
                 onCustomNoteChange={setCustomNote}
                 rememberCustomNote={rememberCustomNote}

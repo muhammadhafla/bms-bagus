@@ -30,6 +30,8 @@ interface OcrUploadStepProps {
   photos: OcrPhotoEntry[];
   mode: OcrMode;
   onModeChange: (mode: OcrMode) => void;
+  modelDefault?: string | null;
+  modelAccurate?: string | null;
   customNote: string;
   onCustomNoteChange: (note: string) => void;
   rememberCustomNote: boolean;
@@ -57,6 +59,8 @@ export function OcrUploadStep({
   photos,
   mode,
   onModeChange,
+  modelDefault,
+  modelAccurate,
   customNote,
   onCustomNoteChange,
   rememberCustomNote,
@@ -339,8 +343,16 @@ export function OcrUploadStep({
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-900 dark:text-white">
                 <IconBolt size={14} className="text-brand-500" />
-                Standar (Helium)
+                Standar
               </span>
+              {modelDefault && (
+                <span
+                  title={modelDefault}
+                  className="mt-0.5 max-w-full truncate font-mono text-[10px] font-medium text-neutral-500 dark:text-neutral-400"
+                >
+                  {modelDefault}
+                </span>
+              )}
               <span className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
                 Cepat &amp; hemat kredit untuk nota harian.
               </span>
@@ -356,8 +368,16 @@ export function OcrUploadStep({
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-900 dark:text-white">
                 <IconSparkles size={14} className="text-amber-500" />
-                Ekstra Teliti (Carbon)
+                Ekstra Teliti
               </span>
+              {modelAccurate && (
+                <span
+                  title={modelAccurate}
+                  className="mt-0.5 max-w-full truncate font-mono text-[10px] font-medium text-neutral-500 dark:text-neutral-400"
+                >
+                  {modelAccurate}
+                </span>
+              )}
               <span className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
                 Untuk tulisan sambung sulit / faktur karbon.
               </span>

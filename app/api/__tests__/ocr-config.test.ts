@@ -1,16 +1,27 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextResponse } from 'next/server';
 
-const { verifyAdminMock, resolveOcrConfigMock, createAdminClientMock, upsertMock } = vi.hoisted(() => ({
+const {
+  verifyAdminMock,
+  resolveOcrConfigMock,
+  createAdminClientMock,
+  upsertMock,
+  recordOcrLogMock,
+} = vi.hoisted(() => ({
   verifyAdminMock: vi.fn(),
   resolveOcrConfigMock: vi.fn(),
   createAdminClientMock: vi.fn(),
   upsertMock: vi.fn(),
+  recordOcrLogMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api/auth-guard', () => ({
   verifyAdmin: verifyAdminMock,
   createAdminClient: createAdminClientMock,
+}));
+
+vi.mock('@/lib/api/ocr-logs.server', () => ({
+  recordOcrLog: recordOcrLogMock,
 }));
 
 vi.mock('@/lib/api/ocr-config.server', async () => {
@@ -30,6 +41,7 @@ describe('/api/admin/ocr-config handlers', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    recordOcrLogMock.mockResolvedValue(undefined);
     verifyAdminMock.mockResolvedValue({
       user: { id: 'admin-1' },
       profile: { id: 'admin-1', roles: ['admin'], default_gudang_id: null },
@@ -137,5 +149,12 @@ describe('/api/admin/ocr-config handlers', () => {
     expect(json.ok).toBe(true);
     expect(json.models.default).toEqual({ name: 'gemini-helium', available: true });
     expect(json.models.accurate).toEqual({ name: 'gemini-4-carbon', available: false });
+    expect(recordOcrLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'test_connection',
+        status: 'success',
+        httpStatus: 200,
+      }),
+    );
   });
 });

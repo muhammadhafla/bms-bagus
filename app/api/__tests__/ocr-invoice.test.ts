@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextResponse } from 'next/server';
 
-const { verifyRolesMock, resolveOcrConfigMock } = vi.hoisted(() => ({
+const { verifyRolesMock, resolveOcrConfigMock, recordOcrLogMock } = vi.hoisted(() => ({
   verifyRolesMock: vi.fn(),
   resolveOcrConfigMock: vi.fn(),
+  recordOcrLogMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api/auth-guard', () => ({
@@ -14,7 +15,11 @@ vi.mock('@/lib/api/ocr-config.server', () => ({
   resolveOcrConfig: resolveOcrConfigMock,
 }));
 
-import { POST, __resetOcrRateLimitForTests } from '../_handlers/purchasing/ocr-invoice';
+vi.mock('@/lib/api/ocr-logs.server', () => ({
+  recordOcrLog: recordOcrLogMock,
+}));
+
+import { GET, POST, __resetOcrRateLimitForTests } from '../_handlers/purchasing/ocr-invoice';
 import { GEMINI_RESPONSE_SCHEMA } from '@/lib/utils/ocr-invoice';
 
 const validPayload = {
@@ -69,6 +74,7 @@ describe('POST /api/purchasing/ocr-invoice', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     __resetOcrRateLimitForTests();
+    recordOcrLogMock.mockResolvedValue(undefined);
     verifyRolesMock.mockResolvedValue({
       user: { id: 'user-finance-1' },
       profile: { id: 'user-finance-1', roles: ['finance'], default_gudang_id: null },
@@ -86,6 +92,39 @@ describe('POST /api/purchasing/ocr-invoice', () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
+  });
+
+  it('GET returns only active model names without exposing apiKey and enforces auth', async () => {
+    verifyRolesMock.mockResolvedValueOnce({
+      user: null,
+      profile: null,
+      error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    });
+    expect(
+      (await GET(new Request('http://localhost/api/purchasing/ocr-invoice', { method: 'GET' })))
+        .status,
+    ).toBe(401);
+
+    resolveOcrConfigMock.mockResolvedValueOnce({
+      apiKey: 'AIzaSecretShouldNotLeak',
+      apiKeySource: 'db',
+      modelDefault: 'gemini-custom-fast',
+      modelDefaultSource: 'db',
+      modelAccurate: 'gemini-custom-pro',
+      modelAccurateSource: 'db',
+    });
+    const res = await GET(
+      new Request('http://localhost/api/purchasing/ocr-invoice', { method: 'GET' }),
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json).toEqual({
+      data: {
+        modelDefault: 'gemini-custom-fast',
+        modelAccurate: 'gemini-custom-pro',
+      },
+    });
+    expect(JSON.stringify(json)).not.toContain('AIzaSecretShouldNotLeak');
   });
 
   it('rejects unauthenticated (401) and unauthorized role (403)', async () => {
@@ -167,6 +206,15 @@ describe('POST /api/purchasing/ocr-invoice', () => {
 
     global.fetch = vi.fn().mockRejectedValueOnce(Object.assign(new Error('timeout'), { name: 'AbortError' })) as typeof fetch;
     expect((await POST(makeRequest(validPayload))).status).toBe(504);
+    expect(recordOcrLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'scan',
+        status: 'timeout',
+        httpStatus: 504,
+        errorCode: 'TIMEOUT',
+        modelUsed: 'gemini-helium',
+      }),
+    );
 
     global.fetch = vi.fn().mockResolvedValueOnce(
       new Response(

@@ -23,10 +23,13 @@ const {
   posOtaMock,
   authLogoutMock,
   cspReportMock,
+  purchasingOcrInvoiceGetMock,
   purchasingOcrInvoiceMock,
   adminOcrConfigGetMock,
   adminOcrConfigPutMock,
   adminOcrConfigTestMock,
+  adminOcrLogsGetMock,
+  adminOcrLogsDeleteMock,
 } = vi.hoisted(() => ({
   ledgerCsvMock: vi.fn(),
   kehadiranCsvMock: vi.fn(),
@@ -49,10 +52,13 @@ const {
   posOtaMock: vi.fn(),
   authLogoutMock: vi.fn(),
   cspReportMock: vi.fn(),
+  purchasingOcrInvoiceGetMock: vi.fn(),
   purchasingOcrInvoiceMock: vi.fn(),
   adminOcrConfigGetMock: vi.fn(),
   adminOcrConfigPutMock: vi.fn(),
   adminOcrConfigTestMock: vi.fn(),
+  adminOcrLogsGetMock: vi.fn(),
+  adminOcrLogsDeleteMock: vi.fn(),
 }));
 
 vi.mock('@/app/api/_handlers/export/finance-ledger-csv', () => ({ GET: ledgerCsvMock }));
@@ -67,7 +73,14 @@ vi.mock('@/app/api/_handlers/admin/ocr-config', () => ({
   PUT: adminOcrConfigPutMock,
   POST_TEST: adminOcrConfigTestMock,
 }));
-vi.mock('@/app/api/_handlers/purchasing/ocr-invoice', () => ({ POST: purchasingOcrInvoiceMock }));
+vi.mock('@/app/api/_handlers/admin/ocr-logs', () => ({
+  GET: adminOcrLogsGetMock,
+  DELETE: adminOcrLogsDeleteMock,
+}));
+vi.mock('@/app/api/_handlers/purchasing/ocr-invoice', () => ({
+  GET: purchasingOcrInvoiceGetMock,
+  POST: purchasingOcrInvoiceMock,
+}));
 vi.mock('@/app/api/_handlers/auth/logout', () => ({ POST: authLogoutMock }));
 vi.mock('@/app/api/_handlers/loyalty/broadcast', () => ({ POST: loyaltyBroadcastMock }));
 vi.mock('@/app/api/_handlers/pos/ota', () => ({ GET: posOtaMock }));
@@ -131,6 +144,8 @@ describe('API catch-all dispatchers', () => {
     adminOcrConfigGetMock.mockImplementation(ok);
     adminOcrConfigPutMock.mockImplementation(ok);
     adminOcrConfigTestMock.mockImplementation(ok);
+    adminOcrLogsGetMock.mockImplementation(ok);
+    adminOcrLogsDeleteMock.mockImplementation(ok);
   });
 
   describe('/api/export/[...slug]', () => {
@@ -199,6 +214,11 @@ describe('API catch-all dispatchers', () => {
       });
       expect(cspReportMock).toHaveBeenCalledTimes(1);
 
+      await apiDispatchGet(new Request('http://localhost/api/purchasing/ocr-invoice'), {
+        params: Promise.resolve({ slug: ['purchasing', 'ocr-invoice'] }),
+      });
+      expect(purchasingOcrInvoiceGetMock).toHaveBeenCalledTimes(1);
+
       await apiDispatchPost(
         new Request('http://localhost/api/purchasing/ocr-invoice', { method: 'POST' }),
         { params: Promise.resolve({ slug: ['purchasing', 'ocr-invoice'] }) },
@@ -221,6 +241,17 @@ describe('API catch-all dispatchers', () => {
         { params: Promise.resolve({ slug: ['admin', 'ocr-config', 'test'] }) },
       );
       expect(adminOcrConfigTestMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchGet(new Request('http://localhost/api/admin/ocr-logs'), {
+        params: Promise.resolve({ slug: ['admin', 'ocr-logs'] }),
+      });
+      expect(adminOcrLogsGetMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchDelete(
+        new Request('http://localhost/api/admin/ocr-logs?scope=older_30d', { method: 'DELETE' }),
+        { params: Promise.resolve({ slug: ['admin', 'ocr-logs'] }) },
+      );
+      expect(adminOcrLogsDeleteMock).toHaveBeenCalledTimes(1);
     });
 
     it('routes parameterized [id] routes and resolves params.id', async () => {

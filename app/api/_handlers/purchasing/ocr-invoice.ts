@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { verifyRoles } from '@/lib/api/auth-guard';
 import { resolveOcrConfig } from '@/lib/api/ocr-config.server';
+import { recordOcrLog } from '@/lib/api/ocr-logs.server';
 import {
   buildOcrInvoicePrompt,
+  estimateBase64DecodedBytes,
   GEMINI_RESPONSE_SCHEMA,
   ocrInvoiceResultSchema,
   ocrRequestSchema,
@@ -52,6 +54,24 @@ function stripMarkdownCodeFence(raw: string): string {
   return match ? match[1].trim() : trimmed;
 }
 
+export async function GET(request: Request): Promise<Response> {
+  const { error: authError } = await verifyRoles(request, ['finance']);
+  if (authError) {
+    return authError;
+  }
+
+  const config = await resolveOcrConfig();
+  return NextResponse.json(
+    {
+      data: {
+        modelDefault: config.modelDefault,
+        modelAccurate: config.modelAccurate,
+      },
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+
 export async function POST(request: Request): Promise<Response> {
   const { user, error: authError } = await verifyRoles(request, ['finance']);
   if (authError || !user) {
@@ -84,6 +104,19 @@ export async function POST(request: Request): Promise<Response> {
 
   const config = await resolveOcrConfig();
   if (!config.apiKey) {
+    await recordOcrLog({
+      userId: user.id,
+      eventType: 'scan',
+      status: 'error',
+      mode: parsedReq.data.mode,
+      modelUsed:
+        parsedReq.data.mode === 'accurate' ? config.modelAccurate : config.modelDefault,
+      httpStatus: 503,
+      durationMs: 0,
+      imageCount: parsedReq.data.images.length,
+      errorCode: 'OCR_NOT_CONFIGURED',
+      errorMessage: 'API Key Gemini OCR belum dikonfigurasi.',
+    });
     return NextResponse.json(
       {
         error:
@@ -97,6 +130,20 @@ export async function POST(request: Request): Promise<Response> {
   const { mode, images, supplierNameHint, itemHints, customNote } = parsedReq.data;
   const modelUsed = mode === 'accurate' ? config.modelAccurate : config.modelDefault;
   const timeoutMs = mode === 'accurate' ? ACCURATE_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+  const totalBytes = images.reduce((sum, img) => sum + estimateBase64DecodedBytes(img.data), 0);
+  const logBase = {
+    userId: user.id,
+    eventType: 'scan' as const,
+    mode,
+    modelUsed,
+    imageCount: images.length,
+    totalBytes,
+    meta: {
+      promptHintCount: itemHints?.length ?? 0,
+      hasCustomNote: Boolean(customNote?.trim()),
+      hasSupplierHint: Boolean(supplierNameHint?.trim()),
+    },
+  };
 
   const promptText = buildOcrInvoicePrompt({
     supplierNameHint,
@@ -143,9 +190,20 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     if (!res.ok) {
+      const upstreamBody = await res.text().catch(() => '');
+      const durationMs = Date.now() - startedAt;
       // Penting: JANGAN pernah mengembalikan 401 untuk error upstream Gemini
       // karena fetchApi() di browser akan auto-redirect ke /login saat menerima 401!
       if (res.status === 429) {
+        await recordOcrLog({
+          ...logBase,
+          status: 'error',
+          httpStatus: 429,
+          upstreamStatus: res.status,
+          durationMs,
+          errorCode: 'RATE_LIMITED',
+          errorMessage: upstreamBody || 'Kuota atau batas permintaan Gemini API tercapai (429).',
+        });
         return NextResponse.json(
           {
             error: 'Kuota atau batas permintaan Gemini API tercapai (429). Coba lagi beberapa saat.',
@@ -154,6 +212,15 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
       if (res.status === 404) {
+        await recordOcrLog({
+          ...logBase,
+          status: 'error',
+          httpStatus: 404,
+          upstreamStatus: res.status,
+          durationMs,
+          errorCode: 'UPSTREAM_NOT_FOUND',
+          errorMessage: `Model Gemini "${modelUsed}" tidak ditemukan (404).`,
+        });
         return NextResponse.json(
           {
             error: `Model Gemini "${modelUsed}" tidak ditemukan (404). Periksa nama model di Pengaturan OCR.`,
@@ -162,6 +229,15 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
       if (res.status === 401 || res.status === 403) {
+        await recordOcrLog({
+          ...logBase,
+          status: 'error',
+          httpStatus: 502,
+          upstreamStatus: res.status,
+          durationMs,
+          errorCode: 'UPSTREAM_AUTH',
+          errorMessage: upstreamBody || 'API Key Gemini ditolak oleh server Google (401/403).',
+        });
         return NextResponse.json(
           {
             error:
@@ -171,6 +247,15 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
       if (res.status === 504) {
+        await recordOcrLog({
+          ...logBase,
+          status: 'timeout',
+          httpStatus: 504,
+          upstreamStatus: res.status,
+          durationMs,
+          errorCode: 'UPSTREAM_TIMEOUT',
+          errorMessage: upstreamBody || 'Server Gemini timeout saat memproses nota (HTTP 504).',
+        });
         return NextResponse.json(
           {
             error: 'Server Gemini timeout saat memproses nota. Coba kurangi jumlah foto atau ulangi.',
@@ -178,6 +263,15 @@ export async function POST(request: Request): Promise<Response> {
           { status: 504 },
         );
       }
+      await recordOcrLog({
+        ...logBase,
+        status: 'error',
+        httpStatus: 502,
+        upstreamStatus: res.status,
+        durationMs,
+        errorCode: 'UPSTREAM_ERROR',
+        errorMessage: upstreamBody || `Gemini API mengembalikan HTTP ${res.status}.`,
+      });
       return NextResponse.json(
         {
           error: `Gagal memproses foto nota di Gemini API (HTTP ${res.status}).`,
@@ -189,6 +283,15 @@ export async function POST(request: Request): Promise<Response> {
     const geminiJson = (await res.json()) as unknown;
     const rawText = extractGeminiText(geminiJson);
     if (!rawText) {
+      await recordOcrLog({
+        ...logBase,
+        status: 'error',
+        httpStatus: 502,
+        upstreamStatus: res.status,
+        durationMs: Date.now() - startedAt,
+        errorCode: 'EMPTY_RESPONSE',
+        errorMessage: 'Gemini tidak mengembalikan teks hasil pembacaan nota.',
+      });
       return NextResponse.json(
         {
           error: 'Gemini tidak mengembalikan hasil pembacaan nota. Pastikan foto jelas dan tidak terpotong.',
@@ -201,6 +304,15 @@ export async function POST(request: Request): Promise<Response> {
     try {
       extractedObj = JSON.parse(stripMarkdownCodeFence(rawText));
     } catch {
+      await recordOcrLog({
+        ...logBase,
+        status: 'error',
+        httpStatus: 502,
+        upstreamStatus: res.status,
+        durationMs: Date.now() - startedAt,
+        errorCode: 'INVALID_JSON',
+        errorMessage: 'Format hasil pembacaan OCR rusak (bukan JSON valid).',
+      });
       return NextResponse.json(
         {
           error: 'Format hasil pembacaan OCR rusak (bukan JSON valid). Silakan scan ulang.',
@@ -211,6 +323,17 @@ export async function POST(request: Request): Promise<Response> {
 
     const validated = ocrInvoiceResultSchema.safeParse(extractedObj);
     if (!validated.success) {
+      await recordOcrLog({
+        ...logBase,
+        status: 'error',
+        httpStatus: 502,
+        upstreamStatus: res.status,
+        durationMs: Date.now() - startedAt,
+        errorCode: 'SCHEMA_MISMATCH',
+        errorMessage:
+          validated.error.issues[0]?.message ||
+          'Struktur hasil pembacaan OCR tidak sesuai format.',
+      });
       return NextResponse.json(
         {
           error: 'Struktur hasil pembacaan OCR tidak sesuai format yang diharapkan. Silakan scan ulang.',
@@ -219,16 +342,35 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    const durationMs = Date.now() - startedAt;
+    await recordOcrLog({
+      ...logBase,
+      status: 'success',
+      httpStatus: 200,
+      upstreamStatus: res.status,
+      durationMs,
+      itemCount: validated.data.items.length,
+    });
+
     return NextResponse.json({
       data: validated.data,
       meta: {
         modelUsed,
         mode,
-        durationMs: Date.now() - startedAt,
+        durationMs,
       },
     });
   } catch (err) {
+    const durationMs = Date.now() - startedAt;
     if (err instanceof Error && err.name === 'AbortError') {
+      await recordOcrLog({
+        ...logBase,
+        status: 'timeout',
+        httpStatus: 504,
+        durationMs,
+        errorCode: 'TIMEOUT',
+        errorMessage: `Waktu tunggu scan nota habis (${Math.round(timeoutMs / 1000)} detik) pada model ${modelUsed}.`,
+      });
       return NextResponse.json(
         {
           error: `Waktu tunggu scan nota habis (${Math.round(timeoutMs / 1000)} detik). Coba gunakan foto lebih sedikit atau resolusi lebih ringan.`,
@@ -236,7 +378,14 @@ export async function POST(request: Request): Promise<Response> {
         { status: 504 },
       );
     }
-    console.error('[purchasing/ocr-invoice] Error:', err);
+    await recordOcrLog({
+      ...logBase,
+      status: 'error',
+      httpStatus: 502,
+      durationMs,
+      errorCode: 'NETWORK_ERROR',
+      errorMessage: err instanceof Error ? err.message : 'Gagal menghubungi layanan OCR Gemini.',
+    });
     return NextResponse.json(
       { error: 'Terjadi kesalahan saat menghubungi layanan OCR Gemini.' },
       { status: 502 },

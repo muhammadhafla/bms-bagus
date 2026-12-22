@@ -6,6 +6,7 @@ import {
   OCR_CONFIG_KEYS,
   resolveOcrConfig,
 } from '@/lib/api/ocr-config.server';
+import { recordOcrLog } from '@/lib/api/ocr-logs.server';
 
 const MODEL_NAME_RE = /^[A-Za-z0-9._-]+$/;
 
@@ -131,8 +132,10 @@ export async function PUT(request: Request): Promise<Response> {
 }
 
 export async function POST_TEST(request: Request): Promise<Response> {
-  const { error: authError } = await verifyAdmin(request);
-  if (authError) return authError;
+  const { user, error: authError } = await verifyAdmin(request);
+  if (authError || !user) {
+    return authError ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
   let rawBody: unknown = undefined;
   try {
@@ -166,6 +169,8 @@ export async function POST_TEST(request: Request): Promise<Response> {
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
+  const startedAt = Date.now();
+  const keySource = draftKey ? 'draft' : config.apiKeySource;
 
   try {
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
@@ -185,6 +190,18 @@ export async function POST_TEST(request: Request): Promise<Response> {
       } else if (res.status === 429) {
         errMsg = 'Kuota atau rate limit Gemini API sedang penuh (HTTP 429). Coba lagi sebentar.';
       }
+      await recordOcrLog({
+        userId: user.id,
+        eventType: 'test_connection',
+        status: 'error',
+        modelUsed: `${targetDefault} | ${targetAccurate}`,
+        httpStatus: statusToReturn,
+        upstreamStatus: res.status,
+        durationMs: Date.now() - startedAt,
+        errorCode: res.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_AUTH',
+        errorMessage: errMsg,
+        meta: { keySource },
+      });
       return NextResponse.json(
         {
           ok: false,
@@ -207,9 +224,25 @@ export async function POST_TEST(request: Request): Promise<Response> {
     const hasDefault = modelNames.has(targetDefault);
     const hasAccurate = modelNames.has(targetAccurate);
 
+    await recordOcrLog({
+      userId: user.id,
+      eventType: 'test_connection',
+      status: 'success',
+      modelUsed: `${targetDefault} | ${targetAccurate}`,
+      httpStatus: 200,
+      upstreamStatus: res.status,
+      durationMs: Date.now() - startedAt,
+      meta: {
+        keySource,
+        totalModels: modelNames.size,
+        hasDefault,
+        hasAccurate,
+      },
+    });
+
     return NextResponse.json({
       ok: true,
-      keySource: draftKey ? 'draft' : config.apiKeySource,
+      keySource,
       totalModels: modelNames.size,
       models: {
         default: { name: targetDefault, available: hasDefault },
@@ -221,13 +254,35 @@ export async function POST_TEST(request: Request): Promise<Response> {
           : 'API Key valid, namun periksa ketersediaan nama model yang belum ditemukan.',
     });
   } catch (err) {
+    const durationMs = Date.now() - startedAt;
     if (err instanceof Error && err.name === 'AbortError') {
+      await recordOcrLog({
+        userId: user.id,
+        eventType: 'test_connection',
+        status: 'timeout',
+        modelUsed: `${targetDefault} | ${targetAccurate}`,
+        httpStatus: 504,
+        durationMs,
+        errorCode: 'TIMEOUT',
+        errorMessage: 'Tes koneksi ke Gemini API timeout (15 detik).',
+        meta: { keySource },
+      });
       return NextResponse.json(
         { ok: false, error: 'Tes koneksi ke Gemini API timeout (15 detik).' },
         { status: 504 },
       );
     }
-    console.error('[admin/ocr-config/test] Error:', err);
+    await recordOcrLog({
+      userId: user.id,
+      eventType: 'test_connection',
+      status: 'error',
+      modelUsed: `${targetDefault} | ${targetAccurate}`,
+      httpStatus: 502,
+      durationMs,
+      errorCode: 'NETWORK_ERROR',
+      errorMessage: err instanceof Error ? err.message : 'Gagal menghubungi Gemini API.',
+      meta: { keySource },
+    });
     return NextResponse.json(
       { ok: false, error: 'Gagal menghubungi Gemini API.' },
       { status: 502 },

@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "14.5"
   }
   public: {
     Tables: {
@@ -1249,6 +1249,64 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ocr_scan_logs: {
+        Row: {
+          created_at: string
+          duration_ms: number
+          error_code: string | null
+          error_message: string | null
+          event_type: string
+          http_status: number | null
+          id: string
+          image_count: number | null
+          item_count: number | null
+          meta: NonNullable<Json>
+          mode: string | null
+          model_used: string
+          status: string
+          total_bytes: number | null
+          upstream_status: number | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_ms?: number
+          error_code?: string | null
+          error_message?: string | null
+          event_type: string
+          http_status?: number | null
+          id?: string
+          image_count?: number | null
+          item_count?: number | null
+          meta?: NonNullable<Json>
+          mode?: string | null
+          model_used: string
+          status: string
+          total_bytes?: number | null
+          upstream_status?: number | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          duration_ms?: number
+          error_code?: string | null
+          error_message?: string | null
+          event_type?: string
+          http_status?: number | null
+          id?: string
+          image_count?: number | null
+          item_count?: number | null
+          meta?: NonNullable<Json>
+          mode?: string | null
+          model_used?: string
+          status?: string
+          total_bytes?: number | null
+          upstream_status?: number | null
+          user_id?: string | null
+        }
+        Relationships: []
       }
       payroll_mutasi: {
         Row: {

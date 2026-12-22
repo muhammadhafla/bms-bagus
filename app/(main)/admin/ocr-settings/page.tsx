@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { AmbientLayout, Button, PageLoadingSpinner } from '@/components/ui';
 import { RoleGuard } from '@/components/role';
+import { OcrLogsPanel } from '@/components/admin/OcrLogsPanel';
 import { fetchApi } from '@/lib/fetchApi';
 
 interface OcrConfigResponse {
@@ -71,6 +72,7 @@ export default function OcrSettingsPage() {
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [modelDefault, setModelDefault] = useState('gemini-helium');
   const [modelAccurate, setModelAccurate] = useState('gemini-4-carbon');
+  const [logsRefreshTick, setLogsRefreshTick] = useState(0);
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
@@ -190,6 +192,7 @@ export default function OcrSettingsPage() {
       setError(err instanceof Error ? err.message : 'Gagal menguji koneksi Gemini API.');
     } finally {
       setTesting(false);
+      setLogsRefreshTick((t) => t + 1);
     }
   };
 
@@ -450,6 +453,9 @@ export default function OcrSettingsPage() {
               </Button>
             </div>
           </form>
+
+          {/* Diagnostic Logs */}
+          <OcrLogsPanel refreshTrigger={logsRefreshTick} />
         </div>
       </RoleGuard>
     </AmbientLayout>

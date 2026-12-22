@@ -742,6 +742,50 @@ function PembelianPageContent() {
     [canViewHpp, isAnyModalOpen, hasDraggedFiles, handleOpenCsvFile, isCsvFile],
   );
 
+  // Global Ctrl+V paste gambar nota langsung membuka modal OCR & auto-scan
+  useEffect(() => {
+    if (!canViewHpp || isAnyModalOpen || isCsvDragging) return;
+    const handleGlobalPaste = (e: ClipboardEvent) => {
+      const items = Array.from(e.clipboardData?.items ?? []);
+      const imageFiles: File[] = [];
+      for (const item of items) {
+        if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+        const raw = item.getAsFile();
+        if (!raw) continue;
+        const ext = raw.type.includes('png') ? 'png' : raw.type.includes('webp') ? 'webp' : 'jpg';
+        const namedFile =
+          raw.name && raw.name.trim().length > 0
+            ? raw
+            : new File([raw], `paste-nota-${Date.now()}-${imageFiles.length + 1}.${ext}`, {
+                type: raw.type || `image/${ext}`,
+              });
+        if (isSupportedOcrImageFile(namedFile)) {
+          imageFiles.push(namedFile);
+        }
+      }
+      if (imageFiles.length === 0) return;
+
+      // Jangan ganggu paste teks normal pada input teks/barcode
+      const hasPlainText = items.some((item) => item.kind === 'string' && item.type === 'text/plain');
+      const target = e.target as HTMLElement | null;
+      const isTextField =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        Boolean(target?.isContentEditable);
+      if (isTextField && hasPlainText) return;
+
+      e.preventDefault();
+      if (imageFiles.length > OCR_MAX_IMAGES) {
+        toast.error(`Maksimal ${OCR_MAX_IMAGES} foto nota dapat di-paste sekaligus`);
+        return;
+      }
+      setInitialOcrFiles(imageFiles);
+      setShowOcrWizard(true);
+    };
+    window.addEventListener('paste', handleGlobalPaste);
+    return () => window.removeEventListener('paste', handleGlobalPaste);
+  }, [canViewHpp, isAnyModalOpen, isCsvDragging]);
+
   const canTransferLastPurchase = useMemo(() => {
     if (!lastSavedPurchase?.id) return false;
     return canUserTransferFromWarehouse({
@@ -967,38 +1011,23 @@ function PembelianPageContent() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-end gap-2 lg:gap-3">
-                  {canViewHpp && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInitialOcrFiles([]);
-                        setShowOcrWizard(true);
-                      }}
-                      className="btn-press inline-flex h-[42px] items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 text-xs font-semibold whitespace-nowrap text-white shadow-sm transition-colors hover:bg-brand-700 sm:text-sm"
-                    >
-                      <IconCamera size={17} stroke={1.8} />
-                      <span>Scan Nota (OCR)</span>
-                    </button>
-                  )}
-                  <div className="hidden items-end gap-3 lg:gap-4 xl:flex">
-                    <div className="min-w-[140px] flex-1">
-                      <DateInput
-                        value={tanggal}
-                        onChange={setTanggal}
-                        label="Tanggal:"
-                        inputSize="md"
-                      />
-                    </div>
-                    <div className="min-w-[140px] flex-1">
-                      <TextInput
-                        label="Nota:"
-                        value={nomorNota}
-                        onChange={(e) => setNomorNota(e.target.value)}
-                        placeholder="Nomor nota..."
-                        inputSize="md"
-                      />
-                    </div>
+                <div className="hidden items-end gap-3 lg:gap-4 xl:flex">
+                  <div className="min-w-[140px] flex-1">
+                    <DateInput
+                      value={tanggal}
+                      onChange={setTanggal}
+                      label="Tanggal:"
+                      inputSize="md"
+                    />
+                  </div>
+                  <div className="min-w-[140px] flex-1">
+                    <TextInput
+                      label="Nota:"
+                      value={nomorNota}
+                      onChange={(e) => setNomorNota(e.target.value)}
+                      placeholder="Nomor nota..."
+                      inputSize="md"
+                    />
                   </div>
                 </div>
               </div>
@@ -1017,6 +1046,18 @@ function PembelianPageContent() {
                       setShowNewItemDialog(true);
                     }}
                     disabled={loading || submitting}
+                    trailingAction={
+                      canViewHpp
+                        ? {
+                            icon: <IconCamera size={18} />,
+                            label: 'Scan Nota (OCR)',
+                            onClick: () => {
+                              setInitialOcrFiles([]);
+                              setShowOcrWizard(true);
+                            },
+                          }
+                        : undefined
+                    }
                   />
                 </div>
 

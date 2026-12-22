@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import Link from 'next/link';
 import {
   IconCamera,
   IconUpload,
@@ -14,6 +13,9 @@ import {
   IconAlertTriangle,
   IconInfoCircle,
   IconBolt,
+  IconChevronDown,
+  IconPlus,
+  IconAdjustmentsHorizontal,
 } from '@tabler/icons-react';
 import { OCR_MAX_IMAGES, type OcrMode } from '@/lib/utils/ocr-invoice';
 import type { PreparedOcrImage } from '@/lib/utils/ocr-image';
@@ -24,12 +26,16 @@ export interface OcrPhotoEntry {
   rotation: number;
   highContrast: boolean;
   prepared: PreparedOcrImage;
+  encodedMaxDim: number;
+  encodedQuality: number;
 }
 
 interface OcrUploadStepProps {
   photos: OcrPhotoEntry[];
   mode: OcrMode;
   onModeChange: (mode: OcrMode) => void;
+  deferAutoScan: boolean;
+  onDeferAutoScanChange: (defer: boolean) => void;
   modelDefault?: string | null;
   modelAccurate?: string | null;
   customNote: string;
@@ -55,10 +61,19 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function getGridClassForCount(count: number): string {
+  if (count <= 1) return 'mx-auto grid max-w-[260px] grid-cols-1 gap-3';
+  if (count === 2) return 'mx-auto grid max-w-lg grid-cols-2 gap-3';
+  if (count === 3) return 'mx-auto grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3';
+  return 'grid grid-cols-2 gap-3 sm:grid-cols-4';
+}
+
 export function OcrUploadStep({
   photos,
   mode,
   onModeChange,
+  deferAutoScan,
+  onDeferAutoScanChange,
   modelDefault,
   modelAccurate,
   customNote,
@@ -81,9 +96,13 @@ export function OcrUploadStep({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const canAddMore = photos.length < OCR_MAX_IMAGES;
   const totalBytes = photos.reduce((sum, p) => sum + p.prepared.sizeBytes, 0);
+  const hasHighContrastPhoto = photos.some((p) => p.highContrast);
+  const hasQueuedPhotos = photos.length > 0;
+  const activeModeLabel = mode === 'accurate' ? 'Ekstra Teliti' : 'Standar';
 
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
     if (!canAddMore) return;
@@ -128,109 +147,179 @@ export function OcrUploadStep({
   };
 
   return (
-    <div className="animate-fade-in space-y-5">
+    <div className="animate-fade-in space-y-4">
       {isNotConfiguredError && isAdmin && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
           <div className="flex items-center gap-2.5">
             <IconAlertTriangle size={18} className="shrink-0 text-amber-600 dark:text-amber-400" />
             <span>API Key Gemini OCR belum diatur. Silakan konfigurasikan terlebih dahulu.</span>
           </div>
-          <Link
+          <a
             href="/admin/ocr-settings"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-amber-700"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-amber-700"
           >
             <IconSettings size={15} />
             Buka Pengaturan OCR
-          </Link>
+          </a>
         </div>
       )}
 
-      {/* Dropzone & Camera */}
-      <div
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        className={`relative rounded-2xl border-2 border-dashed p-6 text-center transition-colors sm:p-8 ${
-          isDragging
-            ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-950/40'
-            : 'border-neutral-300 bg-neutral-50/80 dark:border-neutral-700 dark:bg-neutral-800/40'
-        }`}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          className="hidden"
-          aria-label="Pilih file foto nota"
-          onChange={handleInputFiles}
-        />
-        <input
-          ref={cameraInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          aria-label="Ambil foto nota dengan kamera"
-          onChange={handleInputFiles}
-        />
+      {/* Hidden inputs */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        className="hidden"
+        aria-label="Pilih file foto nota"
+        onChange={handleInputFiles}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        aria-label="Ambil foto nota dengan kamera"
+        onChange={handleInputFiles}
+      />
 
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-neutral-200 bg-white text-brand-500 shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
-          <IconCamera size={28} stroke={1.6} />
-        </div>
-        <h3 className="text-base font-bold text-neutral-800 sm:text-lg dark:text-neutral-100">
-          {isDragging ? 'Lepaskan foto nota di sini' : 'Unggah atau Foto Nota Supplier'}
-        </h3>
-        <p className="mx-auto mt-1 max-w-md text-xs text-neutral-500 sm:text-sm dark:text-neutral-400">
-          Mendukung JPG, PNG, atau WebP (maks. {OCR_MAX_IMAGES} foto sekaligus). Foto hanya diproses
-          sementara di memori dan tidak disimpan ke server.
-        </p>
-
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-          <button
-            type="button"
-            disabled={!canAddMore || isProcessingImages}
-            onClick={() => fileInputRef.current?.click()}
-            className="btn-press inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <IconUpload size={17} />
-            Pilih Gambar
-          </button>
-          <button
-            type="button"
-            disabled={!canAddMore || isProcessingImages}
-            onClick={() => cameraInputRef.current?.click()}
-            className="btn-press inline-flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:border-brand-400 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-brand-500 dark:hover:text-brand-300"
-          >
-            <IconCamera size={17} />
-            Ambil Foto
-          </button>
-        </div>
-
-        {isProcessingImages && (
-          <p className="mt-3 text-xs font-medium text-brand-600 dark:text-brand-400">
-            Mengoptimalkan gambar nota...
-          </p>
-        )}
-      </div>
-
-      {/* Thumbnail Grid */}
-      {photos.length > 0 && (
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-            <span className="font-semibold text-neutral-700 dark:text-neutral-300">
-              {photos.length} / {OCR_MAX_IMAGES} foto siap dipindai
-            </span>
-            <span>Total ukuran kirim: {formatBytes(totalBytes)}</span>
+      {/* Empty State: compact instant drop/paste/camera zone */}
+      {!hasQueuedPhotos ? (
+        <div
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`relative rounded-2xl border-2 border-dashed p-6 text-center transition-colors sm:p-8 ${
+            isDragging
+              ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-950/40'
+              : 'border-neutral-300 bg-neutral-50/80 dark:border-neutral-700 dark:bg-neutral-800/40'
+          }`}
+        >
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-neutral-200 bg-white text-brand-500 shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
+            <IconCamera size={24} stroke={1.6} />
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+
+          <h3 className="text-base font-bold text-neutral-800 sm:text-lg dark:text-neutral-100">
+            {isDragging ? (
+              'Lepaskan foto nota di sini'
+            ) : (
+              <>
+                <span className="sm:hidden">Foto atau Pilih Nota</span>
+                <span className="hidden sm:inline">Drop, Pilih, atau Paste (Ctrl+V) Nota</span>
+              </>
+            )}
+          </h3>
+          <p className="mx-auto mt-1 max-w-md text-xs text-neutral-500 sm:text-sm dark:text-neutral-400">
+            {deferAutoScan
+              ? `1–${OCR_MAX_IMAGES} halaman · foto akan diantrekan sebelum dipindai.`
+              : `JPG, PNG, WebP (1–${OCR_MAX_IMAGES} hal.) · otomatis langsung dipindai.`}
+          </p>
+
+          {/* Mobile: Camera is primary, Gallery is secondary */}
+          <div className="mt-5 flex items-center justify-center gap-2.5 sm:hidden">
+            <button
+              type="button"
+              disabled={!canAddMore || isProcessingImages}
+              onClick={() => cameraInputRef.current?.click()}
+              className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <IconCamera size={18} />
+              Ambil Foto
+            </button>
+            <button
+              type="button"
+              disabled={!canAddMore || isProcessingImages}
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:border-brand-400 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+            >
+              <IconUpload size={18} />
+              Galeri
+            </button>
+          </div>
+
+          {/* Desktop: Single clear primary CTA (no competing Camera button) */}
+          <div className="mt-5 hidden items-center justify-center sm:flex">
+            <button
+              type="button"
+              disabled={!canAddMore || isProcessingImages}
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-press inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <IconUpload size={17} />
+              Pilih Gambar
+            </button>
+          </div>
+
+          {isProcessingImages && (
+            <p
+              aria-live="polite"
+              className="mt-3 text-xs font-medium text-brand-600 dark:text-brand-400"
+            >
+              Menyiapkan gambar nota...
+            </p>
+          )}
+        </div>
+      ) : (
+        /* Queued Mode: compact top strip + adaptive portrait grid */
+        <div className="space-y-3">
+          <div
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-3.5 py-2.5 transition-colors ${
+              isDragging
+                ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-950/40'
+                : 'border-neutral-300 bg-neutral-50/80 dark:border-neutral-700 dark:bg-neutral-800/40'
+            }`}
+          >
+            <div className="text-xs text-neutral-600 dark:text-neutral-300">
+              <span className="font-bold text-neutral-900 dark:text-white">
+                {photos.length} / {OCR_MAX_IMAGES} halaman
+              </span>
+              {totalBytes > 1024 * 1024 && (
+                <span className="ml-2 text-neutral-500">· {formatBytes(totalBytes)}</span>
+              )}
+              {isProcessingImages && (
+                <span aria-live="polite" className="ml-2 font-medium text-brand-600 dark:text-brand-400">
+                  Menyiapkan...
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!canAddMore || isProcessingImages}
+                onClick={() => cameraInputRef.current?.click()}
+                className="btn-press inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-700 hover:border-brand-400 disabled:opacity-40 sm:hidden dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+              >
+                <IconCamera size={15} />
+                Kamera
+              </button>
+              <button
+                type="button"
+                disabled={!canAddMore || isProcessingImages}
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-press inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:border-brand-400 hover:text-brand-700 disabled:opacity-40 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+              >
+                <IconPlus size={15} />
+                Tambah Foto
+              </button>
+            </div>
+          </div>
+
+          <div className={getGridClassForCount(photos.length)}>
             {photos.map((photo, index) => (
               <div
                 key={photo.id}
                 className="flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-900"
               >
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100 dark:bg-neutral-800">
+                <div className="relative aspect-[3/4] w-full overflow-hidden bg-neutral-100 dark:bg-neutral-800">
                   {/* Gunakan dataUrl (data:image/jpeg;base64,...) agar aman CSP tanpa blob: */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -241,184 +330,269 @@ export function OcrUploadStep({
                   <span className="absolute top-2 left-2 rounded-lg bg-neutral-900/75 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm">
                     Hal. {index + 1}
                   </span>
-                  <span className="absolute right-2 bottom-2 rounded-md bg-neutral-900/70 px-1.5 py-0.5 text-[10px] font-medium text-neutral-100">
-                    {formatBytes(photo.prepared.sizeBytes)}
-                  </span>
+                  {photo.highContrast && (
+                    <span className="absolute top-2 right-2 rounded-md bg-neutral-900/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                      B/W
+                    </span>
+                  )}
                 </div>
 
-                <div className="space-y-2 p-2.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        title="Putar 90°"
-                        aria-label={`Putar halaman ${index + 1} 90 derajat`}
-                        onClick={() => onRotatePhoto(photo.id)}
-                        className="rounded-lg p-1.5 text-neutral-600 transition-colors hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                      >
-                        <IconRotateClockwise2 size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        title="Geser ke kiri"
-                        aria-label={`Geser halaman ${index + 1} ke kiri`}
-                        disabled={index === 0}
-                        onClick={() => onMovePhoto(photo.id, -1)}
-                        className="rounded-lg p-1.5 text-neutral-600 transition-colors hover:bg-neutral-100 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                      >
-                        <IconArrowLeft size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        title="Geser ke kanan"
-                        aria-label={`Geser halaman ${index + 1} ke kanan`}
-                        disabled={index === photos.length - 1}
-                        onClick={() => onMovePhoto(photo.id, 1)}
-                        className="rounded-lg p-1.5 text-neutral-600 transition-colors hover:bg-neutral-100 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                      >
-                        <IconArrowRight size={15} />
-                      </button>
-                    </div>
+                <div className="flex items-center justify-between gap-1 p-2">
+                  <div className="flex items-center gap-0.5">
                     <button
                       type="button"
-                      title="Hapus foto"
-                      aria-label={`Hapus halaman ${index + 1}`}
-                      onClick={() => onRemovePhoto(photo.id)}
-                      className="rounded-lg p-1.5 text-rose-500 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      title="Putar 90°"
+                      aria-label={`Putar halaman ${index + 1} 90 derajat`}
+                      onClick={() => onRotatePhoto(photo.id)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
                     >
-                      <IconTrash size={16} />
+                      <IconRotateClockwise2 size={16} />
+                    </button>
+                    {photos.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          title="Geser ke kiri"
+                          aria-label={`Geser halaman ${index + 1} ke kiri`}
+                          disabled={index === 0}
+                          onClick={() => onMovePhoto(photo.id, -1)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                        >
+                          <IconArrowLeft size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          title="Geser ke kanan"
+                          aria-label={`Geser halaman ${index + 1} ke kanan`}
+                          disabled={index === photos.length - 1}
+                          onClick={() => onMovePhoto(photo.id, 1)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                        >
+                          <IconArrowRight size={15} />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      title="Boost Kontras (B/W)"
+                      aria-pressed={photo.highContrast}
+                      aria-label={`Toggle kontras tinggi halaman ${index + 1}`}
+                      onClick={() => onToggleContrast(photo.id)}
+                      className={`inline-flex h-8 items-center rounded-lg px-2 text-[11px] font-bold transition-colors ${
+                        photo.highContrast
+                          ? 'bg-neutral-900 text-amber-300 dark:bg-amber-500 dark:text-neutral-950'
+                          : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300'
+                      }`}
+                    >
+                      B/W
                     </button>
                   </div>
-
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-neutral-50 px-2 py-1.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800/70 dark:text-neutral-300">
-                    <input
-                      type="checkbox"
-                      checked={photo.highContrast}
-                      onChange={() => onToggleContrast(photo.id)}
-                      className="h-3.5 w-3.5 rounded border-neutral-300 accent-brand-600"
-                    />
-                    <span>Boost Kontras (B/W)</span>
-                  </label>
+                  <button
+                    type="button"
+                    title="Hapus foto"
+                    aria-label={`Hapus halaman ${index + 1}`}
+                    onClick={() => onRemovePhoto(photo.id)}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                  >
+                    <IconTrash size={16} />
+                  </button>
                 </div>
               </div>
             ))}
           </div>
 
-          <p className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400">
-            <IconInfoCircle size={14} className="mt-0.5 shrink-0" />
-            <span>
-              Biarkan <strong>Boost Kontras</strong> mati (Full Color) bila nota memiliki tanda
-              stabilo warna diskon, karena mode hitam-putih dapat menyamarkan warna stabilo.
-            </span>
-          </p>
-        </div>
-      )}
-
-      {/* Mode Selection & Custom Note */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="space-y-2 rounded-2xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-800/40">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold tracking-wide text-neutral-600 uppercase dark:text-neutral-300">
-              Mode Pembacaan AI
-            </span>
-            {isAdmin && (
-              <Link
-                href="/admin/ocr-settings"
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-brand-600 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-brand-400"
-              >
-                <IconSettings size={14} />
-                Pengaturan OCR
-              </Link>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => onModeChange('default')}
-              className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
-                mode === 'default'
-                  ? 'border-brand-500 bg-white ring-1 ring-brand-500/30 dark:bg-neutral-900'
-                  : 'border-neutral-200 bg-white/60 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900/40'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-900 dark:text-white">
-                <IconBolt size={14} className="text-brand-500" />
-                Standar
+          {hasHighContrastPhoto && (
+            <p className="flex items-start gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+              <IconInfoCircle size={14} className="mt-0.5 shrink-0" />
+              <span>
+                Mode <strong>B/W</strong> aktif. Matikan bila nota memiliki tanda stabilo warna
+                diskon agar warna tidak tersamarkan.
               </span>
-              {modelDefault && (
-                <span
-                  title={modelDefault}
-                  className="mt-0.5 max-w-full truncate font-mono text-[10px] font-medium text-neutral-500 dark:text-neutral-400"
-                >
-                  {modelDefault}
-                </span>
-              )}
-              <span className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                Cepat &amp; hemat kredit untuk nota harian.
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onModeChange('accurate')}
-              className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
-                mode === 'accurate'
-                  ? 'border-brand-500 bg-white ring-1 ring-brand-500/30 dark:bg-neutral-900'
-                  : 'border-neutral-200 bg-white/60 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900/40'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-900 dark:text-white">
-                <IconSparkles size={14} className="text-amber-500" />
-                Ekstra Teliti
-              </span>
-              {modelAccurate && (
-                <span
-                  title={modelAccurate}
-                  className="mt-0.5 max-w-full truncate font-mono text-[10px] font-medium text-neutral-500 dark:text-neutral-400"
-                >
-                  {modelAccurate}
-                </span>
-              )}
-              <span className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                Untuk tulisan sambung sulit / faktur karbon.
-              </span>
-            </button>
-          </div>
-          {hasSupplierContext && (
-            <p className="pt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
-              Petunjuk supplier <strong>{supplierName}</strong> aktif ({itemHintsCount} nama barang
-              unik dari riwayat pembelian).
             </p>
           )}
         </div>
+      )}
 
-        <div className="space-y-2 rounded-2xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-800/40">
-          <label
-            htmlFor="ocr-custom-note"
-            className="block text-xs font-bold tracking-wide text-neutral-600 uppercase dark:text-neutral-300"
-          >
-            Aturan Khusus Nota (Opsional)
-          </label>
-          <textarea
-            id="ocr-custom-note"
-            rows={2}
-            maxLength={500}
-            value={customNote}
-            onChange={(e) => onCustomNoteChange(e.target.value)}
-            placeholder="Contoh: Qty stabilo hijau = diskon Rp 500/pcs"
-            className="w-full resize-none rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-          />
+      {/* Active context pills (compact, non-intrusive) */}
+      {(hasSupplierContext || customNote.trim() || deferAutoScan) && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {hasSupplierContext && (
-            <label className="flex cursor-pointer items-center gap-2 text-[11px] text-neutral-600 dark:text-neutral-400">
-              <input
-                type="checkbox"
-                checked={rememberCustomNote}
-                onChange={(e) => onRememberCustomNoteChange(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-neutral-300 accent-brand-600"
-              />
-              <span>Ingat aturan ini untuk supplier {supplierName} di browser ini</span>
-            </label>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+              Supplier: <strong>{supplierName}</strong> ({itemHintsCount} hints)
+            </span>
+          )}
+          {customNote.trim() && (
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(true)}
+              className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-brand-50 px-2.5 py-1 font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-950/50 dark:text-brand-300"
+            >
+              <span className="truncate">Aturan aktif: &quot;{customNote.trim()}&quot;</span>
+            </button>
+          )}
+          {deferAutoScan && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+              Mode antre aktif
+            </span>
           )}
         </div>
+      )}
+
+      {/* Progressive Disclosure: Opsi Lanjutan (collapsed by default) */}
+      <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-50/70 dark:border-neutral-800 dark:bg-neutral-800/30">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          aria-expanded={showAdvanced}
+          className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 dark:text-neutral-200 dark:hover:bg-neutral-800/60"
+        >
+          <span className="inline-flex items-center gap-2">
+            <IconAdjustmentsHorizontal size={15} className="text-neutral-500" />
+            Opsi lanjutan
+            <span className="font-normal text-neutral-500 dark:text-neutral-400">
+              · Mode: {activeModeLabel}
+              {deferAutoScan ? ' · Tunda scan' : ''}
+            </span>
+          </span>
+          <IconChevronDown
+            size={16}
+            className={`text-neutral-400 transition-transform duration-150 ${
+              showAdvanced ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {showAdvanced && (
+          <div className="space-y-4 border-t border-neutral-200 p-3.5 dark:border-neutral-800">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {/* Mode Pembacaan AI */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold tracking-wide text-neutral-600 uppercase dark:text-neutral-300">
+                    Mode Pembacaan AI
+                  </span>
+                  {isAdmin && (
+                    <a
+                      href="/admin/ocr-settings"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-brand-600 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-brand-400"
+                    >
+                      <IconSettings size={13} />
+                      Pengaturan OCR
+                    </a>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onModeChange('default')}
+                    aria-pressed={mode === 'default'}
+                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                      mode === 'default'
+                        ? 'border-brand-500 bg-white ring-1 ring-brand-500/30 dark:bg-neutral-900'
+                        : 'border-neutral-200 bg-white/60 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900/40'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-neutral-900 dark:text-white">
+                      <IconBolt size={14} className="text-brand-500" />
+                      Standar
+                    </span>
+                    {isAdmin && modelDefault && (
+                      <span
+                        title={modelDefault}
+                        className="mt-0.5 max-w-full truncate font-mono text-[10px] text-neutral-400"
+                      >
+                        {modelDefault}
+                      </span>
+                    )}
+                    <span className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                      Cepat untuk nota harian.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onModeChange('accurate')}
+                    aria-pressed={mode === 'accurate'}
+                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                      mode === 'accurate'
+                        ? 'border-brand-500 bg-white ring-1 ring-brand-500/30 dark:bg-neutral-900'
+                        : 'border-neutral-200 bg-white/60 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900/40'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-neutral-900 dark:text-white">
+                      <IconSparkles size={14} className="text-amber-500" />
+                      Ekstra Teliti
+                    </span>
+                    {isAdmin && modelAccurate && (
+                      <span
+                        title={modelAccurate}
+                        className="mt-0.5 max-w-full truncate font-mono text-[10px] text-neutral-400"
+                      >
+                        {modelAccurate}
+                      </span>
+                    )}
+                    <span className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                      Tulisan sulit / faktur karbon.
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Aturan Khusus Nota */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="ocr-custom-note"
+                  className="block text-[11px] font-bold tracking-wide text-neutral-600 uppercase dark:text-neutral-300"
+                >
+                  Aturan Khusus Nota (Opsional)
+                </label>
+                <textarea
+                  id="ocr-custom-note"
+                  rows={2}
+                  maxLength={500}
+                  value={customNote}
+                  onChange={(e) => onCustomNoteChange(e.target.value)}
+                  placeholder="Contoh: Qty stabilo hijau = diskon Rp 500/pcs"
+                  className="w-full resize-none rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                />
+                {hasSupplierContext && (
+                  <label
+                    htmlFor="ocr-remember-custom-note"
+                    className="flex cursor-pointer items-center gap-2 text-[11px] text-neutral-600 dark:text-neutral-400"
+                  >
+                    <input
+                      id="ocr-remember-custom-note"
+                      type="checkbox"
+                      checked={rememberCustomNote}
+                      onChange={(e) => onRememberCustomNoteChange(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-neutral-300 accent-brand-600"
+                    />
+                    <span>Ingat untuk supplier {supplierName}</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Defer auto-scan toggle */}
+            <label
+              htmlFor="ocr-defer-autoscan"
+              className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+            >
+              <input
+                id="ocr-defer-autoscan"
+                type="checkbox"
+                checked={deferAutoScan}
+                onChange={(e) => onDeferAutoScanChange(e.target.checked)}
+                className="h-4 w-4 rounded border-neutral-300 accent-brand-600"
+              />
+              <span>
+                <strong>Tunda scan</strong> — kumpulkan beberapa foto (2–4 halaman) dulu sebelum
+                mulai scan
+              </span>
+            </label>
+          </div>
+        )}
       </div>
     </div>
   );

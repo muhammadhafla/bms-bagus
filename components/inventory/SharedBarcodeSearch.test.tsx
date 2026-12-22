@@ -184,3 +184,67 @@ describe('SharedBarcodeSearch mobile camera integration', () => {
     });
   });
 });
+
+describe('SharedBarcodeSearch trailingAction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsMobileDevice.value = false;
+  });
+
+  it('renders trailingAction on desktop and invokes onClick without submitting or opening QR scanner', () => {
+    const onActionClick = vi.fn();
+
+    render(
+      <SharedBarcodeSearch
+        onItemSelected={vi.fn()}
+        trailingAction={{
+          icon: <span data-testid="ocr-icon" />,
+          label: 'Scan Nota (OCR)',
+          onClick: onActionClick,
+        }}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText('Cari atau scan barcode...');
+    expect(input.className).toContain('pr-13');
+
+    const actionBtn = screen.getByRole('button', { name: 'Scan Nota (OCR)' });
+    expect(actionBtn).toHaveAttribute('title', 'Scan Nota (OCR)');
+    expect(actionBtn).toHaveAttribute('type', 'button');
+
+    fireEvent.click(actionBtn);
+    expect(onActionClick).toHaveBeenCalledTimes(1);
+    expect(mockGetByExactBarcode).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('mock-mobile-qr-scanner')).not.toBeInTheDocument();
+  });
+
+  it('disables trailingAction when search or action is disabled', () => {
+    const { rerender } = render(
+      <SharedBarcodeSearch
+        onItemSelected={vi.fn()}
+        disabled
+        trailingAction={{
+          icon: <span />,
+          label: 'Scan Nota (OCR)',
+          onClick: vi.fn(),
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Scan Nota (OCR)' })).toBeDisabled();
+
+    rerender(
+      <SharedBarcodeSearch
+        onItemSelected={vi.fn()}
+        trailingAction={{
+          icon: <span />,
+          label: 'Scan Nota (OCR)',
+          onClick: vi.fn(),
+          disabled: true,
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Scan Nota (OCR)' })).toBeDisabled();
+  });
+});

@@ -27,6 +27,13 @@ export interface MobileCameraScanConfig {
   duplicateMessage?: string;
 }
 
+export interface TrailingActionConfig {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}
+
 export interface SharedBarcodeSearchProps {
   onItemSelected: (
     item: InventoryItem & { similarity?: number },
@@ -40,6 +47,7 @@ export interface SharedBarcodeSearchProps {
   filterPredicate?: (item: InventoryItem) => boolean;
   initialQuery?: string;
   mobileCameraScan?: MobileCameraScanConfig;
+  trailingAction?: TrailingActionConfig;
 }
 
 export interface SharedBarcodeSearchRef {
@@ -58,6 +66,7 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
   filterPredicate,
   initialQuery,
   mobileCameraScan,
+  trailingAction,
 }, ref) => {
   const [barcodeInput, setBarcodeInput] = useState(initialQuery || '');
   const initialSearchRanRef = useRef(false);
@@ -71,6 +80,7 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
 
   const isMobileScanner = useIsMobileScannerDevice();
   const showCameraButton = Boolean(mobileCameraScan?.enabled && isMobileScanner);
+  const hasTrailingButton = showCameraButton || Boolean(trailingAction);
 
   const searchSeqRef = useRef(0);
   const isProcessingBarcodeRef = useRef(false);
@@ -339,7 +349,7 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
         autoComplete="off"
         disabled={loading || disabled}
         className={`focus:ring-brand-500 w-full rounded-xl border border-neutral-200 bg-white py-3.5 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900 ${
-          showCameraButton ? 'pr-13' : 'pr-4'
+          hasTrailingButton ? 'pr-13' : 'pr-4'
         }`}
         autoFocus
       />
@@ -359,6 +369,18 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
           className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 absolute top-1/2 right-2.5 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg border transition-all active:scale-95 disabled:opacity-50"
         >
           <IconCamera size={18} />
+        </button>
+      )}
+      {!showCameraButton && trailingAction && (
+        <button
+          type="button"
+          disabled={loading || disabled || trailingAction.disabled}
+          onClick={trailingAction.onClick}
+          title={trailingAction.label}
+          aria-label={trailingAction.label}
+          className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 absolute top-1/2 right-2.5 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg border transition-all active:scale-95 disabled:opacity-50"
+        >
+          {trailingAction.icon}
         </button>
       )}
       {showAddDropdown && barcodeInput.length >= 2 && (

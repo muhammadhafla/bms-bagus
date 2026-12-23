@@ -43,6 +43,7 @@ import {
   type OcrHeaderState,
   type OcrReviewFilterTab,
   type OcrReviewRow,
+  type OcrValidationErrors,
 } from './ocr/OcrReviewStep';
 
 export interface OcrHeaderUpdates {
@@ -233,6 +234,7 @@ function mapExtractedItemsToRows(
       resolution: isExactActive ? 'existing' : 'pending',
       selectedInventoryId: isExactActive ? matchResult.bestCandidate!.item.id : null,
       wasManuallyMatched: false,
+      wasManuallyEdited: false,
       matchedByAlias: isExactActive && matchedByAlias,
       newItemDraft: {
         nama_barang: item.nama_barang,
@@ -278,6 +280,16 @@ export default function ImportOCRWizard({
   const [headerExpanded, setHeaderExpanded] = useState(false);
   const [jumpTarget, setJumpTarget] = useState<{ rowId: string; seq: number } | null>(null);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
+  const [pendingRescanConfirm, setPendingRescanConfirm] = useState<{
+    targetMode: OcrMode;
+    scanMode: 'full' | 'single_page';
+    pageIndex?: number;
+  } | null>(null);
+  const [rotatedPhotoIds, setRotatedPhotoIds] = useState<Set<string>>(() => new Set());
+  const [photosModifiedSinceReview, setPhotosModifiedSinceReview] = useState(false);
+  const [pinnedNewRowIds, setPinnedNewRowIds] = useState<Set<string>>(() => new Set());
+  const [validationErrors, setValidationErrors] = useState<OcrValidationErrors>({});
+  const [mobileNavHost, setMobileNavHost] = useState<HTMLDivElement | null>(null);
 
   const [customNote, setCustomNote] = useState('');
   const [rememberCustomNote, setRememberCustomNote] = useState(true);
@@ -320,6 +332,7 @@ export default function ImportOCRWizard({
 
   const modalRef = useRef<HTMLDivElement>(null);
   const stayButtonRef = useRef<HTMLButtonElement>(null);
+  const rescanCancelRef = useRef<HTMLButtonElement>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
   const initialFilesHandledRef = useRef(false);
   const photosRef = useRef<OcrPhotoEntry[]>([]);
@@ -372,11 +385,20 @@ export default function ImportOCRWizard({
   const useVaulDrawer = mounted && !isDesktop && viewState !== 'review';
   useBodyScrollLock(open && !useVaulDrawer);
 
-  // Restore focus when modal closes
+  // Move initial focus inside modal on open & restore focus on close
   useEffect(() => {
     if (open) {
       previousActiveElementRef.current = document.activeElement as HTMLElement | null;
-      return;
+      const timer = window.setTimeout(() => {
+        if (!modalRef.current) return;
+        const focusable = getFocusableElements(modalRef.current);
+        if (focusable.length > 0) {
+          focusable[0].focus();
+        } else {
+          modalRef.current.focus();
+        }
+      }, 20);
+      return () => window.clearTimeout(timer);
     }
     const prev = previousActiveElementRef.current;
     previousActiveElementRef.current = null;
@@ -391,6 +413,13 @@ export default function ImportOCRWizard({
       window.setTimeout(() => stayButtonRef.current?.focus(), 0);
     }
   }, [showCloseConfirm]);
+
+  // Focus safe cancel button by default when rescan confirm opens
+  useEffect(() => {
+    if (pendingRescanConfirm) {
+      window.setTimeout(() => rescanCancelRef.current?.focus(), 0);
+    }
+  }, [pendingRescanConfirm]);
 
   /**
    * Re-match pending / non-manual rows against a supplier's alias dictionary at 0 AI token cost.
@@ -480,6 +509,11 @@ export default function ImportOCRWizard({
       setHeaderExpanded(false);
       setJumpTarget(null);
       setShowCloseConfirm(false);
+      setPendingRescanConfirm(null);
+      setRotatedPhotoIds(new Set());
+      setPhotosModifiedSinceReview(false);
+      setPinnedNewRowIds(new Set());
+      setValidationErrors({});
       setSupplierAliases([]);
       supplierAliasesRef.current = [];
       setError(null);
@@ -838,6 +872,22 @@ export default function ImportOCRWizard({
         setRows(mergedRows);
         rowsRef.current = mergedRows;
         setMode(targetMode);
+        setValidationErrors({});
+        setPinnedNewRowIds(new Set());
+        if (scanMode === 'full') {
+          setRotatedPhotoIds(new Set());
+          setPhotosModifiedSinceReview(false);
+        } else if (scanMode === 'single_page') {
+          const rescannedPhotoId = allPhotos[singlePageIndex]?.id;
+          if (rescannedPhotoId) {
+            setRotatedPhotoIds((prev) => {
+              if (!prev.has(rescannedPhotoId)) return prev;
+              const next = new Set(prev);
+              next.delete(rescannedPhotoId);
+              return next;
+            });
+          }
+        }
 
         // If supplier was newly detected from header, fetch its aliases & rematch at 0 AI tokens!
         if (
@@ -862,6 +912,24 @@ export default function ImportOCRWizard({
       suppliers,
       loadAndRematchSupplierAliases,
     ],
+  );
+
+  const requestRescan = useCallback(
+    (targetMode: OcrMode, scanMode: 'full' | 'single_page' = 'full', pageIndex?: number) => {
+      const affectedRows =
+        scanMode === 'single_page' && typeof pageIndex === 'number'
+          ? rowsRef.current.filter((r) => r.page_index === pageIndex)
+          : rowsRef.current;
+      const hasManualEdits = affectedRows.some(
+        (r) => r.wasManuallyMatched || r.wasManuallyEdited,
+      );
+      if (hasManualEdits && rowsRef.current.length > 0) {
+        setPendingRescanConfirm({ targetMode, scanMode, pageIndex });
+        return;
+      }
+      void runScan(targetMode, { scanMode, pageIndex });
+    },
+    [runScan],
   );
 
   const handleAddFiles = useCallback(
@@ -944,6 +1012,9 @@ export default function ImportOCRWizard({
         photosRef.current = nextPhotos;
 
         const alreadyInReview = hasEnteredReview && rowsRef.current.length > 0;
+        if (!hasEnteredReview && rowsRef.current.length > 0) {
+          setPhotosModifiedSinceReview(true);
+        }
 
         // Mobile camera before review enters multi-shot queue ("Foto Lagi" / "Selesai & Scan")
         if (source === 'camera' && !alreadyInReview && !options?.forceAutoScan) {
@@ -1026,6 +1097,9 @@ export default function ImportOCRWizard({
               : p,
           ),
         );
+        if (rowsRef.current.length > 0) {
+          setRotatedPhotoIds((prev) => new Set(prev).add(id));
+        }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Gagal memutar foto');
       } finally {
@@ -1083,10 +1157,22 @@ export default function ImportOCRWizard({
       next.splice(targetIdx, 0, moved);
       return next;
     });
+    if (rowsRef.current.length > 0) {
+      setPhotosModifiedSinceReview(true);
+    }
   }, []);
 
   const handleRemovePhoto = useCallback((id: string) => {
     setPhotos((prev) => prev.filter((p) => p.id !== id));
+    setRotatedPhotoIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    if (rowsRef.current.length > 0) {
+      setPhotosModifiedSinceReview(true);
+    }
   }, []);
 
   const handleHeaderChange = useCallback(
@@ -1108,9 +1194,22 @@ export default function ImportOCRWizard({
     [loadAndRematchSupplierAliases],
   );
 
-  const handleUpdateRow = useCallback((rowId: string, patch: Partial<OcrReviewRow>) => {
-    setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
-  }, []);
+  const handleUpdateRow = useCallback(
+    (rowId: string, patch: Partial<OcrReviewRow>, isManualEdit?: boolean) => {
+      setRows((prev) =>
+        prev.map((r) =>
+          r.rowId === rowId
+            ? {
+                ...r,
+                ...patch,
+                ...(isManualEdit ? { wasManuallyEdited: true } : {}),
+              }
+            : r,
+        ),
+      );
+    },
+    [],
+  );
 
   const handleUpdateRowNewDraft = useCallback(
     (rowId: string, patch: Partial<OcrReviewRow['newItemDraft']>) => {
@@ -1135,19 +1234,53 @@ export default function ImportOCRWizard({
     });
   }, []);
 
+  const handleRestoreRow = useCallback((rowId: string) => {
+    setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, included: true } : r)));
+  }, []);
+
   const handleRestoreAllExcluded = useCallback(() => {
     setRows((prev) => prev.map((r) => ({ ...r, included: true })));
   }, []);
 
+  const handleClearValidationError = useCallback(
+    (rowId: string, field: 'nama' | 'kategori') => {
+      setValidationErrors((prev) => {
+        const entry = prev[rowId];
+        if (!entry || !entry[field]) return prev;
+        const nextEntry = { ...entry };
+        delete nextEntry[field];
+        const next = { ...prev };
+        if (Object.keys(nextEntry).length === 0) delete next[rowId];
+        else next[rowId] = nextEntry;
+        return next;
+      });
+    },
+    [],
+  );
+
   const handleApplyHighlightDiscountAll = useCallback((nominalPerUnit: number) => {
     const cleanNominal = Math.max(0, Math.round(nominalPerUnit));
+    const current = rowsRef.current;
+    const activeHighlighted = current.filter((r) => r.included && r.is_highlighted);
+    const skippedExcluded = current.filter((r) => !r.included && r.is_highlighted).length;
+    const percentReplaced = activeHighlighted.filter(
+      (r) => r.diskon_mode === 'persen' && r.diskon_value > 0,
+    ).length;
+
     setRows((prev) =>
       prev.map((r) =>
-        r.is_highlighted ? { ...r, diskon_mode: 'rp', diskon_value: cleanNominal } : r,
+        r.included && r.is_highlighted
+          ? { ...r, diskon_mode: 'rp', diskon_value: cleanNominal, wasManuallyEdited: true }
+          : r,
       ),
     );
+    const notes: string[] = [];
+    if (percentReplaced > 0) notes.push(`${percentReplaced} diskon % diubah ke Rp`);
+    if (skippedExcluded > 0) notes.push(`${skippedExcluded} baris non-aktif dilewati`);
     toast.success(
-      `Diskon Rp ${cleanNominal.toLocaleString('id-ID')}/pcs diterapkan ke semua item bertanda stabilo.`,
+      `Diskon Rp ${cleanNominal.toLocaleString('id-ID')}/pcs diterapkan ke ${activeHighlighted.length} item stabilo${
+        notes.length > 0 ? ` (${notes.join(', ')})` : ''
+      }.`,
     );
   }, []);
 
@@ -1157,6 +1290,10 @@ export default function ImportOCRWizard({
     [includedRows],
   );
   const pendingRowsCount = pendingRows.length;
+  const pinnedNewCount = useMemo(
+    () => includedRows.filter((r) => r.resolution === 'new' && pinnedNewRowIds.has(r.rowId)).length,
+    [includedRows, pinnedNewRowIds],
+  );
 
   const handleJumpToNextPending = useCallback(() => {
     const firstPending = pendingRows[0];
@@ -1173,13 +1310,24 @@ export default function ImportOCRWizard({
 
   const handleRequestClose = useCallback(() => {
     if (isScanning || isSubmitting) return;
-    if (rows.length > 0 && !showCloseConfirm) {
+    if ((rows.length > 0 || photos.length > 0) && !showCloseConfirm) {
       setShowCloseConfirm(true);
       return;
     }
     setShowCloseConfirm(false);
     onClose();
-  }, [isScanning, isSubmitting, rows.length, showCloseConfirm, onClose]);
+  }, [isScanning, isSubmitting, rows.length, photos.length, showCloseConfirm, onClose]);
+
+  const handleFocusPinnedNewRow = useCallback(() => {
+    const target = includedRows.find((r) => r.resolution === 'new' && pinnedNewRowIds.has(r.rowId));
+    if (!target) return;
+    if (reviewTab === 'ready') setReviewTab('needs_check');
+    if (target.page_index >= 0 && target.page_index < photosRef.current.length) {
+      setActivePreviewPage(target.page_index);
+    }
+    jumpSeqRef.current += 1;
+    setJumpTarget({ rowId: target.rowId, seq: jumpSeqRef.current });
+  }, [includedRows, pinnedNewRowIds, reviewTab]);
 
   const handleConfirmImport = useCallback(async () => {
     if (includedRows.length === 0) {
@@ -1190,18 +1338,40 @@ export default function ImportOCRWizard({
       handleJumpToNextPending();
       return;
     }
+    if (pinnedNewCount > 0) {
+      handleFocusPinnedNewRow();
+      toast.info('Selesaikan peninjauan Barang Baru (klik Selesai) sebelum memasukkan ke keranjang.');
+      return;
+    }
 
     const newRows = includedRows.filter((r) => r.resolution === 'new');
+    const nextErrors: OcrValidationErrors = {};
+    let firstInvalidRow: OcrReviewRow | null = null;
     for (const row of newRows) {
+      const rowErr: { nama?: string; kategori?: string } = {};
       if (!row.newItemDraft.nama_barang.trim()) {
-        toast.error('Nama barang baru tidak boleh kosong.');
-        return;
+        rowErr.nama = 'Nama barang baru wajib diisi.';
       }
       if (!row.newItemDraft.id_kategori) {
-        toast.error(`Pilih kategori untuk barang baru "${row.newItemDraft.nama_barang}".`);
-        return;
+        rowErr.kategori = 'Pilih kategori barang baru.';
+      }
+      if (rowErr.nama || rowErr.kategori) {
+        nextErrors[row.rowId] = rowErr;
+        if (!firstInvalidRow) firstInvalidRow = row;
       }
     }
+    if (firstInvalidRow) {
+      setValidationErrors(nextErrors);
+      setReviewTab('all');
+      if (firstInvalidRow.page_index >= 0 && firstInvalidRow.page_index < photosRef.current.length) {
+        setActivePreviewPage(firstInvalidRow.page_index);
+      }
+      jumpSeqRef.current += 1;
+      setJumpTarget({ rowId: firstInvalidRow.rowId, seq: jumpSeqRef.current });
+      toast.error('Lengkapi nama & kategori untuk barang baru yang ditandai.');
+      return;
+    }
+    setValidationErrors({});
 
     setIsSubmitting(true);
     setError(null);
@@ -1320,7 +1490,9 @@ export default function ImportOCRWizard({
   }, [
     includedRows,
     pendingRowsCount,
+    pinnedNewCount,
     handleJumpToNextPending,
+    handleFocusPinnedNewRow,
     catalog,
     header,
     currentHeader.supplierId,
@@ -1336,14 +1508,16 @@ export default function ImportOCRWizard({
 
       const hasOpenPortal = Boolean(
         document.querySelector(
-          '[data-vaul-drawer]:not([data-ocr-root-drawer="true"]), [role="listbox"]',
+          '[data-vaul-drawer]:not([data-ocr-root-drawer="true"]), [data-ocr-lightbox="true"], [role="listbox"]',
         ),
       );
 
       if (e.key === 'Escape') {
         if (hasOpenPortal) return;
         e.preventDefault();
-        if (showCloseConfirm) {
+        if (pendingRescanConfirm) {
+          setPendingRescanConfirm(null);
+        } else if (showCloseConfirm) {
           setShowCloseConfirm(false);
         } else {
           handleRequestClose();
@@ -1352,13 +1526,19 @@ export default function ImportOCRWizard({
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        if (isScanning || isSubmitting) return;
+        if (isScanning || isSubmitting || hasOpenPortal) return;
         e.preventDefault();
         if (viewState === 'queued' && photosRef.current.length > 0) {
-          void runScan(mode, { scanMode: 'full' });
+          if (rows.length > 0 && !photosModifiedSinceReview) {
+            requestRescan(mode, 'full');
+          } else {
+            void runScan(mode, { scanMode: 'full' });
+          }
         } else if (viewState === 'review' && rows.length > 0) {
           if (pendingRowsCount > 0) {
             handleJumpToNextPending();
+          } else if (pinnedNewCount > 0) {
+            handleFocusPinnedNewRow();
           } else if (includedRows.length > 0) {
             void handleConfirmImport();
           }
@@ -1396,14 +1576,19 @@ export default function ImportOCRWizard({
     isScanning,
     isSubmitting,
     showCloseConfirm,
+    pendingRescanConfirm,
+    photosModifiedSinceReview,
     viewState,
     mode,
     rows.length,
     pendingRowsCount,
+    pinnedNewCount,
     includedRows.length,
     handleRequestClose,
+    requestRescan,
     runScan,
     handleJumpToNextPending,
+    handleFocusPinnedNewRow,
     handleConfirmImport,
   ]);
 
@@ -1431,41 +1616,85 @@ export default function ImportOCRWizard({
       onClick={handleRequestClose}
       disabled={isScanning || isSubmitting}
       aria-label="Tutup modal Scan Nota"
-      className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-neutral-700 disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+      className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-neutral-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
     >
       <IconX size={20} />
     </button>
   );
 
-  const confirmBanner = showCloseConfirm && (
-    <div
-      role="alert"
-      className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
-    >
-      <span>
-        Hasil scan belum dimasukkan ke keranjang. Yakin ingin menutup dan membuang hasil?
-      </span>
-      <div className="flex items-center gap-2">
-        <button
-          ref={stayButtonRef}
-          type="button"
-          onClick={() => setShowCloseConfirm(false)}
-          className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+  const confirmBanner = (
+    <>
+      {showCloseConfirm && (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
         >
-          Tetap di Sini
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setShowCloseConfirm(false);
-            onClose();
-          }}
-          className="btn-press min-h-9 rounded-lg bg-rose-600 px-3 font-semibold text-white hover:bg-rose-700 sm:min-h-8"
+          <span>
+            {rows.length > 0
+              ? 'Hasil scan belum dimasukkan ke keranjang. Yakin ingin menutup dan membuang hasil?'
+              : `${photos.length} foto nota yang diantrekan akan dibuang. Yakin ingin menutup?`}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              ref={stayButtonRef}
+              type="button"
+              onClick={() => setShowCloseConfirm(false)}
+              className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+            >
+              Tetap di Sini
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowCloseConfirm(false);
+                onClose();
+              }}
+              className="btn-press min-h-9 rounded-lg bg-rose-600 px-3 font-semibold text-white hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none sm:min-h-8"
+            >
+              Tutup &amp; Buang
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pendingRescanConfirm && (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
         >
-          Tutup &amp; Buang
-        </button>
-      </div>
-    </div>
+          <span>
+            {pendingRescanConfirm.scanMode === 'single_page' &&
+            typeof pendingRescanConfirm.pageIndex === 'number'
+              ? `Halaman ${pendingRescanConfirm.pageIndex + 1} sudah memiliki editan manual. Scan ulang akan menimpa baris halaman tersebut.`
+              : 'Hasil scan sudah memiliki editan manual. Scan ulang akan menimpa perubahan Anda.'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              ref={rescanCancelRef}
+              type="button"
+              onClick={() => setPendingRescanConfirm(null)}
+              className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+            >
+              Tetap Gunakan Hasil
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const pending = pendingRescanConfirm;
+                setPendingRescanConfirm(null);
+                void runScan(pending.targetMode, {
+                  scanMode: pending.scanMode,
+                  pageIndex: pending.pageIndex,
+                });
+              }}
+              className="btn-press min-h-9 rounded-lg bg-amber-600 px-3 font-semibold text-white hover:bg-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none sm:min-h-8"
+            >
+              Scan Ulang &amp; Timpa
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 
   const errorBanner = (
@@ -1505,6 +1734,7 @@ export default function ImportOCRWizard({
           onUpdateRow={handleUpdateRow}
           onUpdateRowNewDraft={handleUpdateRowNewDraft}
           onExcludeRow={handleExcludeRow}
+          onRestoreRow={handleRestoreRow}
           onRestoreAllExcluded={handleRestoreAllExcluded}
           onApplyHighlightDiscountAll={handleApplyHighlightDiscountAll}
           catalog={catalog}
@@ -1516,13 +1746,14 @@ export default function ImportOCRWizard({
           onAddFiles={(files, source) => void handleAddFiles(files, source)}
           onRotatePhoto={(id) => void handleRotatePhoto(id)}
           onToggleContrast={(id) => void handleToggleContrast(id)}
-          onRescan={(targetMode) => void runScan(targetMode ?? mode, { scanMode: 'full' })}
+          onRescan={(targetMode) => requestRescan(targetMode ?? mode, 'full')}
           onRescanPage={(pageIndex, targetMode) =>
-            void runScan(targetMode ?? mode, { scanMode: 'single_page', pageIndex })
+            requestRescan(targetMode ?? mode, 'single_page', pageIndex)
           }
           onBackToUpload={() => {
             setHasEnteredReview(false);
             setDeferAutoScan(true);
+            setPendingRescanConfirm(null);
           }}
           reviewTab={reviewTab}
           onReviewTabChange={setReviewTab}
@@ -1531,6 +1762,21 @@ export default function ImportOCRWizard({
           headerExpanded={headerExpanded}
           onHeaderExpandedChange={setHeaderExpanded}
           jumpTarget={jumpTarget}
+          rotatedPhotoIds={rotatedPhotoIds}
+          validationErrors={validationErrors}
+          onClearValidationError={handleClearValidationError}
+          onPinnedNewRowsChange={setPinnedNewRowIds}
+          customNote={customNote}
+          onCustomNoteChange={(note) => {
+            customNoteManuallyEditedRef.current = true;
+            setCustomNote(note);
+          }}
+          rememberCustomNote={rememberCustomNote}
+          onRememberCustomNoteChange={setRememberCustomNote}
+          hasSupplierContext={Boolean(selectedSupplier)}
+          supplierName={selectedSupplier?.nama || ''}
+          supplierAliasesCount={supplierAliases.length}
+          mobileNavHost={mobileNavHost}
         />
       ) : (
         <OcrUploadStep
@@ -1559,6 +1805,8 @@ export default function ImportOCRWizard({
           isAdmin={isAdmin}
           isProcessingImages={isProcessingImages}
           isNotConfiguredError={isNotConfiguredError}
+          hasReviewRows={rows.length > 0}
+          photosModifiedSinceReview={photosModifiedSinceReview}
           onAddFiles={(files, source) => void handleAddFiles(files, source)}
           onRotatePhoto={(id) => void handleRotatePhoto(id)}
           onToggleContrast={(id) => void handleToggleContrast(id)}
@@ -1590,12 +1838,13 @@ export default function ImportOCRWizard({
               type="button"
               disabled={isScanning || isSubmitting}
               onClick={() =>
-                void runScan('accurate', {
-                  scanMode: photos.length > 1 ? 'single_page' : 'full',
-                  pageIndex: activePreviewPage,
-                })
+                requestRescan(
+                  'accurate',
+                  photos.length > 1 ? 'single_page' : 'full',
+                  activePreviewPage,
+                )
               }
-              className="btn-press inline-flex min-h-9 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+              className="btn-press inline-flex min-h-9 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
             >
               {isScanning ? (
                 <IconRefresh size={13} className="animate-spin" />
@@ -1608,8 +1857,8 @@ export default function ImportOCRWizard({
               <button
                 type="button"
                 disabled={isScanning || isSubmitting}
-                onClick={() => void runScan(mode, { scanMode: 'full' })}
-                className="inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-medium text-neutral-500 underline-offset-2 hover:bg-neutral-200/60 hover:text-neutral-800 hover:underline disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                onClick={() => requestRescan(mode, 'full')}
+                className="inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-medium text-neutral-500 underline-offset-2 hover:bg-neutral-200/60 hover:text-neutral-800 hover:underline focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-neutral-800"
               >
                 Scan Semua
               </button>
@@ -1617,18 +1866,31 @@ export default function ImportOCRWizard({
           </>
         )}
         {viewState === 'queued' && (
-          <button
-            type="button"
-            disabled={isScanning}
-            onClick={() => {
-              setPhotos([]);
-              setIsCameraQueueMode(false);
-            }}
-            className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-medium text-neutral-600 hover:bg-neutral-200/60 sm:min-h-9 dark:text-neutral-300"
-          >
-            <IconArrowLeft size={14} />
-            <span className="sm:inline">Kosongkan</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {rows.length > 0 && !photosModifiedSinceReview && (
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={() => setHasEnteredReview(true)}
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-9 dark:border-brand-800 dark:bg-brand-950/50 dark:text-brand-300"
+              >
+                <IconArrowLeft size={14} />
+                Kembali ke Hasil
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={isScanning}
+              onClick={() => {
+                setPhotos([]);
+                setIsCameraQueueMode(false);
+                if (rows.length > 0) setPhotosModifiedSinceReview(true);
+              }}
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-medium text-neutral-600 hover:bg-neutral-200/60 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-9 dark:text-neutral-300"
+            >
+              <span className="sm:inline">Kosongkan</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -1650,12 +1912,23 @@ export default function ImportOCRWizard({
             size="sm"
             disabled={photos.length === 0 || isProcessingImages || isScanning}
             rightIcon={<IconArrowRight size={16} />}
-            onClick={() => void runScan(mode, { scanMode: 'full' })}
+            onClick={() =>
+              rows.length > 0 && !photosModifiedSinceReview
+                ? requestRescan(mode, 'full')
+                : void runScan(mode, { scanMode: 'full' })
+            }
             className="min-h-10 flex-1 whitespace-nowrap sm:flex-initial"
           >
-            {isCameraQueueMode
-              ? `Scan (${photos.length})`
-              : `Mulai Scan (${photos.length})`}
+            <span>
+              {rows.length > 0
+                ? `Scan Ulang (${photos.length})`
+                : isCameraQueueMode
+                  ? `Scan (${photos.length})`
+                  : `Mulai Scan (${photos.length})`}
+            </span>
+            <span className="ml-1.5 hidden rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium sm:inline">
+              Ctrl+Enter
+            </span>
           </Button>
         ) : pendingRowsCount > 0 ? (
           <Button
@@ -1665,7 +1938,23 @@ export default function ImportOCRWizard({
             onClick={handleJumpToNextPending}
             className="min-h-10 flex-1 whitespace-nowrap bg-amber-600 hover:bg-amber-700 sm:flex-initial"
           >
-            Cek {pendingRowsCount} Barang Lagi
+            <span>Cek {pendingRowsCount} Barang Lagi</span>
+            <span className="ml-1.5 hidden rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium sm:inline">
+              Ctrl+Enter
+            </span>
+          </Button>
+        ) : pinnedNewCount > 0 ? (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={isScanning || isSubmitting}
+            onClick={handleFocusPinnedNewRow}
+            className="min-h-10 flex-1 whitespace-nowrap bg-brand-600 hover:bg-brand-700 sm:flex-initial"
+          >
+            <span>Selesai Edit Barang Baru ({pinnedNewCount})</span>
+            <span className="ml-1.5 hidden rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium sm:inline">
+              Ctrl+Enter
+            </span>
           </Button>
         ) : (
           <Button
@@ -1766,6 +2055,7 @@ export default function ImportOCRWizard({
           {confirmBanner}
           {errorBanner}
           {bodyContent}
+          <div ref={setMobileNavHost} className="shrink-0 lg:hidden" />
           {footerContent}
         </div>
       </div>

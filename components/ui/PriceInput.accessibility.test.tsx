@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { PriceInput } from './PriceInput';
 
@@ -43,5 +43,39 @@ describe('PriceInput Accessibility', () => {
     expect(input).toHaveAttribute('autocorrect', 'off');
     expect(input).toHaveAttribute('autocapitalize', 'off');
     expect(input).toHaveAttribute('spellcheck', 'false');
+  });
+
+  it('supports ariaLabel without visual label and compact inputSize="sm"', () => {
+    render(
+      <PriceInput
+        value={1500}
+        onChange={vi.fn()}
+        inputSize="sm"
+        ariaLabel="Nominal diskon stabilo"
+      />,
+    );
+    const input = screen.getByRole('textbox', { name: 'Nominal diskon stabilo' });
+    expect(input).toBeInTheDocument();
+    expect(input.className).toContain('rounded-lg');
+    expect(input.className).toContain('py-1.5');
+    expect(input.className).not.toContain('border-2');
+  });
+
+  it('allows Ctrl+Enter to bubble without preventDefault while plain Enter blurs', () => {
+    render(<PriceInput value={5000} onChange={vi.fn()} ariaLabel="Harga test" />);
+    const input = screen.getByRole('textbox', { name: 'Harga test' });
+    input.focus();
+
+    const ctrlEnterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(ctrlEnterEvent);
+    expect(ctrlEnterEvent.defaultPrevented).toBe(false);
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(document.activeElement).not.toBe(input);
   });
 });

@@ -19,6 +19,8 @@ interface PriceInputProps {
   label?: string;
   error?: string;
   autoComplete?: string;
+  inputSize?: 'sm' | 'md';
+  ariaLabel?: string;
 }
 
 /**
@@ -52,6 +54,8 @@ export const PriceInput = ({
   label,
   error,
   autoComplete = 'off',
+  inputSize = 'md',
+  ariaLabel,
 }: PriceInputProps) => {
   const defaultId = useId();
   const inputId = id || defaultId;
@@ -159,7 +163,7 @@ export const PriceInput = ({
   // Handle keyboard shortcuts
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         inputRef.current?.blur();
       }
@@ -208,12 +212,22 @@ export const PriceInput = ({
   );
 
   const actualPlaceholder = placeholder || label || ' ';
+  const isCompact = inputSize === 'sm';
+  const prefixLeft = isCompact ? 'left-2.5 text-xs' : 'left-4 text-sm';
+  const suffixRight = isCompact ? 'right-2.5 text-xs' : 'right-4 text-sm';
+  const paddingLeft = prefix ? (isCompact ? 'pl-8' : 'pl-10') : isCompact ? 'pl-2.5' : 'pl-4';
+  const paddingRight = suffix ? (isCompact ? 'pr-8' : 'pr-10') : isCompact ? 'pr-2.5' : 'pr-4';
+  const paddingY = label ? 'pt-6 pb-2' : isCompact ? 'py-1.5' : 'py-3';
+  const shapeClass = isCompact ? 'rounded-lg border' : 'rounded-xl border-2';
+  const sizeTextClass = isCompact ? 'text-base sm:text-xs' : '';
 
   return (
     <div className="w-full space-y-1.5">
       <div className="group relative w-full">
         {prefix && (
-          <span className="group-focus-within:text-brand-500 pointer-events-none absolute top-1/2 left-4 z-10 -translate-y-1/2 text-sm font-medium text-neutral-500 transition-colors dark:text-neutral-400">
+          <span
+            className={`group-focus-within:text-brand-500 pointer-events-none absolute top-1/2 ${prefixLeft} z-10 -translate-y-1/2 font-medium text-neutral-500 transition-colors dark:text-neutral-400`}
+          >
             {prefix}
           </span>
         )}
@@ -238,13 +252,14 @@ export const PriceInput = ({
           data-1p-ignore="true"
           data-form-type="other"
           disabled={disabled}
+          aria-label={!label ? ariaLabel : undefined}
           aria-invalid={!isValid || Boolean(error)}
           aria-describedby={error ? errorId : undefined}
-          className={`peer w-full ${prefix ? 'pl-10' : 'pl-4'} ${suffix ? 'pr-10' : 'pr-4'} ${label ? 'pt-6 pb-2' : 'py-3'} rounded-xl border-2 transition-all outline-none ${
+          className={`peer w-full ${paddingLeft} ${paddingRight} ${paddingY} ${shapeClass} transition-all outline-none ${
             !isValid || error
               ? 'border-accent-rose-400 focus:border-accent-rose-500 bg-accent-rose-50/30 focus:shadow-[0_0_0_4px_rgba(244,63,94,0.15)]'
               : 'focus:border-brand-500 border-neutral-200 bg-neutral-50 focus:bg-white focus:shadow-[0_0_0_4px_rgba(99,102,241,0.1)] dark:border-neutral-800 dark:bg-neutral-900 dark:focus:bg-neutral-950'
-          } text-neutral-900 dark:text-neutral-100 ${label ? 'placeholder-transparent' : 'placeholder:text-neutral-400 dark:placeholder:text-neutral-500'} ${disabled ? 'cursor-not-allowed opacity-50' : ''} text-right font-mono ${className}`}
+          } text-neutral-900 dark:text-neutral-100 ${label ? 'placeholder-transparent' : 'placeholder:text-neutral-400 dark:placeholder:text-neutral-500'} ${disabled ? 'cursor-not-allowed opacity-50' : ''} text-right font-mono ${sizeTextClass} ${className}`}
           style={{
             MozAppearance: 'textfield',
             appearance: 'textfield',
@@ -259,7 +274,9 @@ export const PriceInput = ({
           </label>
         )}
         {suffix && (
-          <span className="pointer-events-none absolute top-1/2 right-4 z-10 -translate-y-1/2 text-sm font-medium text-neutral-500 dark:text-neutral-400">
+          <span
+            className={`pointer-events-none absolute top-1/2 ${suffixRight} z-10 -translate-y-1/2 font-medium text-neutral-500 dark:text-neutral-400`}
+          >
             {suffix}
           </span>
         )}

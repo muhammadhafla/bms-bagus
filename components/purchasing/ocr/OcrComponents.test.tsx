@@ -351,4 +351,261 @@ describe('OcrReviewStep', () => {
     expect(listToggle).toHaveAttribute('aria-pressed', 'true');
     expect(focusToggle).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('pins "Barang Baru" rows on Perlu Dicek, removes duplicate checkbox, and uses Indonesian confidence labels', () => {
+    const onPinnedNewRowsChange = vi.fn();
+
+    function ControlledWrapper() {
+      const [rows, setRows] = React.useState<OcrReviewRow[]>([
+        makeRow({
+          rowId: 'r-new',
+          nama_barang: 'Spidol Biru',
+          resolution: 'pending',
+          selectedInventoryId: null,
+          confidence: 'high',
+        }),
+      ]);
+      return (
+        <OcrReviewStep
+          photos={[samplePhoto('p1')]}
+          warnings={[]}
+          highlightedQtyWritten={null}
+          highlightDiscountPerUnit={null}
+          header={sampleHeader}
+          onHeaderChange={vi.fn()}
+          rows={rows}
+          onUpdateRow={(rowId, patch) =>
+            setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)))
+          }
+          onUpdateRowNewDraft={(rowId, patch) =>
+            setRows((prev) =>
+              prev.map((r) =>
+                r.rowId === rowId ? { ...r, newItemDraft: { ...r.newItemDraft, ...patch } } : r,
+              ),
+            )
+          }
+          onExcludeRow={vi.fn()}
+          onRestoreAllExcluded={vi.fn()}
+          onApplyHighlightDiscountAll={vi.fn()}
+          catalog={[sampleItem]}
+          suppliers={[{ id: 'sup-1', nama: 'Toko Sumber' }]}
+          categories={[{ id: 'cat-1', nama: 'Umum' }]}
+          isScanning={false}
+          scanError={null}
+          isProcessingImages={false}
+          onAddFiles={vi.fn()}
+          onRotatePhoto={vi.fn()}
+          onToggleContrast={vi.fn()}
+          onRescan={vi.fn()}
+          onBackToUpload={vi.fn()}
+          reviewTab="needs_check"
+          onReviewTabChange={vi.fn()}
+          activePage={0}
+          onActivePageChange={vi.fn()}
+          headerExpanded={false}
+          onHeaderExpandedChange={vi.fn()}
+          jumpTarget={null}
+          onPinnedNewRowsChange={onPinnedNewRowsChange}
+        />
+      );
+    }
+
+    render(<ControlledWrapper />);
+
+    // No duplicate checkbox on row
+    expect(screen.queryByRole('checkbox', { name: /Sertakan baris/i })).not.toBeInTheDocument();
+    // Confidence badge is in Indonesian
+    expect(screen.getByText('Tinggi')).toBeInTheDocument();
+
+    // Clicking "Barang Baru" pins the row so the form stays visible
+    fireEvent.click(screen.getByRole('button', { name: /Barang Baru/i }));
+    expect(screen.getByLabelText(/Nama Barang Baru/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Kategori \*/i)).toBeInTheDocument();
+    expect(onPinnedNewRowsChange).toHaveBeenLastCalledWith(new Set(['r-new']));
+  });
+
+  it('auto-checks apply flags when editing header fields and keeps Qty editable when cleared', () => {
+    const onHeaderChange = vi.fn();
+    const onUpdateRow = vi.fn();
+
+    render(
+      <OcrReviewStep
+        photos={[samplePhoto('p1')]}
+        warnings={[]}
+        highlightedQtyWritten={null}
+        highlightDiscountPerUnit={null}
+        header={{
+          ...sampleHeader,
+          applyNomorNota: false,
+          applyTotalSupplier: false,
+        }}
+        onHeaderChange={onHeaderChange}
+        rows={[makeRow({ resolution: 'pending', selectedInventoryId: null })]}
+        onUpdateRow={onUpdateRow}
+        onUpdateRowNewDraft={vi.fn()}
+        onExcludeRow={vi.fn()}
+        onRestoreAllExcluded={vi.fn()}
+        onApplyHighlightDiscountAll={vi.fn()}
+        catalog={[sampleItem]}
+        suppliers={[{ id: 'sup-1', nama: 'Toko Sumber' }]}
+        categories={[{ id: 'cat-1', nama: 'Umum' }]}
+        isScanning={false}
+        scanError={null}
+        isProcessingImages={false}
+        onAddFiles={vi.fn()}
+        onRotatePhoto={vi.fn()}
+        onToggleContrast={vi.fn()}
+        onRescan={vi.fn()}
+        onBackToUpload={vi.fn()}
+        reviewTab="needs_check"
+        onReviewTabChange={vi.fn()}
+        activePage={0}
+        onActivePageChange={vi.fn()}
+        headerExpanded
+        onHeaderExpandedChange={vi.fn()}
+        jumpTarget={null}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Timpa No\. Nota/i), {
+      target: { value: 'INV-999' },
+    });
+    expect(onHeaderChange).toHaveBeenCalledWith({
+      nomorNota: 'INV-999',
+      applyNomorNota: true,
+    });
+
+    const qtyInput = screen.getByLabelText('Qty');
+    fireEvent.focus(qtyInput);
+    fireEvent.change(qtyInput, { target: { value: '' } });
+    expect(qtyInput).toHaveValue('');
+    fireEvent.change(qtyInput, { target: { value: '5,5' } });
+    expect(qtyInput).toHaveValue('5.5');
+    expect(onUpdateRow).toHaveBeenLastCalledWith('r-1', { qty: 5.5 }, true);
+  });
+
+  it('shows sticky loading banner while rescanning existing rows and disables photo actions while processing in upload step', () => {
+    const { rerender } = render(
+      <OcrUploadStep
+        photos={[samplePhoto('p1')]}
+        mode="default"
+        onModeChange={vi.fn()}
+        deferAutoScan
+        onDeferAutoScanChange={vi.fn()}
+        modelDefault="gemini-helium"
+        modelAccurate="gemini-4-neon"
+        customNote=""
+        onCustomNoteChange={vi.fn()}
+        rememberCustomNote
+        onRememberCustomNoteChange={vi.fn()}
+        hasSupplierContext={false}
+        supplierName=""
+        itemHintsCount={0}
+        isAdmin
+        isProcessingImages
+        isNotConfiguredError
+        onAddFiles={vi.fn()}
+        onRotatePhoto={vi.fn()}
+        onToggleContrast={vi.fn()}
+        onMovePhoto={vi.fn()}
+        onRemovePhoto={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/API Key Gemini OCR/i);
+    expect(screen.getByRole('button', { name: 'Hapus halaman 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Putar halaman 1/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Toggle kontras tinggi/i })).toBeDisabled();
+
+    rerender(
+      <OcrReviewStep
+        photos={[samplePhoto('p1')]}
+        warnings={[]}
+        highlightedQtyWritten={null}
+        highlightDiscountPerUnit={null}
+        header={sampleHeader}
+        onHeaderChange={vi.fn()}
+        rows={[makeRow()]}
+        onUpdateRow={vi.fn()}
+        onUpdateRowNewDraft={vi.fn()}
+        onExcludeRow={vi.fn()}
+        onRestoreAllExcluded={vi.fn()}
+        onApplyHighlightDiscountAll={vi.fn()}
+        catalog={[sampleItem]}
+        suppliers={[{ id: 'sup-1', nama: 'Toko Sumber' }]}
+        categories={[{ id: 'cat-1', nama: 'Umum' }]}
+        isScanning
+        scanError={null}
+        isProcessingImages={false}
+        onAddFiles={vi.fn()}
+        onRotatePhoto={vi.fn()}
+        onToggleContrast={vi.fn()}
+        onRescan={vi.fn()}
+        onBackToUpload={vi.fn()}
+        reviewTab="all"
+        onReviewTabChange={vi.fn()}
+        activePage={0}
+        onActivePageChange={vi.fn()}
+        headerExpanded={false}
+        onHeaderExpandedChange={vi.fn()}
+        jumpTarget={null}
+        rotatedPhotoIds={new Set(['p1'])}
+        customNote=""
+        onCustomNoteChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Memperbarui hasil scan/i);
+    expect(screen.getAllByText(/Foto diputar/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Kelola Foto/i }).length).toBeGreaterThan(0);
+  });
+
+  it('supports per-row restore popover when multiple rows are excluded', () => {
+    const onRestoreRow = vi.fn();
+    const onRestoreAllExcluded = vi.fn();
+
+    render(
+      <OcrReviewStep
+        photos={[samplePhoto('p1')]}
+        warnings={[]}
+        highlightedQtyWritten={null}
+        highlightDiscountPerUnit={null}
+        header={sampleHeader}
+        onHeaderChange={vi.fn()}
+        rows={[
+          makeRow({ rowId: 'ex-1', nama_barang: 'Item Satu', included: false }),
+          makeRow({ rowId: 'ex-2', nama_barang: 'Item Dua', included: false }),
+          makeRow({ rowId: 'ok-1', nama_barang: 'Item Aktif', included: true }),
+        ]}
+        onUpdateRow={vi.fn()}
+        onUpdateRowNewDraft={vi.fn()}
+        onExcludeRow={vi.fn()}
+        onRestoreRow={onRestoreRow}
+        onRestoreAllExcluded={onRestoreAllExcluded}
+        onApplyHighlightDiscountAll={vi.fn()}
+        catalog={[sampleItem]}
+        suppliers={[{ id: 'sup-1', nama: 'Toko Sumber' }]}
+        categories={[{ id: 'cat-1', nama: 'Umum' }]}
+        isScanning={false}
+        scanError={null}
+        isProcessingImages={false}
+        onAddFiles={vi.fn()}
+        onRotatePhoto={vi.fn()}
+        onToggleContrast={vi.fn()}
+        onRescan={vi.fn()}
+        onBackToUpload={vi.fn()}
+        reviewTab="all"
+        onReviewTabChange={vi.fn()}
+        activePage={0}
+        onActivePageChange={vi.fn()}
+        headerExpanded={false}
+        onHeaderExpandedChange={vi.fn()}
+        jumpTarget={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Pulihkan 2/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Item Satu/i }));
+    expect(onRestoreRow).toHaveBeenCalledWith('ex-1');
+  });
 });

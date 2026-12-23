@@ -52,6 +52,8 @@ interface OcrUploadStepProps {
   isAdmin: boolean;
   isProcessingImages: boolean;
   isNotConfiguredError: boolean;
+  hasReviewRows?: boolean;
+  photosModifiedSinceReview?: boolean;
   onAddFiles: (files: File[], source: OcrFileSource) => void;
   onRotatePhoto: (id: string) => void;
   onToggleContrast: (id: string) => void;
@@ -92,6 +94,8 @@ export function OcrUploadStep({
   isAdmin,
   isProcessingImages,
   isNotConfiguredError,
+  hasReviewRows = false,
+  photosModifiedSinceReview = false,
   onAddFiles,
   onRotatePhoto,
   onToggleContrast,
@@ -155,7 +159,10 @@ export function OcrUploadStep({
   return (
     <div className="animate-fade-in space-y-4">
       {isNotConfiguredError && isAdmin && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
           <div className="flex items-center gap-2.5">
             <IconAlertTriangle size={18} className="shrink-0 text-amber-600 dark:text-amber-400" />
             <span>API Key Gemini OCR belum diatur. Silakan konfigurasikan terlebih dahulu.</span>
@@ -169,6 +176,20 @@ export function OcrUploadStep({
             <IconSettings size={15} />
             Buka Pengaturan OCR
           </a>
+        </div>
+      )}
+
+      {hasReviewRows && hasQueuedPhotos && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-brand-200 bg-brand-50/80 px-3.5 py-2 text-xs text-brand-800 dark:border-brand-900/60 dark:bg-brand-950/40 dark:text-brand-200"
+        >
+          <IconInfoCircle size={15} className="mt-0.5 shrink-0" />
+          <span>
+            {photosModifiedSinceReview
+              ? 'Daftar foto telah diubah. Tekan "Scan Ulang" agar urutan halaman dan hasil review tetap cocok.'
+              : 'Hasil review sebelumnya masih tersimpan. Anda dapat kembali ke hasil review tanpa scan ulang jika tidak mengubah foto.'}
+          </span>
         </div>
       )}
 
@@ -231,7 +252,7 @@ export function OcrUploadStep({
               type="button"
               disabled={!canAddMore || isProcessingImages}
               onClick={() => cameraInputRef.current?.click()}
-              className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             >
               <IconCamera size={18} />
               Ambil Foto
@@ -240,7 +261,7 @@ export function OcrUploadStep({
               type="button"
               disabled={!canAddMore || isProcessingImages}
               onClick={() => fileInputRef.current?.click()}
-              className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:border-brand-400 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+              className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 shadow-sm transition-colors hover:border-brand-400 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
             >
               <IconUpload size={18} />
               Galeri
@@ -349,8 +370,9 @@ export function OcrUploadStep({
                     type="button"
                     title="Hapus foto"
                     aria-label={`Hapus halaman ${index + 1}`}
+                    disabled={isProcessingImages}
                     onClick={() => onRemovePhoto(photo.id)}
-                    className="absolute top-2 right-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900/75 text-white backdrop-blur-sm transition-colors hover:bg-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-95"
+                    className="absolute top-2 right-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900/75 text-white backdrop-blur-sm transition-colors hover:bg-rose-600 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-8"
                   >
                     <IconTrash size={15} />
                   </button>
@@ -362,8 +384,9 @@ export function OcrUploadStep({
                       type="button"
                       title="Putar 90°"
                       aria-label={`Putar halaman ${index + 1} 90 derajat`}
+                      disabled={isProcessingImages}
                       onClick={() => onRotatePhoto(photo.id)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                      className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
                     >
                       <IconRotateClockwise2 size={16} />
                     </button>
@@ -373,9 +396,9 @@ export function OcrUploadStep({
                           type="button"
                           title="Geser ke kiri"
                           aria-label={`Geser halaman ${index + 1} ke kiri`}
-                          disabled={index === 0}
+                          disabled={isProcessingImages || index === 0}
                           onClick={() => onMovePhoto(photo.id, -1)}
-                          className="inline-flex h-8 w-7 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
                         >
                           <IconArrowLeft size={14} />
                         </button>
@@ -383,9 +406,9 @@ export function OcrUploadStep({
                           type="button"
                           title="Geser ke kanan"
                           aria-label={`Geser halaman ${index + 1} ke kanan`}
-                          disabled={index === photos.length - 1}
+                          disabled={isProcessingImages || index === photos.length - 1}
                           onClick={() => onMovePhoto(photo.id, 1)}
-                          className="inline-flex h-8 w-7 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
                         >
                           <IconArrowRight size={14} />
                         </button>
@@ -397,8 +420,9 @@ export function OcrUploadStep({
                     title="Boost Kontras (B/W)"
                     aria-pressed={photo.highContrast}
                     aria-label={`Toggle kontras tinggi halaman ${index + 1}`}
+                    disabled={isProcessingImages}
                     onClick={() => onToggleContrast(photo.id)}
-                    className={`inline-flex h-8 items-center rounded-lg px-2 text-[11px] font-bold transition-colors active:scale-95 ${
+                    className={`inline-flex min-h-9 items-center rounded-lg px-2.5 text-[11px] font-bold transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:min-h-8 sm:px-2 ${
                       photo.highContrast
                         ? 'bg-neutral-900 text-amber-300 dark:bg-amber-500 dark:text-neutral-950'
                         : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300'
@@ -499,7 +523,7 @@ export function OcrUploadStep({
                     type="button"
                     onClick={() => onModeChange('default')}
                     aria-pressed={mode === 'default'}
-                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
                       mode === 'default'
                         ? 'border-brand-500 bg-white ring-1 ring-brand-500/30 dark:bg-neutral-900'
                         : 'border-neutral-200 bg-white/60 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900/40'
@@ -525,7 +549,7 @@ export function OcrUploadStep({
                     type="button"
                     onClick={() => onModeChange('accurate')}
                     aria-pressed={mode === 'accurate'}
-                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
                       mode === 'accurate'
                         ? 'border-brand-500 bg-white ring-1 ring-brand-500/30 dark:bg-neutral-900'
                         : 'border-neutral-200 bg-white/60 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900/40'

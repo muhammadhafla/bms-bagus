@@ -19,6 +19,8 @@ import {
   IconX,
   IconInfoCircle,
   IconRestore,
+  IconLayoutList,
+  IconCards,
 } from '@tabler/icons-react';
 import { formatCurrency } from '@/lib/utils';
 import {
@@ -184,6 +186,8 @@ export function OcrReviewStep({
   const [zoom, setZoom] = useState(1);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [manualExpandedIds, setManualExpandedIds] = useState<Set<string>>(() => new Set());
+  const [mobileViewMode, setMobileViewMode] = useState<'focus' | 'list' | null>(null);
+  const [focusIndex, setFocusIndex] = useState(0);
   const [bulkHighlightOverride, setBulkHighlightOverride] = useState<{
     source: number | null;
     value: number;
@@ -223,6 +227,10 @@ export function OcrReviewStep({
     if (!jumpTarget) return;
     const targetRowId = jumpTarget.rowId;
     const timer = window.setTimeout(() => {
+      const targetIdx = visibleRows.findIndex((r) => r.rowId === targetRowId);
+      if (targetIdx >= 0) {
+        setFocusIndex(targetIdx);
+      }
       const el = rowRefs.current.get(targetRowId);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const selectTrigger = document.getElementById(`ocr-select-${targetRowId}`);
@@ -237,6 +245,7 @@ export function OcrReviewStep({
     }, 60);
 
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpTarget]);
 
   const includedRows = useMemo(() => rows.filter((r) => r.included), [rows]);
@@ -256,6 +265,24 @@ export function OcrReviewStep({
     if (reviewTab === 'ready') return readyRows;
     return includedRows;
   }, [reviewTab, needsCheckRows, readyRows, includedRows]);
+
+  const effectiveMobileView: 'focus' | 'list' =
+    mobileViewMode ?? (needsCheckRows.length > 0 ? 'focus' : 'list');
+  const safeFocusIndex =
+    visibleRows.length === 0 ? 0 : Math.min(focusIndex, visibleRows.length - 1);
+  const focusedRow = visibleRows[safeFocusIndex] ?? null;
+  const readyProgressPct =
+    includedRows.length > 0 ? Math.round((readyRows.length / includedRows.length) * 100) : 0;
+
+  const handleNavigateFocus = (nextIdx: number) => {
+    if (visibleRows.length === 0) return;
+    const clamped = Math.max(0, Math.min(nextIdx, visibleRows.length - 1));
+    setFocusIndex(clamped);
+    const target = visibleRows[clamped];
+    if (target && target.page_index >= 0 && target.page_index < photos.length) {
+      onActivePageChange(target.page_index);
+    }
+  };
 
   const totalsAudit = useMemo(
     () =>
@@ -346,59 +373,98 @@ export function OcrReviewStep({
         onChange={handleAddInputFiles}
       />
 
-      {/* Mobile Sticky Thumbnail Strip (< lg) */}
-      <div className="sticky top-0 z-20 -mx-3 -mt-3 mb-3 flex items-center gap-2 border-b border-neutral-200 bg-white/95 px-3 py-2 backdrop-blur-sm sm:-mx-5 sm:-mt-5 sm:px-5 lg:hidden dark:border-neutral-800 dark:bg-neutral-900/95">
-        <div className="flex flex-1 items-center gap-2 overflow-x-auto py-0.5">
-          {photos.map((photo, idx) => (
-            <button
-              key={photo.id}
-              type="button"
-              onClick={() => {
-                onActivePageChange(idx);
-                setZoom(1);
-                setLightboxOpen(true);
-              }}
-              aria-label={`Perbesar foto halaman ${idx + 1}`}
-              className={`relative h-12 w-9 shrink-0 overflow-hidden rounded-lg border bg-neutral-100 transition-all dark:bg-neutral-800 ${
-                idx === safePage
-                  ? 'border-brand-500 ring-2 ring-brand-500/40'
-                  : 'border-neutral-300 dark:border-neutral-700'
-              }`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.prepared.dataUrl}
-                alt={`Thumbnail halaman ${idx + 1}`}
-                className="h-full w-full object-cover"
-              />
-              <span className="absolute right-0 bottom-0 left-0 bg-neutral-900/75 text-center text-[9px] font-bold text-white">
-                {idx + 1}
-              </span>
-            </button>
-          ))}
+      {/* Mobile Sticky Thumbnail Strip (< lg) — 2 thin rows so thumbnails never get crushed */}
+      <div className="sticky top-0 z-20 -mx-3 -mt-3 mb-3 flex flex-col border-b border-neutral-200 bg-white/95 backdrop-blur-sm sm:-mx-5 sm:-mt-5 lg:hidden dark:border-neutral-800 dark:bg-neutral-900/95">
+        <div className="flex items-center gap-2 px-3 py-2 sm:px-5">
+          <div className="flex flex-1 items-center gap-2 overflow-x-auto py-0.5">
+            {photos.map((photo, idx) => (
+              <button
+                key={photo.id}
+                type="button"
+                onClick={() => {
+                  onActivePageChange(idx);
+                  setZoom(1);
+                  setLightboxOpen(true);
+                }}
+                aria-label={`Perbesar foto halaman ${idx + 1}`}
+                className={`relative h-12 w-9 shrink-0 overflow-hidden rounded-lg border bg-neutral-100 transition-all dark:bg-neutral-800 ${
+                  idx === safePage
+                    ? 'border-brand-500 ring-2 ring-brand-500/40'
+                    : 'border-neutral-300 dark:border-neutral-700'
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photo.prepared.dataUrl}
+                  alt={`Thumbnail halaman ${idx + 1}`}
+                  className="h-full w-full object-cover"
+                />
+                <span className="absolute right-0 bottom-0 left-0 bg-neutral-900/75 text-center text-[9px] font-bold text-white">
+                  {idx + 1}
+                </span>
+              </button>
+            ))}
 
-          {canAddMore && (
-            <button
-              type="button"
-              disabled={isScanning || isProcessingImages}
-              onClick={() => addFileInputRef.current?.click()}
-              aria-label="Tambah halaman nota"
-              className="flex h-12 w-10 shrink-0 flex-col items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-neutral-600 transition-colors hover:border-brand-400 hover:text-brand-600 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800/50 dark:text-neutral-300"
-            >
-              <IconPlus size={16} />
-            </button>
-          )}
+            {canAddMore && (
+              <button
+                type="button"
+                disabled={isScanning || isProcessingImages}
+                onClick={() => addFileInputRef.current?.click()}
+                aria-label="Tambah halaman nota"
+                className="flex h-12 w-10 shrink-0 flex-col items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-neutral-600 transition-colors hover:border-brand-400 hover:text-brand-600 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800/50 dark:text-neutral-300"
+              >
+                <IconPlus size={16} />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            disabled={!currentPhoto}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-neutral-200 bg-neutral-50 px-2.5 text-[11px] font-semibold text-neutral-700 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+          >
+            <IconEye size={15} />
+            Perbesar
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setLightboxOpen(true)}
-          disabled={!currentPhoto}
-          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-neutral-200 bg-neutral-50 px-2.5 text-[11px] font-semibold text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-        >
-          <IconEye size={15} />
-          Perbesar
-        </button>
+        {rows.length > 0 && (
+          <div className="flex items-center justify-between gap-2 border-t border-neutral-100 px-3 py-1.5 sm:px-5 dark:border-neutral-800/80">
+            <span className="truncate text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+              {photos.length > 1 ? `Hal. ${safePage + 1}/${photos.length}` : 'Nota 1 halaman'}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={() =>
+                  photos.length > 1 && onRescanPage
+                    ? onRescanPage(safePage, 'accurate')
+                    : onRescan('accurate')
+                }
+                className="btn-press inline-flex min-h-9 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+              >
+                {isScanning ? (
+                  <IconRefresh size={13} className="animate-spin" />
+                ) : (
+                  <IconSparkles size={13} />
+                )}
+                {photos.length > 1 ? `Scan Teliti Hal. ${safePage + 1}` : 'Scan Teliti'}
+              </button>
+              {photos.length > 1 && (
+                <button
+                  type="button"
+                  disabled={isScanning}
+                  onClick={() => onRescan()}
+                  className="inline-flex min-h-9 items-center rounded-lg px-2 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                >
+                  Scan Semua
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Main Split-View Grid */}
@@ -733,7 +799,7 @@ export function OcrReviewStep({
                           value={header.nomorNota}
                           onChange={(e) => onHeaderChange({ nomorNota: e.target.value })}
                           placeholder="Nomor nota..."
-                          className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                          className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-base text-neutral-900 focus:border-brand-500 focus:outline-none sm:text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
                         />
                       </div>
 
@@ -780,7 +846,7 @@ export function OcrReviewStep({
                           id="ocr-header-total"
                           value={header.totalSupplier}
                           onChange={(val) => onHeaderChange({ totalSupplier: val })}
-                          className="w-full rounded-xl border border-neutral-300 bg-white py-1.5 pr-3 text-sm dark:border-neutral-700 dark:bg-neutral-950"
+                          className="w-full rounded-xl border border-neutral-300 bg-white py-1.5 pr-3 text-base sm:text-sm dark:border-neutral-700 dark:bg-neutral-950"
                         />
                       </div>
 
@@ -834,7 +900,7 @@ export function OcrReviewStep({
                                 id="ocr-header-diskon"
                                 value={header.diskonGlobalValue}
                                 onChange={(val) => onHeaderChange({ diskonGlobalValue: val })}
-                                className="w-full rounded-xl border border-neutral-300 bg-white py-1.5 pr-3 text-sm dark:border-neutral-700 dark:bg-neutral-950"
+                                className="w-full rounded-xl border border-neutral-300 bg-white py-1.5 pr-3 text-base sm:text-sm dark:border-neutral-700 dark:bg-neutral-950"
                               />
                             )}
                           </div>
@@ -900,19 +966,19 @@ export function OcrReviewStep({
                     )}
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <div className="w-24">
+                    <div className="w-28 sm:w-24">
                       <PriceInput
                         value={bulkHighlightRp}
                         onChange={setBulkHighlightRp}
                         prefix="Rp"
-                        className="rounded-lg border border-emerald-300 bg-white py-1 pr-2 text-xs dark:border-emerald-700 dark:bg-neutral-900"
+                        className="rounded-lg border border-emerald-300 bg-white py-1 pr-2 text-base sm:text-xs dark:border-emerald-700 dark:bg-neutral-900"
                       />
                     </div>
                     <button
                       type="button"
                       disabled={highlightAudit.highlightedCount === 0 || bulkHighlightRp <= 0}
                       onClick={() => onApplyHighlightDiscountAll(bulkHighlightRp)}
-                      className="btn-press min-h-8 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold whitespace-nowrap text-white hover:bg-emerald-700 disabled:opacity-50"
+                      className="btn-press min-h-10 rounded-lg bg-emerald-600 px-3 text-xs font-semibold whitespace-nowrap text-white hover:bg-emerald-700 disabled:opacity-50 sm:min-h-8 sm:px-2.5 sm:text-[11px]"
                     >
                       Terapkan
                     </button>
@@ -920,19 +986,22 @@ export function OcrReviewStep({
                 </div>
               )}
 
-              {/* Filter Tabs + Excluded restore chip */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Filter Tabs + Mobile 1-per-1 / Daftar Toggle + Excluded restore chip */}
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div
                   role="tablist"
                   aria-label="Filter daftar barang OCR"
-                  className="inline-flex rounded-xl border border-neutral-200 bg-neutral-100/80 p-0.5 text-xs dark:border-neutral-800 dark:bg-neutral-800/60"
+                  className="grid w-full grid-cols-3 rounded-xl border border-neutral-200 bg-neutral-100/80 p-0.5 text-xs sm:inline-flex sm:w-auto dark:border-neutral-800 dark:bg-neutral-800/60"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={reviewTab === 'all'}
-                    onClick={() => onReviewTabChange('all')}
-                    className={`min-h-8 rounded-lg px-2.5 font-semibold transition-colors ${
+                    onClick={() => {
+                      setFocusIndex(0);
+                      onReviewTabChange('all');
+                    }}
+                    className={`min-h-10 rounded-lg px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors sm:min-h-8 sm:px-2.5 sm:text-xs ${
                       reviewTab === 'all'
                         ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-white'
                         : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
@@ -944,8 +1013,11 @@ export function OcrReviewStep({
                     type="button"
                     role="tab"
                     aria-selected={reviewTab === 'needs_check'}
-                    onClick={() => onReviewTabChange('needs_check')}
-                    className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 font-semibold transition-colors ${
+                    onClick={() => {
+                      setFocusIndex(0);
+                      onReviewTabChange('needs_check');
+                    }}
+                    className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors sm:min-h-8 sm:px-2.5 sm:text-xs ${
                       reviewTab === 'needs_check'
                         ? 'bg-white text-amber-700 shadow-sm dark:bg-neutral-900 dark:text-amber-300'
                         : needsCheckRows.length > 0
@@ -959,8 +1031,11 @@ export function OcrReviewStep({
                     type="button"
                     role="tab"
                     aria-selected={reviewTab === 'ready'}
-                    onClick={() => onReviewTabChange('ready')}
-                    className={`min-h-8 rounded-lg px-2.5 font-semibold transition-colors ${
+                    onClick={() => {
+                      setFocusIndex(0);
+                      onReviewTabChange('ready');
+                    }}
+                    className={`min-h-10 rounded-lg px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors sm:min-h-8 sm:px-2.5 sm:text-xs ${
                       reviewTab === 'ready'
                         ? 'bg-white text-emerald-700 shadow-sm dark:bg-neutral-900 dark:text-emerald-300'
                         : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
@@ -970,16 +1045,54 @@ export function OcrReviewStep({
                   </button>
                 </div>
 
-                {excludedCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={onRestoreAllExcluded}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-neutral-100 px-2.5 text-[11px] font-semibold text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300"
-                  >
-                    <IconRestore size={13} />
-                    Pulihkan {excludedCount} dilewati
-                  </button>
-                )}
+                <div className="flex items-center justify-between gap-2 sm:justify-end">
+                  {/* Mobile View Mode Toggle: 1-per-1 vs Daftar */}
+                  {rows.length > 0 && (
+                    <div
+                      role="group"
+                      aria-label="Mode tampilan review mobile"
+                      className="inline-flex rounded-xl border border-neutral-200 bg-neutral-100/80 p-0.5 text-[11px] lg:hidden dark:border-neutral-800 dark:bg-neutral-800/60"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={effectiveMobileView === 'focus'}
+                        onClick={() => setMobileViewMode('focus')}
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 font-semibold transition-colors ${
+                          effectiveMobileView === 'focus'
+                            ? 'bg-white text-brand-700 shadow-sm dark:bg-neutral-900 dark:text-brand-300'
+                            : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400'
+                        }`}
+                      >
+                        <IconCards size={14} />
+                        1-per-1
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={effectiveMobileView === 'list'}
+                        onClick={() => setMobileViewMode('list')}
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 font-semibold transition-colors ${
+                          effectiveMobileView === 'list'
+                            ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-white'
+                            : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400'
+                        }`}
+                      >
+                        <IconLayoutList size={14} />
+                        Daftar
+                      </button>
+                    </div>
+                  )}
+
+                  {excludedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onRestoreAllExcluded}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-neutral-100 px-2.5 text-[11px] font-semibold text-neutral-600 hover:bg-neutral-200 sm:min-h-8 dark:bg-neutral-800 dark:text-neutral-300"
+                    >
+                      <IconRestore size={13} />
+                      Pulihkan {excludedCount}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Hybrid Compact Rows */}
@@ -1003,19 +1116,29 @@ export function OcrReviewStep({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {visibleRows.map((row) => {
+                  {visibleRows.map((row, visibleIdx) => {
                     const originalIndex = rows.findIndex((r) => r.rowId === row.rowId);
                     const math = validateOcrLineMath(row);
                     const needsCheck = isRowNeedsCheck(row);
+                    const isFocusedMobileCard =
+                      effectiveMobileView === 'focus' && visibleIdx === safeFocusIndex;
                     const isExpanded =
                       needsCheck ||
                       manualExpandedIds.has(row.rowId) ||
-                      jumpTarget?.rowId === row.rowId;
+                      jumpTarget?.rowId === row.rowId ||
+                      isFocusedMobileCard;
                     const isPending = row.included && row.resolution === 'pending';
                     const lineSubtotal = computeLineSubtotal(row);
                     const matchedCatalogItem = row.selectedInventoryId
                       ? catalog.find((c) => c.id === row.selectedInventoryId)
                       : null;
+
+                    const mobileVisibilityClass =
+                      effectiveMobileView === 'focus'
+                        ? isFocusedMobileCard
+                          ? 'block'
+                          : 'hidden lg:block'
+                        : 'block';
 
                     if (!isExpanded) {
                       /* Compact 1-line row (desktop) / 2 tight sub-lines (mobile) */
@@ -1027,6 +1150,8 @@ export function OcrReviewStep({
                             else rowRefs.current.delete(row.rowId);
                           }}
                           className={`group flex items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors ${
+                            effectiveMobileView === 'focus' ? 'hidden lg:flex' : 'flex'
+                          } ${
                             !row.included
                               ? 'border-neutral-200 bg-neutral-100/60 opacity-55 dark:border-neutral-800 dark:bg-neutral-900/40'
                               : 'border-neutral-200 bg-white hover:border-brand-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-brand-700'
@@ -1100,7 +1225,7 @@ export function OcrReviewStep({
                             type="button"
                             onClick={() => handleToggleExpand(row.rowId, row.page_index)}
                             aria-label={`Ubah baris ${originalIndex + 1}`}
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800"
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 sm:h-8 sm:w-8 dark:hover:bg-neutral-800"
                           >
                             <IconChevronDown size={15} />
                           </button>
@@ -1108,7 +1233,7 @@ export function OcrReviewStep({
                       );
                     }
 
-                    /* Expanded Row (needs check or user opened) */
+                    /* Expanded Row (needs check, user opened, or active 1-per-1 card on mobile) */
                     return (
                       <div
                         key={row.rowId}
@@ -1121,7 +1246,7 @@ export function OcrReviewStep({
                             onActivePageChange(row.page_index);
                           }
                         }}
-                        className={`space-y-2.5 rounded-2xl border p-3 transition-colors ${
+                        className={`${mobileVisibilityClass} space-y-2.5 rounded-2xl border p-3 transition-colors ${
                           !row.included
                             ? 'border-neutral-200 bg-neutral-100/60 opacity-60 dark:border-neutral-800 dark:bg-neutral-900/40'
                             : isPending
@@ -1129,6 +1254,32 @@ export function OcrReviewStep({
                               : 'border-brand-200 bg-white dark:border-brand-900/60 dark:bg-neutral-900'
                         }`}
                       >
+                        {/* Dual Progress & Receipt Position Indicator (Mobile 1-per-1 mode only) */}
+                        {isFocusedMobileCard && (
+                          <div className="space-y-1.5 border-b border-neutral-200/80 pb-2.5 lg:hidden dark:border-neutral-800">
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-bold text-neutral-800 dark:text-neutral-100">
+                                Baris #{originalIndex + 1} dari {rows.length} di nota
+                                {photos.length > 1 ? ` · Hal. ${row.page_index + 1}` : ''}
+                              </span>
+                              <span className="shrink-0 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                                {readyRows.length}/{includedRows.length} siap
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                              <div
+                                className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                                style={{ width: `${readyProgressPct}%` }}
+                              />
+                            </div>
+                            {reviewTab !== 'all' && (
+                              <p className="text-[11px] font-medium text-neutral-500 tabular-nums dark:text-neutral-400">
+                                {reviewTab === 'needs_check' ? 'Perlu dicek' : 'Siap'}{' '}
+                                {safeFocusIndex + 1} dari {visibleRows.length}
+                              </p>
+                            )}
+                          </div>
+                        )}
                         {/* Row header */}
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -1265,7 +1416,7 @@ export function OcrReviewStep({
                                   true,
                                 )
                               }
-                              className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-right text-sm tabular-nums focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                              className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-right text-base tabular-nums focus:border-brand-500 focus:outline-none sm:min-h-0 sm:text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
                             />
                           </div>
                           <div>
@@ -1281,7 +1432,7 @@ export function OcrReviewStep({
                               onChange={(val) =>
                                 onUpdateRow(row.rowId, { harga_beli: val }, true)
                               }
-                              className="w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-2 text-xs dark:border-neutral-700 dark:bg-neutral-950"
+                              className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-2 text-base sm:min-h-0 sm:text-xs dark:border-neutral-700 dark:bg-neutral-950"
                             />
                           </div>
                           <div>
@@ -1304,7 +1455,7 @@ export function OcrReviewStep({
                                     true,
                                   )
                                 }
-                                className="min-h-8 shrink-0 rounded-lg border border-neutral-300 bg-neutral-50 px-2 text-[10px] font-bold text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                                className="min-h-10 shrink-0 rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 text-xs font-bold text-neutral-600 active:scale-95 sm:min-h-8 sm:px-2 sm:text-[10px] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
                               >
                                 {row.diskon_mode === 'persen' ? '%' : 'Rp'}
                               </button>
@@ -1316,6 +1467,7 @@ export function OcrReviewStep({
                                     onChange={(val) =>
                                       onUpdateRow(row.rowId, { diskon_value: val }, true)
                                     }
+                                    className="min-h-10 text-base sm:min-h-0 sm:text-xs"
                                   />
                                 ) : (
                                   <PriceInput
@@ -1325,7 +1477,7 @@ export function OcrReviewStep({
                                       onUpdateRow(row.rowId, { diskon_value: val }, true)
                                     }
                                     prefix=""
-                                    className="w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-2 pl-2 text-xs dark:border-neutral-700 dark:bg-neutral-950"
+                                    className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-2 pl-2 text-base sm:min-h-0 sm:text-xs dark:border-neutral-700 dark:bg-neutral-950"
                                   />
                                 )}
                               </div>
@@ -1370,7 +1522,7 @@ export function OcrReviewStep({
                                     true,
                                   )
                                 }
-                                className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                                className={`inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-xs font-semibold transition-colors active:scale-[0.98] sm:min-h-8 sm:px-2.5 sm:text-[11px] ${
                                   row.resolution === 'new'
                                     ? 'bg-brand-600 text-white'
                                     : 'border border-neutral-300 bg-white text-neutral-700 hover:border-brand-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200'
@@ -1408,12 +1560,12 @@ export function OcrReviewStep({
 
                                 {row.matchResult.candidates.length > 0 &&
                                   row.resolution !== 'existing' && (
-                                    <div className="space-y-1">
-                                      <p className="text-[10px] font-semibold text-neutral-500">
+                                    <div className="space-y-1.5">
+                                      <p className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
                                         Mungkin maksud Anda:
                                       </p>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {row.matchResult.candidates.map((cand) => (
+                                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:gap-1.5">
+                                        {row.matchResult.candidates.map((cand, candIdx) => (
                                           <button
                                             key={cand.item.id}
                                             type="button"
@@ -1431,25 +1583,49 @@ export function OcrReviewStep({
                                                 true,
                                               )
                                             }
-                                            className="flex min-h-10 flex-col items-start justify-center rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-left text-[11px] transition-colors hover:border-brand-400 hover:bg-brand-50/50 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-brand-600"
+                                            className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all active:scale-[0.98] lg:min-h-10 lg:w-auto lg:rounded-lg lg:px-2.5 lg:py-1.5 ${
+                                              candIdx === 0
+                                                ? 'border-brand-300 bg-brand-50/40 ring-1 ring-brand-200/70 hover:border-brand-500 hover:bg-brand-50 dark:border-brand-700 dark:bg-brand-950/30 dark:ring-brand-800/60'
+                                                : 'border-neutral-200 bg-white hover:border-brand-400 hover:bg-brand-50/40 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-brand-600'
+                                            }`}
                                           >
-                                            <span className="font-semibold text-neutral-800 dark:text-neutral-100">
-                                              {cand.item.nama_barang}
-                                              {cand.isDiscontinued && (
-                                                <span className="ml-1 rounded bg-rose-100 px-1 py-0.5 text-[9px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                                                  Discontinued
+                                            <div className="min-w-0 flex-1 space-y-0.5">
+                                              <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="text-sm leading-snug font-semibold text-neutral-900 lg:text-[11px] dark:text-neutral-100">
+                                                  {cand.item.nama_barang}
                                                 </span>
-                                              )}
-                                            </span>
-                                            <span className="text-[10px] text-neutral-500">
-                                              HPP{' '}
-                                              {formatCurrency(
-                                                Number(cand.item.harga_beli_terakhir || 0),
-                                              )}
-                                              {cand.matchReasons.length > 0
-                                                ? ` · ${cand.matchReasons.join(', ')}`
-                                                : ''}
-                                            </span>
+                                                {candIdx === 0 && !cand.isDiscontinued && (
+                                                  <span className="rounded-md bg-brand-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-700 dark:bg-brand-900/60 dark:text-brand-300">
+                                                    Terbaik
+                                                  </span>
+                                                )}
+                                                {cand.isDiscontinued && (
+                                                  <span className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                                                    Discontinued
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-neutral-500 lg:text-[10px] dark:text-neutral-400">
+                                                <span>
+                                                  HPP{' '}
+                                                  {formatCurrency(
+                                                    Number(cand.item.harga_beli_terakhir || 0),
+                                                  )}
+                                                </span>
+                                                {cand.matchReasons.map((reason, rIdx) => (
+                                                  <span
+                                                    key={rIdx}
+                                                    className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                                                  >
+                                                    {reason}
+                                                  </span>
+                                                ))}
+                                              </div>
+                                            </div>
+                                            <IconChevronRight
+                                              size={18}
+                                              className="shrink-0 text-neutral-400 lg:hidden"
+                                            />
                                           </button>
                                         ))}
                                       </div>
@@ -1485,7 +1661,7 @@ export function OcrReviewStep({
                                           nama_barang: e.target.value,
                                         })
                                       }
-                                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                                      className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-base focus:border-brand-500 focus:outline-none sm:min-h-0 sm:text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
                                     />
                                   </div>
                                   <div>
@@ -1522,7 +1698,7 @@ export function OcrReviewStep({
                                       onChange={(val) =>
                                         onUpdateRowNewDraft(row.rowId, { harga_jual: val })
                                       }
-                                      className="w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-2 text-xs dark:border-neutral-700 dark:bg-neutral-900"
+                                      className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-2 text-base sm:min-h-0 sm:text-xs dark:border-neutral-700 dark:bg-neutral-900"
                                     />
                                   </div>
                                   <div className="sm:col-span-2">
@@ -1540,7 +1716,7 @@ export function OcrReviewStep({
                                         onUpdateRowNewDraft(row.rowId, { barcode: e.target.value })
                                       }
                                       placeholder="Auto-generate jika dikosongkan"
-                                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                                      className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-base focus:border-brand-500 focus:outline-none sm:min-h-0 sm:text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
                                     />
                                   </div>
                                 </div>
@@ -1551,6 +1727,33 @@ export function OcrReviewStep({
                       </div>
                     );
                   })}
+
+                  {/* Mobile 1-per-1 Card Navigation Bar */}
+                  {effectiveMobileView === 'focus' && focusedRow && visibleRows.length > 0 && (
+                    <div className="flex items-center justify-between gap-2 pt-1 lg:hidden">
+                      <button
+                        type="button"
+                        disabled={safeFocusIndex === 0}
+                        onClick={() => handleNavigateFocus(safeFocusIndex - 1)}
+                        className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+                      >
+                        <IconChevronLeft size={16} />
+                        Sebelumnya
+                      </button>
+                      <span className="shrink-0 px-1.5 text-xs font-bold tabular-nums text-neutral-600 dark:text-neutral-300">
+                        {safeFocusIndex + 1} / {visibleRows.length}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeFocusIndex >= visibleRows.length - 1}
+                        onClick={() => handleNavigateFocus(safeFocusIndex + 1)}
+                        className="btn-press inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-40"
+                      >
+                        Berikutnya
+                        <IconChevronRight size={16} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -1564,9 +1767,9 @@ export function OcrReviewStep({
           role="dialog"
           aria-modal="true"
           aria-label={`Preview nota halaman ${safePage + 1}`}
-          className="fixed inset-0 z-[135] flex flex-col bg-neutral-950/95 lg:hidden"
+          className="fixed inset-0 z-[135] flex flex-col overscroll-contain bg-neutral-950/95 lg:hidden"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 text-white">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-2.5 text-white">
             <div className="flex items-center gap-1">
               <button
                 type="button"

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
+import { Drawer } from 'vaul';
 import {
   IconCamera,
   IconX,
@@ -14,6 +15,8 @@ import {
 import { toast } from 'sonner';
 import { Button } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { inventoryApi, kategoriApi, purchasesApi } from '@/lib/api';
 import { ocrAliasesApi, type SupplierOcrAlias, type UpsertSupplierOcrAliasInput } from '@/lib/api/ocr-aliases';
 import { fetchApi } from '@/lib/fetchApi';
@@ -77,6 +80,7 @@ export interface ImportOCRWizardProps {
 }
 
 const CUSTOM_NOTE_STORAGE_PREFIX = 'bms:ocr-custom-note:';
+const emptySubscribe = () => () => {};
 
 function getMaxDimensionForMode(mode: OcrMode): number {
   return mode === 'accurate' ? 2048 : 1800;
@@ -257,6 +261,12 @@ export default function ImportOCRWizard({
   onComplete,
 }: ImportOCRWizardProps) {
   const isAdmin = useAuthStore((state) => state.isAdmin());
+  const isDesktop = useMediaQuery('(min-width: 640px)');
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
 
   const [photos, setPhotos] = useState<OcrPhotoEntry[]>([]);
   const [mode, setMode] = useState<OcrMode>('default');
@@ -358,6 +368,9 @@ export default function ImportOCRWizard({
       : hasEnteredReview || !deferAutoScan
         ? 'review'
         : 'queued';
+
+  const useVaulDrawer = mounted && !isDesktop && viewState !== 'review';
+  useBodyScrollLock(open && !useVaulDrawer);
 
   // Restore focus when modal closes
   useEffect(() => {
@@ -1322,7 +1335,9 @@ export default function ImportOCRWizard({
       if (e.defaultPrevented) return;
 
       const hasOpenPortal = Boolean(
-        document.querySelector('[data-vaul-drawer], [role="listbox"]'),
+        document.querySelector(
+          '[data-vaul-drawer]:not([data-ocr-root-drawer="true"]), [role="listbox"]',
+        ),
       );
 
       if (e.key === 'Escape') {
@@ -1401,6 +1416,330 @@ export default function ImportOCRWizard({
         ? 'sm:max-w-4xl'
         : 'sm:max-w-6xl';
 
+  const headerTitleContent = (
+    <>
+      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-100 text-brand-600 dark:bg-brand-900/50 dark:text-brand-400">
+        <IconCamera size={18} />
+      </span>
+      Scan Nota Pembelian
+    </>
+  );
+
+  const closeButton = (
+    <button
+      type="button"
+      onClick={handleRequestClose}
+      disabled={isScanning || isSubmitting}
+      aria-label="Tutup modal Scan Nota"
+      className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-neutral-700 disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+    >
+      <IconX size={20} />
+    </button>
+  );
+
+  const confirmBanner = showCloseConfirm && (
+    <div
+      role="alert"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
+    >
+      <span>
+        Hasil scan belum dimasukkan ke keranjang. Yakin ingin menutup dan membuang hasil?
+      </span>
+      <div className="flex items-center gap-2">
+        <button
+          ref={stayButtonRef}
+          type="button"
+          onClick={() => setShowCloseConfirm(false)}
+          className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+        >
+          Tetap di Sini
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowCloseConfirm(false);
+            onClose();
+          }}
+          className="btn-press min-h-9 rounded-lg bg-rose-600 px-3 font-semibold text-white hover:bg-rose-700 sm:min-h-8"
+        >
+          Tutup &amp; Buang
+        </button>
+      </div>
+    </div>
+  );
+
+  const errorBanner = (
+    <>
+      {error && viewState !== 'review' && (
+        <div
+          role="alert"
+          className="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 sm:mx-5 sm:text-sm dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
+        >
+          <IconAlertCircle size={18} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {error && viewState === 'review' && rows.length > 0 && (
+        <div
+          role="alert"
+          className="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 sm:mx-5 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
+        >
+          <IconAlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+    </>
+  );
+
+  const bodyContent = (
+    <div className="custom-scrollbar flex-1 overflow-auto overscroll-contain p-3 scroll-pb-28 sm:p-5">
+      {viewState === 'review' ? (
+        <OcrReviewStep
+          photos={photos}
+          warnings={warnings}
+          highlightedQtyWritten={highlightedQtyWritten}
+          highlightDiscountPerUnit={highlightDiscountPerUnit}
+          header={header}
+          onHeaderChange={handleHeaderChange}
+          rows={rows}
+          onUpdateRow={handleUpdateRow}
+          onUpdateRowNewDraft={handleUpdateRowNewDraft}
+          onExcludeRow={handleExcludeRow}
+          onRestoreAllExcluded={handleRestoreAllExcluded}
+          onApplyHighlightDiscountAll={handleApplyHighlightDiscountAll}
+          catalog={catalog}
+          suppliers={suppliers}
+          categories={categories}
+          isScanning={isScanning}
+          scanError={error}
+          isProcessingImages={isProcessingImages}
+          onAddFiles={(files, source) => void handleAddFiles(files, source)}
+          onRotatePhoto={(id) => void handleRotatePhoto(id)}
+          onToggleContrast={(id) => void handleToggleContrast(id)}
+          onRescan={(targetMode) => void runScan(targetMode ?? mode, { scanMode: 'full' })}
+          onRescanPage={(pageIndex, targetMode) =>
+            void runScan(targetMode ?? mode, { scanMode: 'single_page', pageIndex })
+          }
+          onBackToUpload={() => {
+            setHasEnteredReview(false);
+            setDeferAutoScan(true);
+          }}
+          reviewTab={reviewTab}
+          onReviewTabChange={setReviewTab}
+          activePage={activePreviewPage}
+          onActivePageChange={setActivePreviewPage}
+          headerExpanded={headerExpanded}
+          onHeaderExpandedChange={setHeaderExpanded}
+          jumpTarget={jumpTarget}
+        />
+      ) : (
+        <OcrUploadStep
+          photos={photos}
+          mode={mode}
+          onModeChange={setMode}
+          deferAutoScan={deferAutoScan}
+          onDeferAutoScanChange={(defer) => {
+            setDeferAutoScan(defer);
+            if (!defer) setIsCameraQueueMode(false);
+          }}
+          isCameraQueueMode={isCameraQueueMode}
+          modelDefault={ocrModels.default}
+          modelAccurate={ocrModels.accurate}
+          customNote={customNote}
+          onCustomNoteChange={(note) => {
+            customNoteManuallyEditedRef.current = true;
+            setCustomNote(note);
+          }}
+          rememberCustomNote={rememberCustomNote}
+          onRememberCustomNoteChange={setRememberCustomNote}
+          hasSupplierContext={Boolean(selectedSupplier)}
+          supplierName={selectedSupplier?.nama || ''}
+          itemHintsCount={itemHints.length}
+          supplierAliasesCount={supplierAliases.length}
+          isAdmin={isAdmin}
+          isProcessingImages={isProcessingImages}
+          isNotConfiguredError={isNotConfiguredError}
+          onAddFiles={(files, source) => void handleAddFiles(files, source)}
+          onRotatePhoto={(id) => void handleRotatePhoto(id)}
+          onToggleContrast={(id) => void handleToggleContrast(id)}
+          onMovePhoto={handleMovePhoto}
+          onRemovePhoto={handleRemovePhoto}
+        />
+      )}
+    </div>
+  );
+
+  const footerContent = viewState !== 'empty' && (
+    <div className="flex shrink-0 items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50/85 px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:flex-wrap sm:px-5 sm:pb-3 dark:border-neutral-800 dark:bg-neutral-900/80">
+      {/* Left meta / per-page rescan (rescan hidden on mobile review — moved to thumbnail strip) */}
+      <div
+        className={`items-center gap-2 text-[11px] text-neutral-500 dark:text-neutral-400 ${
+          viewState === 'review' ? 'hidden sm:flex sm:flex-wrap' : 'flex shrink-0'
+        }`}
+      >
+        {viewState === 'review' && (
+          <>
+            <span
+              title={isAdmin && modelUsed ? modelUsed : undefined}
+              className="hidden sm:inline"
+            >
+              Mode: <strong>{mode === 'accurate' ? 'Ekstra Teliti' : 'Standar'}</strong>
+              {durationMs != null ? ` · ${(durationMs / 1000).toFixed(1)}s` : ''}
+            </span>
+            <button
+              type="button"
+              disabled={isScanning || isSubmitting}
+              onClick={() =>
+                void runScan('accurate', {
+                  scanMode: photos.length > 1 ? 'single_page' : 'full',
+                  pageIndex: activePreviewPage,
+                })
+              }
+              className="btn-press inline-flex min-h-9 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+            >
+              {isScanning ? (
+                <IconRefresh size={13} className="animate-spin" />
+              ) : (
+                <IconSparkles size={13} />
+              )}
+              {photos.length > 1 ? `Scan Teliti Hal. ${activePreviewPage + 1}` : 'Scan Teliti'}
+            </button>
+            {photos.length > 1 && (
+              <button
+                type="button"
+                disabled={isScanning || isSubmitting}
+                onClick={() => void runScan(mode, { scanMode: 'full' })}
+                className="inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-medium text-neutral-500 underline-offset-2 hover:bg-neutral-200/60 hover:text-neutral-800 hover:underline disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              >
+                Scan Semua
+              </button>
+            )}
+          </>
+        )}
+        {viewState === 'queued' && (
+          <button
+            type="button"
+            disabled={isScanning}
+            onClick={() => {
+              setPhotos([]);
+              setIsCameraQueueMode(false);
+            }}
+            className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-medium text-neutral-600 hover:bg-neutral-200/60 sm:min-h-9 dark:text-neutral-300"
+          >
+            <IconArrowLeft size={14} />
+            <span className="sm:inline">Kosongkan</span>
+          </button>
+        )}
+      </div>
+
+      {/* Right CTA buttons */}
+      <div className="flex flex-1 items-center justify-end gap-2 sm:flex-initial">
+        <Button
+          variant="subtle"
+          size="sm"
+          disabled={isScanning || isSubmitting}
+          onClick={handleRequestClose}
+          className="min-h-10 shrink-0"
+        >
+          Batal
+        </Button>
+
+        {viewState === 'queued' ? (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={photos.length === 0 || isProcessingImages || isScanning}
+            rightIcon={<IconArrowRight size={16} />}
+            onClick={() => void runScan(mode, { scanMode: 'full' })}
+            className="min-h-10 flex-1 whitespace-nowrap sm:flex-initial"
+          >
+            {isCameraQueueMode
+              ? `Scan (${photos.length})`
+              : `Mulai Scan (${photos.length})`}
+          </Button>
+        ) : pendingRowsCount > 0 ? (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={isScanning || isSubmitting}
+            onClick={handleJumpToNextPending}
+            className="min-h-10 flex-1 whitespace-nowrap bg-amber-600 hover:bg-amber-700 sm:flex-initial"
+          >
+            Cek {pendingRowsCount} Barang Lagi
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={includedRows.length === 0 || isScanning || isSubmitting}
+            leftIcon={
+              isSubmitting ? (
+                <IconRefresh size={16} className="animate-spin" />
+              ) : (
+                <IconCheck size={16} />
+              )
+            }
+            onClick={() => void handleConfirmImport()}
+            className="min-h-10 flex-1 whitespace-nowrap sm:flex-initial"
+          >
+            {isSubmitting ? (
+              'Memproses...'
+            ) : (
+              <>
+                <span className="sm:hidden">Masukkan ({includedRows.length})</span>
+                <span className="hidden sm:inline">
+                  Masukkan ke Keranjang ({includedRows.length})
+                </span>
+                <span className="ml-1.5 hidden rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium sm:inline">
+                  Ctrl+Enter
+                </span>
+              </>
+            )}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  if (useVaulDrawer) {
+    return (
+      <Drawer.Root
+        open={open}
+        dismissible={!isScanning && !isSubmitting && rows.length === 0}
+        repositionInputs={false}
+        onOpenChange={(next) => {
+          if (!next) handleRequestClose();
+        }}
+      >
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-[100] bg-neutral-900/65 backdrop-blur-sm" />
+          <Drawer.Content
+            ref={modalRef}
+            data-ocr-root-drawer="true"
+            className="fixed right-0 bottom-0 left-0 z-[101] flex max-h-[90dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none dark:bg-neutral-900"
+          >
+            <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
+            <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900/70">
+              <Drawer.Title
+                id="ocr-wizard-title"
+                className="flex items-center gap-2.5 text-base font-bold text-neutral-900 dark:text-neutral-100"
+              >
+                {headerTitleContent}
+              </Drawer.Title>
+              {closeButton}
+            </div>
+            {confirmBanner}
+            {errorBanner}
+            {bodyContent}
+            {footerContent ?? (
+              <div className="h-[env(safe-area-inset-bottom)] shrink-0 bg-white dark:bg-neutral-900" />
+            )}
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
+    );
+  }
+
   return (
     <Portal>
       <div
@@ -1413,286 +1752,21 @@ export default function ImportOCRWizard({
           ref={modalRef}
           className={`flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-2xl transition-[max-width] duration-200 sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl sm:border sm:border-neutral-200 dark:bg-neutral-900 sm:dark:border-neutral-800 ${modalMaxWidth}`}
         >
-          {/* Compact Header */}
-          <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 sm:px-5 sm:py-3.5 dark:border-neutral-800 dark:bg-neutral-900/70">
+          {/* Compact Header with safe-area-inset-top on mobile fullscreen */}
+          <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 bg-neutral-50/80 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 sm:px-5 sm:py-3.5 dark:border-neutral-800 dark:bg-neutral-900/70">
             <h2
               id="ocr-wizard-title"
               className="flex items-center gap-2.5 text-base font-bold text-neutral-900 sm:text-lg dark:text-neutral-100"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-100 text-brand-600 dark:bg-brand-900/50 dark:text-brand-400">
-                <IconCamera size={18} />
-              </span>
-              Scan Nota Pembelian
+              {headerTitleContent}
             </h2>
-            <button
-              type="button"
-              onClick={handleRequestClose}
-              disabled={isScanning || isSubmitting}
-              aria-label="Tutup modal Scan Nota"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-neutral-700 disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-            >
-              <IconX size={20} />
-            </button>
+            {closeButton}
           </div>
 
-          {/* Inline Confirm: Closing with unsaved OCR results */}
-          {showCloseConfirm && (
-            <div
-              role="alert"
-              className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
-            >
-              <span>
-                Hasil scan belum dimasukkan ke keranjang. Yakin ingin menutup dan membuang hasil?
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  ref={stayButtonRef}
-                  type="button"
-                  onClick={() => setShowCloseConfirm(false)}
-                  className="btn-press min-h-8 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-                >
-                  Tetap di Sini
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCloseConfirm(false);
-                    onClose();
-                  }}
-                  className="btn-press min-h-8 rounded-lg bg-rose-600 px-3 font-semibold text-white hover:bg-rose-700"
-                >
-                  Tutup &amp; Buang
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Error Banner */}
-          {error && viewState !== 'review' && (
-            <div
-              role="alert"
-              className="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 sm:mx-5 sm:text-sm dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
-            >
-              <IconAlertCircle size={18} className="mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-          {error && viewState === 'review' && rows.length > 0 && (
-            <div
-              role="alert"
-              className="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 sm:mx-5 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
-            >
-              <IconAlertCircle size={16} className="mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Scrollable Body */}
-          <div className="custom-scrollbar flex-1 overflow-auto p-3 scroll-pb-28 sm:p-5">
-            {viewState === 'review' ? (
-              <OcrReviewStep
-                photos={photos}
-                warnings={warnings}
-                highlightedQtyWritten={highlightedQtyWritten}
-                highlightDiscountPerUnit={highlightDiscountPerUnit}
-                header={header}
-                onHeaderChange={handleHeaderChange}
-                rows={rows}
-                onUpdateRow={handleUpdateRow}
-                onUpdateRowNewDraft={handleUpdateRowNewDraft}
-                onExcludeRow={handleExcludeRow}
-                onRestoreAllExcluded={handleRestoreAllExcluded}
-                onApplyHighlightDiscountAll={handleApplyHighlightDiscountAll}
-                catalog={catalog}
-                suppliers={suppliers}
-                categories={categories}
-                isScanning={isScanning}
-                scanError={error}
-                isProcessingImages={isProcessingImages}
-                onAddFiles={(files, source) => void handleAddFiles(files, source)}
-                onRotatePhoto={(id) => void handleRotatePhoto(id)}
-                onToggleContrast={(id) => void handleToggleContrast(id)}
-                onRescan={(targetMode) =>
-                  void runScan(targetMode ?? mode, { scanMode: 'full' })
-                }
-                onRescanPage={(pageIndex, targetMode) =>
-                  void runScan(targetMode ?? mode, { scanMode: 'single_page', pageIndex })
-                }
-                onBackToUpload={() => {
-                  setHasEnteredReview(false);
-                  setDeferAutoScan(true);
-                }}
-                reviewTab={reviewTab}
-                onReviewTabChange={setReviewTab}
-                activePage={activePreviewPage}
-                onActivePageChange={setActivePreviewPage}
-                headerExpanded={headerExpanded}
-                onHeaderExpandedChange={setHeaderExpanded}
-                jumpTarget={jumpTarget}
-              />
-            ) : (
-              <OcrUploadStep
-                photos={photos}
-                mode={mode}
-                onModeChange={setMode}
-                deferAutoScan={deferAutoScan}
-                onDeferAutoScanChange={(defer) => {
-                  setDeferAutoScan(defer);
-                  if (!defer) setIsCameraQueueMode(false);
-                }}
-                isCameraQueueMode={isCameraQueueMode}
-                modelDefault={ocrModels.default}
-                modelAccurate={ocrModels.accurate}
-                customNote={customNote}
-                onCustomNoteChange={(note) => {
-                  customNoteManuallyEditedRef.current = true;
-                  setCustomNote(note);
-                }}
-                rememberCustomNote={rememberCustomNote}
-                onRememberCustomNoteChange={setRememberCustomNote}
-                hasSupplierContext={Boolean(selectedSupplier)}
-                supplierName={selectedSupplier?.nama || ''}
-                itemHintsCount={itemHints.length}
-                supplierAliasesCount={supplierAliases.length}
-                isAdmin={isAdmin}
-                isProcessingImages={isProcessingImages}
-                isNotConfiguredError={isNotConfiguredError}
-                onAddFiles={(files, source) => void handleAddFiles(files, source)}
-                onRotatePhoto={(id) => void handleRotatePhoto(id)}
-                onToggleContrast={(id) => void handleToggleContrast(id)}
-                onMovePhoto={handleMovePhoto}
-                onRemovePhoto={handleRemovePhoto}
-              />
-            )}
-          </div>
-
-          {/* Sticky Footer with safe-area padding */}
-          {viewState !== 'empty' && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50/85 px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:px-5 sm:pb-3 dark:border-neutral-800 dark:bg-neutral-900/80">
-              {/* Left meta / per-page rescan */}
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
-                {viewState === 'review' && (
-                  <>
-                    <span
-                      title={isAdmin && modelUsed ? modelUsed : undefined}
-                      className="hidden sm:inline"
-                    >
-                      Mode: <strong>{mode === 'accurate' ? 'Ekstra Teliti' : 'Standar'}</strong>
-                      {durationMs != null ? ` · ${(durationMs / 1000).toFixed(1)}s` : ''}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isScanning || isSubmitting}
-                      onClick={() =>
-                        void runScan('accurate', {
-                          scanMode: photos.length > 1 ? 'single_page' : 'full',
-                          pageIndex: activePreviewPage,
-                        })
-                      }
-                      className="btn-press inline-flex min-h-9 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-                    >
-                      {isScanning ? (
-                        <IconRefresh size={13} className="animate-spin" />
-                      ) : (
-                        <IconSparkles size={13} />
-                      )}
-                      {photos.length > 1
-                        ? `Scan Teliti Hal. ${activePreviewPage + 1}`
-                        : 'Scan Teliti'}
-                    </button>
-                    {photos.length > 1 && (
-                      <button
-                        type="button"
-                        disabled={isScanning || isSubmitting}
-                        onClick={() => void runScan(mode, { scanMode: 'full' })}
-                        className="inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-medium text-neutral-500 underline-offset-2 hover:bg-neutral-200/60 hover:text-neutral-800 hover:underline disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-neutral-800"
-                      >
-                        Scan Semua
-                      </button>
-                    )}
-                  </>
-                )}
-                {viewState === 'queued' && (
-                  <button
-                    type="button"
-                    disabled={isScanning}
-                    onClick={() => {
-                      setPhotos([]);
-                      setIsCameraQueueMode(false);
-                    }}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-neutral-600 hover:bg-neutral-200/60 dark:text-neutral-300"
-                  >
-                    <IconArrowLeft size={14} />
-                    Kosongkan
-                  </button>
-                )}
-              </div>
-
-              {/* Right CTA buttons */}
-              <div className="flex flex-1 items-center justify-end gap-2 sm:flex-initial">
-                <Button
-                  variant="subtle"
-                  size="sm"
-                  disabled={isScanning || isSubmitting}
-                  onClick={handleRequestClose}
-                  className="min-h-10"
-                >
-                  Batal
-                </Button>
-
-                {viewState === 'queued' ? (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={photos.length === 0 || isProcessingImages || isScanning}
-                    rightIcon={<IconArrowRight size={16} />}
-                    onClick={() => void runScan(mode, { scanMode: 'full' })}
-                    className="min-h-10 flex-1 sm:flex-initial"
-                  >
-                    {isCameraQueueMode
-                      ? `Selesai & Scan (${photos.length})`
-                      : `Mulai Scan (${photos.length})`}
-                  </Button>
-                ) : pendingRowsCount > 0 ? (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={isScanning || isSubmitting}
-                    onClick={handleJumpToNextPending}
-                    className="min-h-10 flex-1 bg-amber-600 hover:bg-amber-700 sm:flex-initial"
-                  >
-                    Cek {pendingRowsCount} Barang Lagi
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={includedRows.length === 0 || isScanning || isSubmitting}
-                    leftIcon={
-                      isSubmitting ? (
-                        <IconRefresh size={16} className="animate-spin" />
-                      ) : (
-                        <IconCheck size={16} />
-                      )
-                    }
-                    onClick={() => void handleConfirmImport()}
-                    className="min-h-10 flex-1 sm:flex-initial"
-                  >
-                    {isSubmitting ? (
-                      'Memproses...'
-                    ) : (
-                      <>
-                        Masukkan ke Keranjang ({includedRows.length})
-                        <span className="ml-1.5 hidden rounded bg-white/20 px-1 py-0.5 text-[10px] font-medium sm:inline">
-                          Ctrl+Enter
-                        </span>
-                      </>
-                    )}
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
+          {confirmBanner}
+          {errorBanner}
+          {bodyContent}
+          {footerContent}
         </div>
       </div>
     </Portal>

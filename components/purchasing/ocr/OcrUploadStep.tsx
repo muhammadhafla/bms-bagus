@@ -302,7 +302,7 @@ export function OcrUploadStep({
                 type="button"
                 disabled={!canAddMore || isProcessingImages}
                 onClick={() => cameraInputRef.current?.click()}
-                className={`btn-press inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40 sm:hidden ${
+                className={`btn-press inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40 sm:hidden ${
                   isCameraQueueMode
                     ? 'bg-brand-600 text-white hover:bg-brand-700'
                     : 'border border-neutral-300 bg-white text-neutral-700 hover:border-brand-400 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200'
@@ -315,7 +315,7 @@ export function OcrUploadStep({
                 type="button"
                 disabled={!canAddMore || isProcessingImages}
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-press inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:border-brand-400 hover:text-brand-700 disabled:opacity-40 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
+                className="btn-press inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:border-brand-400 hover:text-brand-700 disabled:opacity-40 sm:min-h-9 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200"
               >
                 <IconPlus size={15} />
                 Tambah Foto
@@ -341,20 +341,29 @@ export function OcrUploadStep({
                     Hal. {index + 1}
                   </span>
                   {photo.highContrast && (
-                    <span className="absolute top-2 right-2 rounded-md bg-neutral-900/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                    <span className="absolute bottom-2 left-2 rounded-md bg-neutral-900/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 backdrop-blur-sm">
                       B/W
                     </span>
                   )}
+                  <button
+                    type="button"
+                    title="Hapus foto"
+                    aria-label={`Hapus halaman ${index + 1}`}
+                    onClick={() => onRemovePhoto(photo.id)}
+                    className="absolute top-2 right-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900/75 text-white backdrop-blur-sm transition-colors hover:bg-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-95"
+                  >
+                    <IconTrash size={15} />
+                  </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-1 p-2">
+                <div className="flex flex-wrap items-center justify-between gap-0.5 p-1.5">
                   <div className="flex items-center gap-0.5">
                     <button
                       type="button"
                       title="Putar 90°"
                       aria-label={`Putar halaman ${index + 1} 90 derajat`}
                       onClick={() => onRotatePhoto(photo.id)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 dark:text-neutral-300 dark:hover:bg-neutral-800"
                     >
                       <IconRotateClockwise2 size={16} />
                     </button>
@@ -366,9 +375,9 @@ export function OcrUploadStep({
                           aria-label={`Geser halaman ${index + 1} ke kiri`}
                           disabled={index === 0}
                           onClick={() => onMovePhoto(photo.id, -1)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="inline-flex h-8 w-7 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
                         >
-                          <IconArrowLeft size={15} />
+                          <IconArrowLeft size={14} />
                         </button>
                         <button
                           type="button"
@@ -376,35 +385,26 @@ export function OcrUploadStep({
                           aria-label={`Geser halaman ${index + 1} ke kanan`}
                           disabled={index === photos.length - 1}
                           onClick={() => onMovePhoto(photo.id, 1)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="inline-flex h-8 w-7 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 active:scale-95 disabled:opacity-30 dark:text-neutral-300 dark:hover:bg-neutral-800"
                         >
-                          <IconArrowRight size={15} />
+                          <IconArrowRight size={14} />
                         </button>
                       </>
                     )}
-                    <button
-                      type="button"
-                      title="Boost Kontras (B/W)"
-                      aria-pressed={photo.highContrast}
-                      aria-label={`Toggle kontras tinggi halaman ${index + 1}`}
-                      onClick={() => onToggleContrast(photo.id)}
-                      className={`inline-flex h-8 items-center rounded-lg px-2 text-[11px] font-bold transition-colors ${
-                        photo.highContrast
-                          ? 'bg-neutral-900 text-amber-300 dark:bg-amber-500 dark:text-neutral-950'
-                          : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300'
-                      }`}
-                    >
-                      B/W
-                    </button>
                   </div>
                   <button
                     type="button"
-                    title="Hapus foto"
-                    aria-label={`Hapus halaman ${index + 1}`}
-                    onClick={() => onRemovePhoto(photo.id)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    title="Boost Kontras (B/W)"
+                    aria-pressed={photo.highContrast}
+                    aria-label={`Toggle kontras tinggi halaman ${index + 1}`}
+                    onClick={() => onToggleContrast(photo.id)}
+                    className={`inline-flex h-8 items-center rounded-lg px-2 text-[11px] font-bold transition-colors active:scale-95 ${
+                      photo.highContrast
+                        ? 'bg-neutral-900 text-amber-300 dark:bg-amber-500 dark:text-neutral-950'
+                        : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300'
+                    }`}
                   >
-                    <IconTrash size={16} />
+                    B/W
                   </button>
                 </div>
               </div>
@@ -455,7 +455,7 @@ export function OcrUploadStep({
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
           aria-expanded={showAdvanced}
-          className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 dark:text-neutral-200 dark:hover:bg-neutral-800/60"
+          className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:min-h-10 dark:text-neutral-200 dark:hover:bg-neutral-800/60"
         >
           <span className="inline-flex items-center gap-2">
             <IconAdjustmentsHorizontal size={15} className="text-neutral-500" />
@@ -565,7 +565,7 @@ export function OcrUploadStep({
                   value={customNote}
                   onChange={(e) => onCustomNoteChange(e.target.value)}
                   placeholder="Contoh: Qty stabilo hijau = diskon Rp 500/pcs"
-                  className="w-full resize-none rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                  className="w-full resize-none rounded-xl border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:outline-none sm:text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
                 />
                 {hasSupplierContext && (
                   <label

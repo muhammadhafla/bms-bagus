@@ -117,7 +117,7 @@ export function PercentInput({
         placeholder={placeholder}
         disabled={disabled}
         autoComplete="off"
-        className={`w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-6 pl-2.5 text-right text-sm tabular-nums transition-colors focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white ${className}`}
+        className={`w-full rounded-lg border border-neutral-300 bg-white py-1.5 pr-6 pl-2.5 text-right text-base tabular-nums transition-colors focus:border-brand-500 focus:outline-none sm:text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-white ${className}`}
       />
       <span className="pointer-events-none absolute right-2 text-xs font-bold text-neutral-400 dark:text-neutral-500">
         %

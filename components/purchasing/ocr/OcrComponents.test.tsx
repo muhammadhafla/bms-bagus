@@ -159,6 +159,40 @@ describe('OcrUploadStep', () => {
     const link = screen.getByRole('link', { name: /Pengaturan OCR/i });
     expect(link).toHaveAttribute('target', '_blank');
   });
+
+  it('triggers onRemovePhoto from corner delete button on queued photo card', () => {
+    const onRemovePhoto = vi.fn();
+
+    render(
+      <OcrUploadStep
+        photos={[samplePhoto('p1', true), samplePhoto('p2')]}
+        mode="default"
+        onModeChange={vi.fn()}
+        deferAutoScan
+        onDeferAutoScanChange={vi.fn()}
+        modelDefault="gemini-helium"
+        modelAccurate="gemini-4-neon"
+        customNote=""
+        onCustomNoteChange={vi.fn()}
+        rememberCustomNote
+        onRememberCustomNoteChange={vi.fn()}
+        hasSupplierContext={false}
+        supplierName=""
+        itemHintsCount={0}
+        isAdmin={false}
+        isProcessingImages={false}
+        isNotConfiguredError={false}
+        onAddFiles={vi.fn()}
+        onRotatePhoto={vi.fn()}
+        onToggleContrast={vi.fn()}
+        onMovePhoto={vi.fn()}
+        onRemovePhoto={onRemovePhoto}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus halaman 1' }));
+    expect(onRemovePhoto).toHaveBeenCalledWith('p1');
+  });
 });
 
 describe('OcrReviewStep', () => {
@@ -218,5 +252,103 @@ describe('OcrReviewStep', () => {
     // Escape closes lightbox
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: /Preview nota halaman/i })).not.toBeInTheDocument();
+  });
+
+  it('supports 1-per-1 focus mode with dual progress indicator, navigation, and mobile rescan', () => {
+    const onRescan = vi.fn();
+    const onRescanPage = vi.fn();
+    const onActivePageChange = vi.fn();
+
+    const rows = [
+      makeRow({
+        rowId: 'r-1',
+        nama_barang: 'Pulpen Biru',
+        page_index: 0,
+        resolution: 'pending',
+        selectedInventoryId: null,
+        matchResult: {
+          status: 'ambiguous',
+          bestCandidate: null,
+          candidates: [
+            {
+              item: sampleItem,
+              score: 0.85,
+              matchReasons: ['Mirip nama'],
+              isDiscontinued: false,
+            },
+          ],
+        },
+      }),
+      makeRow({
+        rowId: 'r-2',
+        nama_barang: 'Buku Tulis',
+        page_index: 1,
+        resolution: 'existing',
+        selectedInventoryId: 'inv-1',
+      }),
+    ];
+
+    render(
+      <OcrReviewStep
+        photos={[samplePhoto('p1'), samplePhoto('p2')]}
+        warnings={[]}
+        highlightedQtyWritten={null}
+        highlightDiscountPerUnit={null}
+        header={sampleHeader}
+        onHeaderChange={vi.fn()}
+        rows={rows}
+        onUpdateRow={vi.fn()}
+        onUpdateRowNewDraft={vi.fn()}
+        onExcludeRow={vi.fn()}
+        onRestoreAllExcluded={vi.fn()}
+        onApplyHighlightDiscountAll={vi.fn()}
+        catalog={[sampleItem]}
+        suppliers={[{ id: 'sup-1', nama: 'Toko Sumber' }]}
+        categories={[{ id: 'cat-1', nama: 'Umum' }]}
+        isScanning={false}
+        scanError={null}
+        isProcessingImages={false}
+        onAddFiles={vi.fn()}
+        onRotatePhoto={vi.fn()}
+        onToggleContrast={vi.fn()}
+        onRescan={onRescan}
+        onRescanPage={onRescanPage}
+        onBackToUpload={vi.fn()}
+        reviewTab="all"
+        onReviewTabChange={vi.fn()}
+        activePage={0}
+        onActivePageChange={onActivePageChange}
+        headerExpanded={false}
+        onHeaderExpandedChange={vi.fn()}
+        jumpTarget={null}
+      />,
+    );
+
+    // Smart default is 1-per-1 because row 1 needs check
+    const focusToggle = screen.getByRole('button', { name: '1-per-1' });
+    const listToggle = screen.getByRole('button', { name: 'Daftar' });
+    expect(focusToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(listToggle).toHaveAttribute('aria-pressed', 'false');
+
+    // Dual progress indicator on active card
+    expect(screen.getByText(/Baris #1 dari 2 di nota/i)).toBeInTheDocument();
+    expect(screen.getByText('1/2 siap')).toBeInTheDocument();
+
+    // Candidate recommendation cue is rendered
+    expect(screen.getByText('Terbaik')).toBeInTheDocument();
+
+    // Mobile rescan button calls onRescanPage
+    fireEvent.click(screen.getByRole('button', { name: /Scan Teliti Hal\. 1/i }));
+    expect(onRescanPage).toHaveBeenCalledWith(0, 'accurate');
+
+    // Navigate to next card & verify page sync
+    fireEvent.click(screen.getByRole('button', { name: 'Berikutnya' }));
+    expect(onActivePageChange).toHaveBeenCalledWith(1);
+    expect(screen.getByText(/Baris #2 dari 2 di nota/i)).toBeInTheDocument();
+
+    // Switch back to list mode
+    fireEvent.click(listToggle);
+    expect(listToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(focusToggle).toHaveAttribute('aria-pressed', 'false');
   });
 });

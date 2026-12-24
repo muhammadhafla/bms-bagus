@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { IconSend, IconX, IconBrandWhatsapp } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
+import { toast } from 'sonner';
 
 interface TestMessageModalProps {
   isOpen: boolean;
@@ -25,7 +26,7 @@ export function TestMessageModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!phone.trim()) {
-      alert('Masukkan nomor HP penerima');
+      toast.error('Masukkan nomor HP penerima');
       return;
     }
     await onSend(phone.trim(), text.trim());

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { AmbientLayout } from '@/components/ui';
+import { AmbientLayout, ConfirmDialog } from '@/components/ui';
 import { toast } from 'sonner';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 import {
@@ -32,7 +32,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useIsAdmin } from '@/lib/auth';
 import { useDarkMode } from '@/components/DarkModeProvider';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useRouter } from 'next/navigation';
 
 export default function ProfilePage() {

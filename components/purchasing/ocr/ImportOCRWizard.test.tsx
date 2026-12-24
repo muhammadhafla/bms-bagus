@@ -2,7 +2,16 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ImportOCRWizard from '../ImportOCRWizard';
+import { ConfirmProvider } from '@/components/ui';
 import { resetOverlayBackManagerForTests } from '@/lib/navigation/overlayBackManager';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/purchasing',
+}));
+
+function renderWithConfirm(ui: React.ReactElement) {
+  return render(<ConfirmProvider>{ui}</ConfirmProvider>);
+}
 
 const mocks = vi.hoisted(() => ({
   fetchApi: vi.fn(),
@@ -145,7 +154,7 @@ describe('ImportOCRWizard guards and flow', () => {
 
   it('supports returning from Kelola Foto without rescanning when photos are unchanged, and confirms rescan after manual edit', async () => {
     const file = new File(['fake'], 'nota.jpg', { type: 'image/jpeg' });
-    render(<ImportOCRWizard {...baseProps} initialFiles={[file]} />);
+    renderWithConfirm(<ImportOCRWizard {...baseProps} initialFiles={[file]} />);
 
     // Wait for scan result
     await waitFor(() => {
@@ -174,7 +183,7 @@ describe('ImportOCRWizard guards and flow', () => {
 
   it('blocks premature import while a "Barang Baru" row is pinned and shows inline error when name is empty', async () => {
     const file = new File(['fake'], 'nota.jpg', { type: 'image/jpeg' });
-    render(<ImportOCRWizard {...baseProps} initialFiles={[file]} />);
+    renderWithConfirm(<ImportOCRWizard {...baseProps} initialFiles={[file]} />);
 
     await waitFor(() => {
       expect(screen.getByText(/Pulpen Hitam Standard/i)).toBeInTheDocument();
@@ -198,7 +207,7 @@ describe('ImportOCRWizard guards and flow', () => {
 
   it('asks for confirmation when closing modal in queued mode with photos', async () => {
     const onClose = vi.fn();
-    render(<ImportOCRWizard {...baseProps} onClose={onClose} />);
+    renderWithConfirm(<ImportOCRWizard {...baseProps} onClose={onClose} />);
 
     // Enable defer auto-scan in Opsi lanjutan
     fireEvent.click(screen.getByRole('button', { name: /Opsi lanjutan/i }));
@@ -285,7 +294,7 @@ describe('ImportOCRWizard mobile back guard', () => {
     const onClose = vi.fn();
     const file = new File(['fake'], 'nota.jpg', { type: 'image/jpeg' });
 
-    render(<ImportOCRWizard {...baseProps} onClose={onClose} initialFiles={[file]} />);
+    renderWithConfirm(<ImportOCRWizard {...baseProps} onClose={onClose} initialFiles={[file]} />);
 
     await waitFor(() => {
       expect(postScanStarted).toBe(true);
@@ -326,7 +335,7 @@ describe('ImportOCRWizard mobile back guard', () => {
 
   it('toggles close confirm banner on repeated Back presses without discarding queued photos', async () => {
     const onClose = vi.fn();
-    render(<ImportOCRWizard {...baseProps} onClose={onClose} />);
+    renderWithConfirm(<ImportOCRWizard {...baseProps} onClose={onClose} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Opsi lanjutan/i }));
     fireEvent.click(screen.getByLabelText(/Tunda scan/i));

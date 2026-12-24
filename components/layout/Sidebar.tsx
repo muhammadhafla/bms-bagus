@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { posAuthApi } from '@/lib/api/pos-auth';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog } from '@/components/ui';
 import { useDarkMode } from '@/components/DarkModeProvider';
 import Tooltip from '@/components/ui/Tooltip';
 import {

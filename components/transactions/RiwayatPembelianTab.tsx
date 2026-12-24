@@ -23,8 +23,7 @@ import {
   IconTruckDelivery,
   IconArrowRight,
 } from '@tabler/icons-react';
-import { Button } from '@/components/ui';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Button, ConfirmDialog } from '@/components/ui';
 import { SlideOver } from '@/components/ui/SlideOver';
 import { renderTransferStatusBadge } from '@/app/(main)/warehouse/transfers/_components/TransferStatusBadge';
 import {

@@ -12,6 +12,7 @@ import { InventoryStock } from '@/types/warehouse';
 import { inventoryApi, kategoriApi, complimentaryApi } from '@/lib/api';
 import { warehouseStockApi } from '@/lib/api/warehouse';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useConfirm } from '@/components/ui';
 import type { DraftComplimentaryItem } from '../ComplimentaryItemsEditor';
 
 export interface InventoryEditForm {
@@ -132,24 +133,40 @@ export function useInventoryTableState({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const confirm = useConfirm();
   const handleBulkSnooze = useCallback(
-    async (days: number) => {
+    (days: number) => {
       if (selectedIds.size === 0) return;
-      setIsBulkSnoozing(true);
-      try {
-        const idsArray = Array.from(selectedIds);
-        await inventoryApi.snoozeLowStockBulk(idsArray, days);
-        toast.success(`${idsArray.length} barang berhasil di-snooze`);
-        setSelectedIds(new Set());
-        onRefresh?.();
-      } catch {
-        toast.error('Gagal melakukan snooze massal');
-      } finally {
-        setIsBulkSnoozing(false);
-        setShowBulkSnoozeOpts(false);
-      }
+      const idsArray = Array.from(selectedIds);
+      const durationLabel =
+        days === 1
+          ? '1 hari'
+          : days === 7
+            ? '1 minggu'
+            : days === 30
+              ? '1 bulan'
+              : `${days} hari`;
+      void confirm({
+        title: 'Tunda Peringatan Massal?',
+        message: `Peringatan stok menipis untuk ${idsArray.length} barang terpilih akan ditunda selama ${durationLabel}.`,
+        confirmLabel: 'Ya, Tunda',
+        onConfirm: async () => {
+          setIsBulkSnoozing(true);
+          try {
+            await inventoryApi.snoozeLowStockBulk(idsArray, days);
+            toast.success(`${idsArray.length} barang berhasil di-snooze`);
+            setSelectedIds(new Set());
+            onRefresh?.();
+          } catch {
+            toast.error('Gagal melakukan snooze massal');
+          } finally {
+            setIsBulkSnoozing(false);
+            setShowBulkSnoozeOpts(false);
+          }
+        },
+      });
     },
-    [selectedIds, onRefresh],
+    [selectedIds, onRefresh, confirm],
   );
 
   const toggleSelectAll = useCallback(() => {

@@ -28,14 +28,13 @@ import {
   IconBuildingWarehouse,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { StockOpnameBulkActionBar } from '@/components/inventory/StockOpnameBulkActionBar';
 import { SharedBarcodeSearch, SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
 import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
 import { Portal } from '@/components/ui/Portal';
 import SelectInput from '@/components/ui/SelectInput';
 import TextareaInput from '@/components/ui/TextareaInput';
-import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs, Modal } from '@/components/ui';
+import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs, Modal, ConfirmDialog, useConfirm, useIsConfirmOpen } from '@/components/ui';
 import { AdminOnly, RoleGuard } from '@/components/role';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 import { useStockOpnameKeyboard } from './_hooks/useStockOpnameKeyboard';
@@ -159,6 +158,8 @@ const mergeOpnameDraftItems = (
 export default function StockOpnameDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const confirm = useConfirm();
+  const isConfirmOpen = useIsConfirmOpen();
   const opnameId = params.id as string;
 
   const [opname, setOpname] = useState<StockOpname | null>(null);
@@ -769,27 +770,36 @@ export default function StockOpnameDetailPage() {
   };
 
   const handleApprove = async () => {
-    await runWithLock(async () => {
-      setProcessing(true);
-      try {
-        const result = await stockOpnameApi.approve(opnameId);
-        if (result.error) {
-          addToast({
-            type: 'error',
-            message: `Gagal menyetujui dan menyesuaikan stok: ${result.error.message}`,
-          });
-        } else {
-          setIsMobileSheetOpen(false);
-          addToast({
-            type: 'success',
-            message: 'Stock Opname berhasil disetujui dan stok telah disesuaikan',
-          });
-          fetchData();
-        }
-      } finally {
-        setProcessing(false);
-      }
+    const ok = await confirm({
+      title: 'Setujui Stock Opname?',
+      message:
+        'Stok gudang akan disesuaikan secara permanen sesuai hasil opname ini. Tindakan ini tidak dapat dibatalkan.',
+      confirmLabel: 'Ya, Setujui & Sesuaikan',
+      onConfirm: async () => {
+        await runWithLock(async () => {
+          setProcessing(true);
+          try {
+            const result = await stockOpnameApi.approve(opnameId);
+            if (result.error) {
+              addToast({
+                type: 'error',
+                message: `Gagal menyetujui dan menyesuaikan stok: ${result.error.message}`,
+              });
+            } else {
+              setIsMobileSheetOpen(false);
+              addToast({
+                type: 'success',
+                message: 'Stock Opname berhasil disetujui dan stok telah disesuaikan',
+              });
+              fetchData();
+            }
+          } finally {
+            setProcessing(false);
+          }
+        });
+      },
     });
+    if (!ok) return;
   };
 
   const handleReject = async () => {
@@ -838,7 +848,8 @@ export default function StockOpnameDetailPage() {
     showConfirmBulkDelete ||
     Boolean(itemToDelete) ||
     showRejectModal ||
-    isMobileSheetOpen;
+    isMobileSheetOpen ||
+    isConfirmOpen;
 
   const keyboardEnabled = !loading && isEditable && activeTab === 'items' && !isAnyModalOpen;
 
@@ -851,9 +862,9 @@ export default function StockOpnameDetailPage() {
     (itemId: string, index: number) => {
       const target = filteredItems[index];
       if (!target || target.id !== itemId) return;
-      void executeRemoveItem(target, { fromKeyboard: true, deletedIndex: index });
+      setItemToDelete(target);
     },
-    [filteredItems, executeRemoveItem],
+    [filteredItems],
   );
 
   const { handleCellKeyDown } = useStockOpnameKeyboard({

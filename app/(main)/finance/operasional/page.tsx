@@ -12,7 +12,7 @@ import {
   SelectInput, 
   ModernPagination, 
   AmbientLayout,
-  ConfirmDialog
+  useConfirm,
 } from '@/components/ui';
 import { 
   IconReceipt, 
@@ -29,6 +29,7 @@ import { queryKeys } from '@/lib/queryKeys';
 
 export default function PengeluaranOperasionalPage() {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
 
   const [page, setPage] = useState(1);
   const [selectedGudangId, setSelectedGudangId] = useState<string>('');
@@ -78,7 +79,6 @@ export default function PengeluaranOperasionalPage() {
   // Form State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [selectedFormGudangId, setGudangId] = useState('');
   const [kategori, setKategori] = useState('Listrik');
   const [kategoriLainnya, setKategoriLainnya] = useState('');
@@ -491,7 +491,23 @@ export default function PengeluaranOperasionalPage() {
                   size="sm"
                   type="button"
                   className="whitespace-nowrap sm:order-1"
-                  onClick={() => setDeleteId(editingId)}
+                  onClick={() => {
+                    if (!editingId) return;
+                    const targetId = editingId;
+                    void confirm({
+                      title: 'Hapus Pengeluaran',
+                      message:
+                        'Yakin ingin menghapus data ini? Mutasi di Buku Besar juga akan ikut terhapus secara otomatis.',
+                      confirmLabel: 'Hapus',
+                      cancelLabel: 'Batal',
+                      danger: true,
+                      onConfirm: async () => {
+                        await deleteMutation.mutateAsync(targetId);
+                        setIsModalOpen(false);
+                        resetForm();
+                      },
+                    });
+                  }}
                   leftIcon={<IconTrash size={16} />}
                 >
                   Hapus
@@ -546,24 +562,6 @@ export default function PengeluaranOperasionalPage() {
           )}
         </form>
       </Modal>
-
-      <ConfirmDialog
-        isOpen={!!deleteId}
-        title="Hapus Pengeluaran"
-        message="Yakin ingin menghapus data ini? Mutasi di Buku Besar juga akan ikut terhapus secara otomatis."
-        confirmLabel="Hapus"
-        cancelLabel="Batal"
-        danger
-        onConfirm={() => {
-          if (deleteId) {
-            deleteMutation.mutate(deleteId);
-            setIsModalOpen(false);
-            resetForm();
-          }
-          setDeleteId(null);
-        }}
-        onCancel={() => setDeleteId(null)}
-      />
     </AmbientLayout>
   );
 }

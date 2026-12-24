@@ -12,7 +12,7 @@ import {
   IconAlertCircle,
   IconFlame,
 } from '@tabler/icons-react';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui';
 
 interface TierOption {
   id: string;
@@ -20,6 +20,7 @@ interface TierOption {
 }
 
 export default function LoyaltyBroadcastTab() {
+  const confirm = useConfirm();
   const [tiers, setTiers] = useState<TierOption[]>([]);
   const [selectedTier, setSelectedTier] = useState<string>('all');
   const [title, setTitle] = useState('');
@@ -28,8 +29,6 @@ export default function LoyaltyBroadcastTab() {
 
   const [loadingTiers, setLoadingTiers] = useState(false);
   const [sending, setSending] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [targetCount, setTargetCount] = useState<number | null>(null);
 
   useEffect(() => {
     const fetchTiers = async () => {
@@ -65,13 +64,20 @@ export default function LoyaltyBroadcastTab() {
     }
 
     const uniqueCount = new Set(data?.map((d: any) => d.fcm_token) || []).size;
-    setTargetCount(uniqueCount);
-    setConfirmOpen(true);
+    const tierLabel =
+      selectedTier === 'all'
+        ? '(Semua Member)'
+        : `(Khusus Tier ${tiers.find((t) => t.id === selectedTier)?.name || ''})`;
+    void confirm({
+      title: 'Konfirmasi Pengiriman Broadcast',
+      message: `Pesan ini akan dikirimkan ke estimasi ${uniqueCount} perangkat member ${tierLabel}. Lanjutkan?`,
+      confirmLabel: 'Ya, Kirim',
+      onConfirm: executeBroadcast,
+    });
   };
 
   const executeBroadcast = async () => {
     setSending(true);
-    setConfirmOpen(false);
 
     try {
       const {
@@ -292,20 +298,6 @@ export default function LoyaltyBroadcastTab() {
           </div>
         </div>
       </div>
-
-      {/* Confirm Dialog Broadcast */}
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        title="Konfirmasi Pengiriman Broadcast"
-        message={`Pesan ini akan dikirimkan ke estimasi ${targetCount ?? 0} perangkat member ${
-          selectedTier === 'all'
-            ? '(Semua Member)'
-            : `(Khusus Tier ${tiers.find((t) => t.id === selectedTier)?.name || ''})`
-        }. Lanjutkan?`}
-        confirmLabel="Ya, Kirim"
-        onConfirm={executeBroadcast}
-        onCancel={() => setConfirmOpen(false)}
-      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
 import { Button } from './Button';
 import { useHaptic } from '@/hooks/useHaptic';
@@ -10,7 +10,7 @@ import './overlays.css';
 interface ConfirmDialogProps {
   isOpen: boolean;
   title: string;
-  message: string;
+  message: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   onConfirm: () => void;
@@ -33,8 +33,11 @@ export function ConfirmDialog({
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const confirmBtnRef = useRef<HTMLButtonElement>(null);
   const onCancelRef = useRef(onCancel);
   const isLoadingRef = useRef(isLoading);
+  const dangerRef = useRef(danger);
   const closingFromPropRef = useRef(false);
   const haptic = useHaptic();
 
@@ -45,6 +48,10 @@ export function ConfirmDialog({
   useEffect(() => {
     isLoadingRef.current = isLoading;
   }, [isLoading]);
+
+  useEffect(() => {
+    dangerRef.current = danger;
+  }, [danger]);
 
   useBackButtonGuard(isOpen, {
     onBack: () => {
@@ -71,11 +78,22 @@ export function ConfirmDialog({
       dialog.setAttribute('open', '');
     }
 
+    const preferredTarget = dangerRef.current ? cancelBtnRef.current : confirmBtnRef.current;
+    if (
+      preferredTarget &&
+      !preferredTarget.disabled &&
+      document.activeElement !== cancelBtnRef.current &&
+      document.activeElement !== confirmBtnRef.current
+    ) {
+      preferredTarget.focus();
+    }
+
     const handleClose = () => {
       if (closingFromPropRef.current) {
         closingFromPropRef.current = false;
         return;
       }
+      if (isLoadingRef.current) return;
       onCancelRef.current();
     };
 
@@ -105,7 +123,7 @@ export function ConfirmDialog({
         pressedOutside = isOutside(e);
       };
       const handlePointerUp = (e: PointerEvent) => {
-        if (pressedOutside && isOutside(e)) {
+        if (pressedOutside && isOutside(e) && !isLoadingRef.current) {
           if (typeof dialog.close === 'function' && dialog.open) {
             dialog.close();
           } else {
@@ -143,6 +161,19 @@ export function ConfirmDialog({
     };
   }, [isOpen]);
 
+  const handleButtonKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const cancelBtn = cancelBtnRef.current;
+    const confirmBtn = confirmBtnRef.current;
+    if (!cancelBtn || !confirmBtn || cancelBtn.disabled || confirmBtn.disabled) return;
+    e.preventDefault();
+    if (document.activeElement === cancelBtn) {
+      confirmBtn.focus();
+    } else {
+      cancelBtn.focus();
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -150,15 +181,16 @@ export function ConfirmDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-describedby={descId}
-      {...({ closedby: 'any' } as Record<string, string>)}
+      {...({ closedby: isLoading ? 'none' : 'any' } as Record<string, string>)}
       className="mwg-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-visible border-0 bg-transparent p-0 open:flex open:flex-col"
     >
       <div
         tabIndex={-1}
-        className="relative w-full overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl focus:outline-none dark:border-neutral-800 dark:bg-neutral-900"
+        aria-busy={isLoading || undefined}
+        className="relative flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl focus:outline-none dark:border-neutral-800 dark:bg-neutral-900"
       >
         <div
-          className={`border-b p-6 ${
+          className={`overflow-y-auto border-b p-5 sm:p-6 ${
             danger
               ? 'border-accent-rose-100 bg-accent-rose-50/50 dark:border-accent-rose-900/30 dark:bg-accent-rose-900/10'
               : 'border-neutral-100 dark:border-neutral-800'
@@ -178,25 +210,29 @@ export function ConfirmDialog({
                 <IconInfoCircle className="h-6 w-6" />
               )}
             </div>
-            <div className="flex-1 pt-1">
+            <div className="min-w-0 flex-1 pt-0.5">
               <h3
                 id={titleId}
                 className="text-lg leading-tight font-bold text-neutral-900 dark:text-white"
               >
                 {title}
               </h3>
-              <p
+              <div
                 id={descId}
                 className="mt-2 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400"
               >
                 {message}
-              </p>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="flex justify-end gap-2.5 border-t border-neutral-200 bg-neutral-50 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-950/50">
+        <div
+          onKeyDown={handleButtonKeyDown}
+          className="flex shrink-0 flex-col-reverse gap-2 border-t border-neutral-200 bg-neutral-50 px-4 py-3 sm:flex-row sm:justify-end sm:gap-2.5 dark:border-neutral-800 dark:bg-neutral-950/50"
+        >
           <Button
+            ref={cancelBtnRef}
             variant="subtle"
             size="sm"
             disabled={isLoading}
@@ -204,13 +240,14 @@ export function ConfirmDialog({
               haptic.light();
               onCancel();
             }}
-            className="whitespace-nowrap"
+            className="min-h-[44px] w-full sm:min-h-[36px] sm:w-auto sm:whitespace-nowrap"
             autoFocus={danger}
             data-autofocus={danger ? 'true' : undefined}
           >
             {cancelLabel}
           </Button>
           <Button
+            ref={confirmBtnRef}
             variant={danger ? 'danger' : 'primary'}
             size="sm"
             loading={isLoading}
@@ -220,7 +257,7 @@ export function ConfirmDialog({
               else haptic.medium();
               onConfirm();
             }}
-            className="whitespace-nowrap shadow-sm"
+            className="min-h-[44px] w-full shadow-sm sm:min-h-[36px] sm:w-auto sm:whitespace-nowrap"
             autoFocus={!danger}
             data-autofocus={!danger ? 'true' : undefined}
           >

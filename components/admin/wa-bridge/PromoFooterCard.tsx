@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useConfirm } from '@/components/ui';
 import { IconSparkles, IconDeviceMobile, IconDeviceFloppy, IconInfoCircle } from '@tabler/icons-react';
 
 interface PromoFooterCardProps {
@@ -14,6 +15,7 @@ export function PromoFooterCard({
   isActionLoading,
   onSaveFooter,
 }: PromoFooterCardProps) {
+  const confirm = useConfirm();
   const [prevCurrentFooter, setPrevCurrentFooter] = useState(currentFooter);
   const [footerText, setFooterText] = useState(currentFooter || '');
   const [isSaved, setIsSaved] = useState(false);
@@ -25,7 +27,22 @@ export function PromoFooterCard({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onSaveFooter(footerText.trim());
+    const trimmed = footerText.trim();
+    if (trimmed === '' && currentFooter.trim() !== '') {
+      const ok = await confirm({
+        title: 'Kosongkan Footer Promo Live?',
+        message:
+          'Struk WhatsApp pelanggan tidak lagi menampilkan footer promosi sampai Anda mengisinya kembali.',
+        confirmLabel: 'Ya, Kosongkan',
+        danger: true,
+        onConfirm: async () => {
+          await onSaveFooter('');
+        },
+      });
+      if (!ok) return;
+    } else {
+      await onSaveFooter(trimmed);
+    }
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

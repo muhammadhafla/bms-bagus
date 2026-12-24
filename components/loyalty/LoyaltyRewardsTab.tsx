@@ -17,7 +17,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import RewardModal from './RewardModal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui';
 import Image from 'next/image';
 
 interface LoyaltyRewardsTabProps {
@@ -26,9 +26,9 @@ interface LoyaltyRewardsTabProps {
 }
 
 export default function LoyaltyRewardsTab({ rewards, onRefresh }: LoyaltyRewardsTabProps) {
+  const confirm = useConfirm();
   const [selectedReward, setSelectedReward] = useState<PointReward | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const formatRupiah = (val: number) => {
@@ -59,22 +59,26 @@ export default function LoyaltyRewardsTab({ rewards, onRefresh }: LoyaltyRewards
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteConfirmId) return;
-    try {
-      const { error } = await supabase
-        .from('point_rewards')
-        .delete()
-        .eq('id', deleteConfirmId);
+  const handleDelete = (id: string) => {
+    void confirm({
+      title: 'Hapus Reward Poin?',
+      message:
+        'Reward yang dihapus tidak akan lagi tersedia di katalog aplikasi pelanggan. Voucher yang sudah telanjur diterbitkan member tetap dapat digunakan hingga masa berlakunya habis.',
+      confirmLabel: 'Hapus',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          const { error } = await supabase.from('point_rewards').delete().eq('id', id);
 
-      if (error) throw error;
-      toast.success('Reward berhasil dihapus');
-      setDeleteConfirmId(null);
-      onRefresh();
-    } catch (err: any) {
-      console.error(err);
-      toast.error('Gagal menghapus reward: ' + (err?.message || 'Error'));
-    }
+          if (error) throw error;
+          toast.success('Reward berhasil dihapus');
+          onRefresh();
+        } catch (err: any) {
+          console.error(err);
+          toast.error('Gagal menghapus reward: ' + (err?.message || 'Error'));
+        }
+      },
+    });
   };
 
   return (
@@ -254,7 +258,8 @@ export default function LoyaltyRewardsTab({ rewards, onRefresh }: LoyaltyRewards
                             <IconEdit className="h-4 w-4" />
                           </button>
                           <button
-                            onClick={() => setDeleteConfirmId(r.id)}
+                            type="button"
+                            onClick={() => handleDelete(r.id)}
                             className="rounded-md p-1.5 text-rose-500 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40"
                             title="Hapus Reward"
                           >
@@ -283,17 +288,6 @@ export default function LoyaltyRewardsTab({ rewards, onRefresh }: LoyaltyRewards
           onSaved={onRefresh}
         />
       )}
-
-      {/* Confirm Dialog Delete */}
-      <ConfirmDialog
-        isOpen={!!deleteConfirmId}
-        title="Hapus Reward Poin?"
-        message="Reward yang dihapus tidak akan lagi tersedia di katalog aplikasi pelanggan. Voucher yang sudah telanjur diterbitkan member tetap dapat digunakan hingga masa berlakunya habis."
-        confirmLabel="Hapus"
-        danger
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteConfirmId(null)}
-      />
     </div>
   );
 }

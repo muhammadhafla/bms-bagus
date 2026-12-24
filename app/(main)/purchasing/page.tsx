@@ -60,7 +60,7 @@ import {
 import { PriceInput } from '@/components/ui/PriceInput';
 import DateInput from '@/components/ui/DateInput';
 import SelectInput from '@/components/ui/SelectInput';
-import { Button, AmbientLayout, Badge, Banner, Modal, TextInput, PageLoadingSpinner } from '@/components/ui';
+import { Button, AmbientLayout, Badge, Banner, Modal, TextInput, PageLoadingSpinner, ConfirmDialog } from '@/components/ui';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Portal } from '@/components/ui/Portal';
 import { RoleGuard } from '@/components/role';
@@ -68,7 +68,6 @@ import { useAuthStore } from '@/lib/auth';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { NewItemDialog } from './NewItemDialog';
 import { ItemCart } from './ItemCart';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import dynamic from 'next/dynamic';
 
 const ImportCSVWizard = dynamic(() => import('@/components/purchasing/ImportCSVWizard'), {

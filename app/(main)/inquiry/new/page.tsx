@@ -29,6 +29,7 @@ import {
   Button,
   CheckboxInput,
   ConfirmDialog,
+  useConfirm,
   DateInput,
   Modal,
   PageLoadingSpinner,
@@ -98,6 +99,7 @@ function InquiryNewContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const isAdmin = useIsAdmin();
   const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
   const userGudangId = useAuthStore((s) => s.profile?.default_gudang_id ?? null);
@@ -525,15 +527,28 @@ function InquiryNewContent() {
   };
 
   const handleClearDraft = () => {
-    setRows([]);
-    setSelectedKeys(new Set());
-    setExpandedNoteKeys(new Set());
-    setCatatan('');
-    setRowSearch('');
-    setRowFilterMode('all');
-    setRestoredFromStorage(false);
-    clearStoredDraft();
-    toast.success('Draft lokal dibersihkan.');
+    void confirm({
+      title: 'Bersihkan Draft Inquiry?',
+      message: (
+        <>
+          Seluruh <strong>{rows.length} baris barang</strong> dan catatan draft lokal yang
+          dipulihkan akan dihapus permanen.
+        </>
+      ),
+      confirmLabel: 'Ya, Bersihkan',
+      danger: true,
+      onConfirm: () => {
+        setRows([]);
+        setSelectedKeys(new Set());
+        setExpandedNoteKeys(new Set());
+        setCatatan('');
+        setRowSearch('');
+        setRowFilterMode('all');
+        setRestoredFromStorage(false);
+        clearStoredDraft();
+        toast.success('Draft lokal dibersihkan.');
+      },
+    });
   };
 
   const markInquirySent = async (

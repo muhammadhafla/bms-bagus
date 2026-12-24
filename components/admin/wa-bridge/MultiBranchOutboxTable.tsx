@@ -2,8 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { WaOutboxItem, WaOutboxFilter } from '@/types/wa-bridge';
-import { FilterButton, ResponsivePanel, Button } from '@/components/ui';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { FilterButton, ResponsivePanel, Button, ConfirmDialog, useConfirm } from '@/components/ui';
 import {
   IconSearch,
   IconCheck,
@@ -37,6 +36,7 @@ export function MultiBranchOutboxTable({
   onRetry,
   onCancel,
 }: MultiBranchOutboxTableProps) {
+  const confirm = useConfirm();
   const [selectedItem, setSelectedItem] = useState<WaOutboxItem | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -103,13 +103,21 @@ export function MultiBranchOutboxTable({
     setIsFilterOpen(false);
   };
 
-  const handleRetry = async (id: string) => {
-    setRetryingId(id);
-    try {
-      await onRetry(id);
-    } finally {
-      setRetryingId(null);
-    }
+  const handleRetry = (id: string) => {
+    void confirm({
+      title: 'Kirim Ulang Pesan WhatsApp?',
+      message:
+        'Pesan ini akan dimasukkan kembali ke antrean kirim menuju nomor WhatsApp pelanggan.',
+      confirmLabel: 'Ya, Kirim Ulang',
+      onConfirm: async () => {
+        setRetryingId(id);
+        try {
+          await onRetry(id);
+        } finally {
+          setRetryingId(null);
+        }
+      },
+    });
   };
 
   const handleConfirmCancel = async () => {

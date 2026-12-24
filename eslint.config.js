@@ -18,4 +18,27 @@ module.exports = [
       'react-hooks/rules-of-hooks': 'off',
     },
   },
+  {
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      'components/ui/ConfirmDialog.tsx',
+      'components/ui/ConfirmProvider.tsx',
+    ],
+    rules: {
+      'no-alert': 'error',
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@/components/ui/ConfirmDialog',
+              message:
+                'Import ConfirmDialog atau useConfirm dari "@/components/ui" agar jalur import tetap terpusat.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

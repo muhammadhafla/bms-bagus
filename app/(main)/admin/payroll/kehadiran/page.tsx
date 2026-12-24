@@ -15,7 +15,7 @@ import {
 } from '@/lib/api/payroll';
 import { karyawanApi } from '@/lib/api/payroll/karyawan';
 import { queryKeys } from '@/lib/queryKeys';
-import { Button } from '@/components/ui';
+import { Button, useConfirm } from '@/components/ui';
 import { 
   IconClock, 
   IconCalendarEvent, 
@@ -74,6 +74,7 @@ function AdminKehadiranContent() {
     ? bandingStatusParam
     : 'pending';
 
+  const confirm = useConfirm();
   const [selectedLemburIds, setSelectedLemburIds] = useState<string[]>([]);
   const [selectedPulangAwalIds, setSelectedPulangAwalIds] = useState<string[]>([]);
   const [reviewPulangAwalModalItem, setReviewPulangAwalModalItem] = useState<Kehadiran | null>(null);
@@ -303,7 +304,23 @@ function AdminKehadiranContent() {
       toast.error('Pilih setidaknya satu data pulang awal');
       return;
     }
-    bulkReviewPulangAwalMutation.mutate({ ids: selectedPulangAwalIds, keputusan });
+    const label = keputusan === 'hitung_penuh' ? 'Hitung Penuh' : 'Sesuai Durasi';
+    void confirm({
+      title: `Proses ${selectedPulangAwalIds.length} Data Pulang Awal?`,
+      message: (
+        <>
+          Keputusan <strong>{label}</strong> akan diterapkan untuk{' '}
+          <strong>{selectedPulangAwalIds.length} karyawan</strong> terpilih. Lanjutkan?
+        </>
+      ),
+      confirmLabel: `Ya, ${label}`,
+      onConfirm: async () => {
+        await bulkReviewPulangAwalMutation.mutateAsync({
+          ids: selectedPulangAwalIds,
+          keputusan,
+        });
+      },
+    });
   };
 
   const handleBulkApprove = () => {
@@ -311,7 +328,19 @@ function AdminKehadiranContent() {
       toast.error('Pilih setidaknya satu data lembur');
       return;
     }
-    bulkApproveMutation.mutate(selectedLemburIds);
+    void confirm({
+      title: `Setujui ${selectedLemburIds.length} Pengajuan Lembur?`,
+      message: (
+        <>
+          Sebanyak <strong>{selectedLemburIds.length} pengajuan lembur</strong> terpilih akan
+          disetujui sekaligus. Lanjutkan?
+        </>
+      ),
+      confirmLabel: 'Ya, Setujui Semua',
+      onConfirm: async () => {
+        await bulkApproveMutation.mutateAsync(selectedLemburIds);
+      },
+    });
   };
 
   const handleExportCsv = async () => {

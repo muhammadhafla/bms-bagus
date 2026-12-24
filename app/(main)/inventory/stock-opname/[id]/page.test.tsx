@@ -263,8 +263,15 @@ vi.mock('@/components/ui/TextareaInput', () => ({
 
 vi.mock('@/components/ui', async () => {
   const selectMod = await import('@/components/ui/SelectInput');
+  const confirmMod = await import('@/components/ui/ConfirmDialog');
   return {
     SelectInput: selectMod.default,
+    ConfirmDialog: confirmMod.ConfirmDialog,
+    useConfirm: () => (opts: { onConfirm?: () => Promise<void> | void }) => {
+      void opts.onConfirm?.();
+      return Promise.resolve(true);
+    },
+    useIsConfirmOpen: () => false,
     Button: ({
     children,
     onClick,
@@ -1400,7 +1407,7 @@ describe('StockOpnameDetailPage', () => {
       });
     });
 
-    it('deletes active row directly on Delete in Stok Fisik without confirmation, but ignores Delete inside Catatan or search inputs', async () => {
+    it('opens Hapus Barang ConfirmDialog on Delete in Stok Fisik and ignores Delete inside Catatan or search inputs', async () => {
       (stockOpnameApi.deleteItem as ReturnType<typeof vi.fn>).mockResolvedValue({
         data: { success: true },
         error: null,
@@ -1412,21 +1419,23 @@ describe('StockOpnameDetailPage', () => {
       const phys1 = screen.getByLabelText('Stok fisik Barang Satu') as HTMLInputElement;
       const searchInput = screen.getByTestId('barcode-search-input') as HTMLInputElement;
 
-      // Delete inside Catatan should NOT delete item
+      // Delete inside Catatan should NOT delete item or open dialog
       await act(async () => {
         note1.focus();
       });
       fireEvent.keyDown(note1, { key: 'Delete', code: 'Delete' });
       expect(stockOpnameApi.deleteItem).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog', { name: 'Hapus Barang' })).toBeNull();
 
-      // Delete inside search input should NOT delete item
+      // Delete inside search input should NOT delete item or open dialog
       await act(async () => {
         searchInput.focus();
       });
       fireEvent.keyDown(searchInput, { key: 'Delete', code: 'Delete' });
       expect(stockOpnameApi.deleteItem).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog', { name: 'Hapus Barang' })).toBeNull();
 
-      // Delete inside Stok Fisik directly deletes item without ConfirmDialog
+      // Delete inside Stok Fisik MUST open ConfirmDialog first
       await act(async () => {
         phys1.focus();
       });
@@ -1434,8 +1443,17 @@ describe('StockOpnameDetailPage', () => {
         fireEvent.keyDown(phys1, { key: 'Delete', code: 'Delete' });
       });
 
-      expect(screen.queryByRole('dialog', { name: 'Hapus Barang' })).toBeNull();
-      expect(stockOpnameApi.deleteItem).toHaveBeenCalledWith('item-1');
+      expect(screen.getByRole('dialog', { name: 'Hapus Barang' })).toBeInTheDocument();
+      expect(stockOpnameApi.deleteItem).not.toHaveBeenCalled();
+
+      // Confirm deletion inside dialog
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Ya, Hapus' }));
+      });
+
+      await waitFor(() => {
+        expect(stockOpnameApi.deleteItem).toHaveBeenCalledWith('item-1');
+      });
       expect(toast.success).toHaveBeenCalledWith('Barang Satu dihapus dari daftar opname');
     });
 

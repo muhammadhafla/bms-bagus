@@ -8,9 +8,8 @@ import {
   IconFileExport,
   IconExternalLink,
 } from '@tabler/icons-react';
-import { Button } from '@/components/ui';
+import { Button, ConfirmDialog } from '@/components/ui';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   AggregatedReturnItem,
   AlasanRetur,

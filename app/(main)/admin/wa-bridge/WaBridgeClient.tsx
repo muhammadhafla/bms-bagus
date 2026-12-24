@@ -10,7 +10,7 @@ import { PromoFooterCard } from '@/components/admin/wa-bridge/PromoFooterCard';
 import { InactivityReminderCard } from '@/components/admin/wa-bridge/InactivityReminderCard';
 import { MultiBranchOutboxTable } from '@/components/admin/wa-bridge/MultiBranchOutboxTable';
 import { TestMessageModal } from '@/components/admin/wa-bridge/TestMessageModal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui';
 import {
   IconBrandWhatsapp,
   IconSend,
@@ -46,21 +46,9 @@ export default function WaBridgeClient() {
     refreshAll,
   } = useWaBridge();
 
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<'history' | 'promo' | 'inactivity'>('history');
   const [isTestModalOpen, setIsTestModalOpen] = useState(false);
-  const [confirmDialog, setConfirmDialog] = useState<{
-    isOpen: boolean;
-    title: string;
-    message: string;
-    danger: boolean;
-    onConfirm: () => void;
-  }>({
-    isOpen: false,
-    title: '',
-    message: '',
-    danger: true,
-    onConfirm: () => {},
-  });
 
   // Guard for non-admin
   if (!isAdmin) {
@@ -80,28 +68,28 @@ export default function WaBridgeClient() {
   }
 
   const handlePromptReset = () => {
-    setConfirmDialog({
-      isOpen: true,
+    void confirm({
       title: 'Konfirmasi Reset Sesi WhatsApp',
       message:
         'Tindakan ini akan meminta VPS Bridge untuk menghapus kredensial sesi lokal dan memunculkan QR Code baru untuk dipindai ulang. Lanjutkan?',
       danger: false,
+      confirmLabel: 'Ya, Lanjutkan',
+      cancelLabel: 'Batal',
       onConfirm: async () => {
-        setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
         await resetSession();
       },
     });
   };
 
   const handlePromptLogout = () => {
-    setConfirmDialog({
-      isOpen: true,
+    void confirm({
       title: 'Konfirmasi Logout WhatsApp',
       message:
         'Tindakan ini akan memutuskan koneksi WhatsApp toko pada remote VPS bridge. Struk digital tidak dapat dikirim sampai perangkat ditautkan ulang. Lanjutkan logout?',
       danger: true,
+      confirmLabel: 'Ya, Lanjutkan',
+      cancelLabel: 'Batal',
       onConfirm: async () => {
-        setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
         await logoutSession();
       },
     });
@@ -249,18 +237,6 @@ export default function WaBridgeClient() {
         isActionLoading={isActionLoading}
         onClose={() => setIsTestModalOpen(false)}
         onSend={sendTestMessage}
-      />
-
-      {/* Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={confirmDialog.isOpen}
-        onCancel={() => setConfirmDialog((prev) => ({ ...prev, isOpen: false }))}
-        onConfirm={confirmDialog.onConfirm}
-        title={confirmDialog.title}
-        message={confirmDialog.message}
-        danger={confirmDialog.danger}
-        confirmLabel="Ya, Lanjutkan"
-        cancelLabel="Batal"
       />
     </div>
   );

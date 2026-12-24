@@ -11,8 +11,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Button, ConfirmDialog } from '@/components/ui';
 import { fetchApi } from '@/lib/fetchApi';
 
 interface OcrLogRow {

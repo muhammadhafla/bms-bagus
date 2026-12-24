@@ -13,7 +13,7 @@ import {
   IconSparkles,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui';
+import { Button, useConfirm } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
@@ -264,6 +264,7 @@ export default function ImportOCRWizard({
   onClose,
   onComplete,
 }: ImportOCRWizardProps) {
+  const confirm = useConfirm();
   const isAdmin = useAuthStore((state) => state.isAdmin());
   const isDesktop = useMediaQuery('(min-width: 640px)');
   const mounted = useSyncExternalStore(
@@ -1932,9 +1933,23 @@ export default function ImportOCRWizard({
               type="button"
               disabled={isScanning}
               onClick={() => {
-                setPhotos([]);
-                setIsCameraQueueMode(false);
-                if (rows.length > 0) setPhotosModifiedSinceReview(true);
+                if (photos.length === 0) return;
+                void confirm({
+                  title: 'Kosongkan Semua Foto?',
+                  message: (
+                    <>
+                      Seluruh <strong>{photos.length} foto</strong> yang sudah dipilih akan dihapus
+                      dari antrean scan OCR.
+                    </>
+                  ),
+                  confirmLabel: 'Ya, Kosongkan',
+                  danger: true,
+                  onConfirm: () => {
+                    setPhotos([]);
+                    setIsCameraQueueMode(false);
+                    if (rows.length > 0) setPhotosModifiedSinceReview(true);
+                  },
+                });
               }}
               className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-medium text-neutral-600 hover:bg-neutral-200/60 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-9 dark:text-neutral-300"
             >

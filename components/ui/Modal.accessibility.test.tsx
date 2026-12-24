@@ -128,9 +128,75 @@ describe('Modal Accessibility (Native <dialog>)', () => {
     );
 
     const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('closedby', 'none');
+    expect(dialog.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+
     const cancelEvent = new Event('cancel', { cancelable: true });
     dialog.dispatchEvent(cancelEvent);
     expect(cancelEvent.defaultPrevented).toBe(true);
     expect(onCancel).not.toHaveBeenCalled();
+
+    // Pointer fallback outside click must also be ignored while isLoading is true
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 100,
+      right: 500,
+      bottom: 400,
+      width: 400,
+      height: 300,
+      x: 100,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    fireEvent.pointerDown(dialog, { clientX: 20, clientY: 20 });
+    fireEvent.pointerUp(dialog, { clientX: 20, clientY: 20 });
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('focuses Batal by default for danger ConfirmDialog and switches with ArrowLeft/ArrowRight', () => {
+    render(
+      <ConfirmDialog
+        isOpen={true}
+        title="Hapus Permanen"
+        message="Data akan hilang."
+        danger={true}
+        confirmLabel="Hapus"
+        cancelLabel="Batal"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const cancelBtn = screen.getByRole('button', { name: 'Batal' });
+    const confirmBtn = screen.getByRole('button', { name: 'Hapus' });
+
+    expect(cancelBtn).toHaveFocus();
+    expect(cancelBtn.className).toContain('min-h-[44px]');
+    expect(cancelBtn.className).toContain('w-full');
+    expect(confirmBtn.className).toContain('min-h-[44px]');
+    expect(confirmBtn.className).toContain('w-full');
+
+    fireEvent.keyDown(cancelBtn, { key: 'ArrowRight' });
+    expect(confirmBtn).toHaveFocus();
+
+    fireEvent.keyDown(confirmBtn, { key: 'ArrowLeft' });
+    expect(cancelBtn).toHaveFocus();
+  });
+
+  it('focuses confirm button by default for non-danger ConfirmDialog', () => {
+    render(
+      <ConfirmDialog
+        isOpen={true}
+        title="Konfirmasi Proses"
+        message="Lanjutkan proses?"
+        danger={false}
+        confirmLabel="Lanjut"
+        cancelLabel="Batal"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Lanjut' })).toHaveFocus();
   });
 });

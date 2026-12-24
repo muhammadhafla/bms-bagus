@@ -33,6 +33,7 @@ import { useState, useRef, useEffect } from 'react';
 import { TransactionModal } from './TransactionModal';
 import { formatTimeWIB, formatDateWIB } from '@/lib/utils';
 import { Modal } from '@/components/ui/Modal';
+import { useConfirm } from '@/components/ui';
 import { HRAlerts } from '@/components/dashboard/HRAlerts';
 import { queryKeys } from '@/lib/queryKeys';
 import { inventoryApi } from '@/lib/api/inventory';
@@ -126,6 +127,7 @@ export function MobileLaunchpad({
   });
   const activePosAuthCount = activePosRequests?.length || 0;
 
+  const confirm = useConfirm();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [selectedTxType, setSelectedTxType] = useState<'penjualan' | 'pembelian' | null>(null);
@@ -310,20 +312,32 @@ export function MobileLaunchpad({
   };
 
 
-  const handleDiscontinue = async (itemId: string) => {
-    setIsDiscontinuing(true);
-    try {
-      const res = await inventoryApi.toggleDiscontinued(itemId);
-      if (res.error) throw res.error;
-      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-      onRefresh();
-    } catch (error) {
-      console.error('Failed to discontinue item:', error);
-      toast.error('Gagal memperbarui status diskontinyu barang');
-    } finally {
-      setIsDiscontinuing(false);
-      setSelectedLowStock(null);
-    }
+  const handleDiscontinue = (item: LowStockItem) => {
+    void confirm({
+      title: 'Tandai Barang Discontinue?',
+      message: (
+        <>
+          Barang <strong>{item.nama_barang}</strong> akan dinonaktifkan dari daftar aktif dan kasir.
+        </>
+      ),
+      confirmLabel: 'Ya, Nonaktifkan',
+      danger: true,
+      onConfirm: async () => {
+        setIsDiscontinuing(true);
+        try {
+          const res = await inventoryApi.toggleDiscontinued(item.id);
+          if (res.error) throw res.error;
+          await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+          onRefresh();
+        } catch (error) {
+          console.error('Failed to discontinue item:', error);
+          toast.error('Gagal memperbarui status diskontinyu barang');
+        } finally {
+          setIsDiscontinuing(false);
+          setSelectedLowStock(null);
+        }
+      },
+    });
   };
 
   const adminMenus = [
@@ -908,7 +922,8 @@ export function MobileLaunchpad({
 
           {isAdminUser && (
             <button
-              onClick={() => selectedLowStock && handleDiscontinue(selectedLowStock.id)}
+              type="button"
+              onClick={() => selectedLowStock && handleDiscontinue(selectedLowStock)}
               disabled={isDiscontinuing}
               className="flex w-full items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 transition-colors hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/50 dark:bg-rose-900/20 dark:hover:bg-rose-900/30"
             >

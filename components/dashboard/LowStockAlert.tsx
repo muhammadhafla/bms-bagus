@@ -8,6 +8,7 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import { inventoryApi } from '@/lib/api/inventory';
+import { useConfirm } from '@/components/ui';
 import { useState, useRef, useEffect } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,8 +21,8 @@ interface LowStockAlertProps {
 }
 
 function LowStockItemRow({ item }: { item: LowStockItem }) {
+  const confirm = useConfirm();
   const [isLoading, setIsLoading] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [showSnooze, setShowSnooze] = useState(false);
   const queryClient = useQueryClient();
   const snoozeRef = useRef<HTMLDivElement>(null);
@@ -37,12 +38,27 @@ function LowStockItemRow({ item }: { item: LowStockItem }) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleDiscontinue = async () => {
-    setIsLoading(true);
-    await inventoryApi.toggleDiscontinued(item.id);
-    await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-    setIsLoading(false);
-    setShowConfirm(false);
+  const handleDiscontinue = () => {
+    setShowSnooze(false);
+    void confirm({
+      title: 'Tandai Barang Discontinue?',
+      message: (
+        <>
+          Barang <strong>{item.nama_barang}</strong> akan dinonaktifkan dari daftar aktif dan kasir.
+        </>
+      ),
+      confirmLabel: 'Ya, Nonaktifkan',
+      danger: true,
+      onConfirm: async () => {
+        setIsLoading(true);
+        try {
+          await inventoryApi.toggleDiscontinued(item.id);
+          await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+        } finally {
+          setIsLoading(false);
+        }
+      },
+    });
   };
 
   const handleSnooze = async (days: number) => {
@@ -90,7 +106,6 @@ function LowStockItemRow({ item }: { item: LowStockItem }) {
               title="Tunda Peringatan (Snooze)"
               onClick={() => {
                 setShowSnooze(!showSnooze);
-                setShowConfirm(false);
               }}
               disabled={isLoading}
             >
@@ -123,41 +138,16 @@ function LowStockItemRow({ item }: { item: LowStockItem }) {
           </div>
 
           <button
+            type="button"
             className="hover:bg-accent-rose-100 dark:hover:bg-accent-rose-900/30 text-accent-rose-600 dark:text-accent-rose-400 rounded-md p-1.5 transition-colors"
             title="Tandai Discontinue"
-            onClick={() => {
-              setShowConfirm(true);
-              setShowSnooze(false);
-            }}
+            onClick={handleDiscontinue}
             disabled={isLoading}
           >
             <IconSwitch size={18} />
           </button>
         </div>
       </div>
-
-      {showConfirm && (
-        <div className="shadow-elevated absolute top-8 right-0 z-10 w-48 rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-800">
-          <p className="mb-3 text-sm text-neutral-900 dark:text-white">
-            Nonaktifkan <span className="font-medium">{item.nama_barang}</span>?
-          </p>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setShowConfirm(false)}
-              className="flex-1 rounded-lg bg-neutral-100 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600"
-            >
-              Batal
-            </button>
-            <button
-              onClick={handleDiscontinue}
-              disabled={isLoading}
-              className="bg-accent-rose-500 hover:bg-accent-rose-600 flex-1 rounded-lg px-3 py-1.5 text-sm text-white disabled:opacity-50"
-            >
-              Ya
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -3,8 +3,7 @@
 import React, { useRef, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { IconArrowDown } from '@tabler/icons-react';
-import { AmbientLayout, PageLoadingSpinner, Spinner } from '@/components/ui';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { AmbientLayout, ConfirmDialog, PageLoadingSpinner, Spinner } from '@/components/ui';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';

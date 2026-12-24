@@ -27,6 +27,7 @@ import {
   SelectInput,
   Tabs,
   ModernPagination,
+  useConfirm,
 } from '@/components/ui';
 import { pengeluaranGudangApi, gudangApi, warehouseStockApi } from '@/lib/api/warehouse';
 import { PengeluaranGudang, TipePengeluaranGudang, Gudang, StatusPengeluaranGudang } from '@/types/warehouse';
@@ -56,6 +57,7 @@ export default function WarehouseOutboundPage() {
 function WarehouseOutboundContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const { user, profile, hasRole, isAdmin } = useAuthStore(
     useShallow((state) => ({
       user: state.user,
@@ -521,6 +523,25 @@ function WarehouseOutboundContent() {
                     id="input-gudang-sumber"
                     value={formGudangId}
                     onChange={(val) => {
+                      if (val === formGudangId) return;
+                      if (cartItems.length > 0) {
+                        void confirm({
+                          title: 'Ganti Gudang Sumber?',
+                          message: (
+                            <>
+                              Mengganti gudang sumber akan mengosongkan{' '}
+                              <strong>{cartItems.length} barang</strong> di keranjang outbound.
+                            </>
+                          ),
+                          confirmLabel: 'Ya, Ganti & Kosongkan',
+                          danger: true,
+                          onConfirm: () => {
+                            setFormGudangId(val);
+                            setCartItems([]);
+                          },
+                        });
+                        return;
+                      }
                       setFormGudangId(val);
                       setCartItems([]);
                     }}
@@ -707,7 +728,37 @@ function WarehouseOutboundContent() {
                   variant="primary"
                   className="whitespace-nowrap"
                   loading={submitMutation.isPending}
-                  onClick={() => submitMutation.mutate()}
+                  onClick={() => {
+                    if (isSupervisorOrAdmin) {
+                      if (cartItems.length === 0) {
+                        submitMutation.mutate();
+                        return;
+                      }
+                      const totalQty = cartItems.reduce(
+                        (sum, item) => sum + (Number(item.qty) || 0),
+                        0,
+                      );
+                      const gudangNama =
+                        gudangList.find((g) => g.id === formGudangId)?.nama || 'gudang terpilih';
+                      void confirm({
+                        title: 'Setujui & Potong Stok Sekarang?',
+                        message: (
+                          <>
+                            Sebanyak <strong>{cartItems.length} jenis barang</strong> (total qty{' '}
+                            <strong>{totalQty}</strong>) akan langsung dipotong dari{' '}
+                            <strong>{gudangNama}</strong> dan dicatat ke jurnal beban buku besar.
+                          </>
+                        ),
+                        confirmLabel: 'Ya, Potong Stok',
+                        danger: true,
+                        onConfirm: async () => {
+                          await submitMutation.mutateAsync();
+                        },
+                      });
+                    } else {
+                      submitMutation.mutate();
+                    }
+                  }}
                 >
                   {isSupervisorOrAdmin ? 'Setujui & Potong' : 'Ajukan Draft'}
                 </Button>
@@ -873,7 +924,22 @@ function WarehouseOutboundContent() {
                       className="whitespace-nowrap"
                       leftIcon={<IconCheck size={16} />}
                       loading={approveMutation.isPending}
-                      onClick={() => approveMutation.mutate(selectedDoc.id)}
+                      onClick={() => {
+                        void confirm({
+                          title: 'Setujui & Potong Stok?',
+                          message: (
+                            <>
+                              Dokumen outbound ini akan disetujui, memotong stok gudang secara
+                              permanen, dan mencatat beban di buku besar. Lanjutkan?
+                            </>
+                          ),
+                          confirmLabel: 'Ya, Potong Stok',
+                          danger: true,
+                          onConfirm: async () => {
+                            await approveMutation.mutateAsync(selectedDoc.id);
+                          },
+                        });
+                      }}
                     >
                       Setujui &amp; Potong
                     </Button>

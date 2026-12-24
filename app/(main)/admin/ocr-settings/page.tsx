@@ -20,8 +20,7 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { AmbientLayout, Button, PageLoadingSpinner, Tabs } from '@/components/ui';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { AmbientLayout, Button, ConfirmDialog, PageLoadingSpinner, Tabs } from '@/components/ui';
 import { RoleGuard } from '@/components/role';
 import { OcrLogsPanel } from '@/components/admin/OcrLogsPanel';
 import { OcrAliasesPanel } from '@/components/admin/OcrAliasesPanel';

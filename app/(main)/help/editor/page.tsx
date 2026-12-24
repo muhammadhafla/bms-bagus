@@ -25,7 +25,7 @@ import {
   IconSparkles,
   IconInfoCircle,
 } from '@tabler/icons-react';
-import { Button, Card, CardHeader, CardTitle, CardContent, Badge, ConfirmDialog, PageLoadingSpinner } from '@/components/ui';
+import { Button, Card, CardHeader, CardTitle, CardContent, Badge, PageLoadingSpinner, useConfirm } from '@/components/ui';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { helpDocsApi } from '@/lib/api/help-docs';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
@@ -36,6 +36,7 @@ import { queryKeys } from '@/lib/queryKeys';
 function EditorContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const confirm = useConfirm();
   const editId = searchParams.get('id');
   const queryClient = useQueryClient();
 
@@ -49,7 +50,6 @@ function EditorContent() {
   const [contentMd, setContentMd] = useState('');
   const [isPublished, setIsPublished] = useState(true);
   const [activeMobileTab, setActiveMobileTab] = useState<'editor' | 'preview'>('editor');
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -207,8 +207,19 @@ function EditorContent() {
       toast.error(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSaving(false);
-      setDeleteConfirmOpen(false);
     }
+  };
+
+  const setDeleteConfirmOpen = (open: boolean) => {
+    if (!open || !editId) return;
+    void confirm({
+      title: 'Hapus Dokumen SOP Ini?',
+      message: `Apakah Anda yakin ingin menghapus dokumen "${title}"? Aksi ini permanen dan tidak dapat dibatalkan.`,
+      confirmLabel: 'Ya, Hapus Dokumen',
+      cancelLabel: 'Batal',
+      danger: true,
+      onConfirm: handleDelete,
+    });
   };
 
   // Non-admin guard
@@ -546,18 +557,6 @@ function EditorContent() {
           </div>
         </div>
       </div>
-
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={deleteConfirmOpen}
-        title="Hapus Dokumen SOP Ini?"
-        message={`Apakah Anda yakin ingin menghapus dokumen "${title}"? Aksi ini permanen dan tidak dapat dibatalkan.`}
-        confirmLabel="Ya, Hapus Dokumen"
-        cancelLabel="Batal"
-        danger
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteConfirmOpen(false)}
-      />
     </div>
   );
 }

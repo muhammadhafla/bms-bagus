@@ -16,6 +16,7 @@ import {
   type WriteoffTipe,
 } from '@/lib/api/return';
 import { Button } from '@/components/ui/Button';
+import { useConfirm } from '@/components/ui';
 import {
   IconAlertTriangle,
   IconBan,
@@ -72,6 +73,7 @@ export function ReturnTransactionModal({
 }: ReturnTransactionModalProps) {
   const [downloading, setDownloading] = useState(false);
   const [settleDate, setSettleDate] = useState(() => getLocalDateString());
+  const confirm = useConfirm();
   const [confirmingReplacement, setConfirmingReplacement] = useState(false);
   const [pendingNewMetode, setPendingNewMetode] = useState<MetodeKompensasi | ''>('');
   const [showRejectForm, setShowRejectForm] = useState(false);
@@ -470,12 +472,24 @@ export function ReturnTransactionModal({
                       type="button"
                       disabled={settleMutation.isPending}
                       leftIcon={<IconCheck size={14} />}
-                      onClick={() =>
-                        settleMutation.mutate({
-                          action: 'confirm_refund',
-                          tanggal: settleDate,
-                        })
-                      }
+                      onClick={() => {
+                        void confirm({
+                          title: 'Konfirmasi Refund Diterima?',
+                          message: (
+                            <>
+                              Penerimaan dana refund pada tanggal <strong>{settleDate}</strong>{' '}
+                              akan dicatat langsung sebagai kas masuk ke Buku Besar. Lanjutkan?
+                            </>
+                          ),
+                          confirmLabel: 'Ya, Catat Refund',
+                          onConfirm: async () => {
+                            await settleMutation.mutateAsync({
+                              action: 'confirm_refund',
+                              tanggal: settleDate,
+                            });
+                          },
+                        });
+                      }}
                     >
                       {settleMutation.isPending
                         ? 'Memproses...'
@@ -558,12 +572,27 @@ export function ReturnTransactionModal({
                         type="button"
                         disabled={settleMutation.isPending}
                         leftIcon={<IconRefresh size={14} />}
-                        onClick={() =>
-                          settleMutation.mutate({
-                            action: 'change_metode',
-                            newMetode: pendingNewMetode,
-                          })
-                        }
+                        onClick={() => {
+                          const targetLabel =
+                            METODE_KOMPENSASI_OPTIONS.find((o) => o.value === pendingNewMetode)
+                              ?.label || pendingNewMetode;
+                          void confirm({
+                            title: 'Ubah Metode Kompensasi Retur?',
+                            message: (
+                              <>
+                                Metode kompensasi retur akan diubah menjadi{' '}
+                                <strong>{targetLabel}</strong>. Lanjutkan?
+                              </>
+                            ),
+                            confirmLabel: 'Ya, Simpan Metode',
+                            onConfirm: async () => {
+                              await settleMutation.mutateAsync({
+                                action: 'change_metode',
+                                newMetode: pendingNewMetode,
+                              });
+                            },
+                          });
+                        }}
                       >
                         Simpan Metode
                       </Button>

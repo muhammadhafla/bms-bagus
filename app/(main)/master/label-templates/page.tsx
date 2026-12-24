@@ -8,7 +8,7 @@ import {
   IconTemplate,
   IconArrowDown,
 } from '@tabler/icons-react';
-import { AmbientLayout, Button } from '@/components/ui';
+import { AmbientLayout, Button, useConfirm } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
 import { AdminOnly } from '@/components/role';
 import dynamic from 'next/dynamic';
@@ -29,8 +29,10 @@ interface LabelTemplate {
 }
 
 export default function LabelTemplatesPage() {
+  const confirm = useConfirm();
   const [templates, setTemplates] = useState<LabelTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -121,26 +123,40 @@ export default function LabelTemplatesPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Apakah Anda yakin ingin menghapus template ini?')) {
-      return;
-    }
+  const handleDelete = (id: string, name?: string) => {
+    void confirm({
+      title: 'Hapus Template Label?',
+      message: name ? (
+        <>
+          Template <strong>{name}</strong> akan dihapus permanen jika belum dipakai riwayat cetak.
+        </>
+      ) : (
+        'Template label ini akan dihapus permanen jika belum dipakai riwayat cetak.'
+      ),
+      confirmLabel: 'Ya, Hapus',
+      danger: true,
+      onConfirm: async () => {
+        setDeletingId(id);
+        try {
+          const res = await fetchApi(`/api/templates/${id}`, {
+            method: 'DELETE',
+          });
 
-    try {
-      const res = await fetchApi(`/api/templates/${id}`, {
-        method: 'DELETE',
-      });
-
-      if (res.ok) {
-        fetchTemplates();
-      } else {
-        const data = await res.json();
-        alert(data.error || 'Gagal menghapus template');
-      }
-    } catch (err) {
-      console.error(err);
-      alert('Terjadi kesalahan sistem');
-    }
+          if (res.ok) {
+            toast.success('Template berhasil dihapus');
+            await fetchTemplates();
+          } else {
+            const data = await res.json();
+            toast.error(data.error || 'Gagal menghapus template');
+          }
+        } catch (err) {
+          console.error(err);
+          toast.error('Terjadi kesalahan sistem');
+        } finally {
+          setDeletingId(null);
+        }
+      },
+    });
   };
 
   const handleRefresh = async () => {
@@ -304,8 +320,10 @@ export default function LabelTemplatesPage() {
                                 <IconEdit size={18} />
                               </button>
                               <button
-                                onClick={() => handleDelete(t.id)}
-                                className="text-accent-rose-600 hover:bg-accent-rose-50 dark:text-accent-rose-400 dark:hover:bg-accent-rose-900/30 rounded-lg p-2 transition-colors"
+                                type="button"
+                                onClick={() => handleDelete(t.id, t.name)}
+                                disabled={deletingId === t.id}
+                                className="text-accent-rose-600 hover:bg-accent-rose-50 dark:text-accent-rose-400 dark:hover:bg-accent-rose-900/30 rounded-lg p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                                 title="Hapus"
                               >
                                 <IconTrash size={18} />
@@ -382,9 +400,11 @@ export default function LabelTemplatesPage() {
                             <IconEdit size={16} /> Edit
                           </Button>
                           <Button
-                            onClick={() => handleDelete(t.id)}
+                            onClick={() => handleDelete(t.id, t.name)}
                             variant="secondary"
                             size="sm"
+                            loading={deletingId === t.id}
+                            disabled={deletingId === t.id}
                             className="text-accent-rose-600 bg-accent-rose-50 hover:bg-accent-rose-100 dark:bg-accent-rose-900/20 dark:text-accent-rose-400 dark:hover:bg-accent-rose-900/40 flex h-auto flex-1 items-center justify-center gap-1.5 rounded-lg border-transparent px-3 py-2 sm:flex-none"
                           >
                             <IconTrash size={16} /> Hapus

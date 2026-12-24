@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/fetchApi';
-import { Modal, Button } from '@/components/ui';
+import { Modal, Button, useConfirm } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import {
@@ -54,6 +54,7 @@ export default function EditUserModal({
   initialRoles,
   initialDefaultGudangId,
 }: EditUserModalProps) {
+  const confirm = useConfirm();
   const [nama, setNama] = useState(initialName);
   const [username, setUsername] = useState(initialUsername || '');
   const [roles, setRoles] = useState<string[]>(formatInitialRoles(initialRoles));
@@ -143,31 +144,44 @@ export default function EditUserModal({
     }
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm('Apakah Anda yakin ingin menghapus pengguna ini secara permanen?')) return;
+  const handleDelete = () => {
+    void confirm({
+      title: 'Hapus Pengguna Permanen?',
+      message: (
+        <>
+          Pengguna <strong>{nama || initialName}</strong> akan dihapus permanen dari sistem.
+          Tindakan ini tidak dapat dibatalkan.
+        </>
+      ),
+      confirmLabel: 'Ya, Hapus Permanen',
+      danger: true,
+      onConfirm: async () => {
+        setIsDeleting(true);
+        try {
+          const response = await fetchApi(`/api/users/${userId}`, {
+            method: 'DELETE',
+          });
 
-    setIsDeleting(true);
-    try {
-      const response = await fetchApi(`/api/users/${userId}`, {
-        method: 'DELETE',
-      });
+          const data = await response.json();
 
-      const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || 'Gagal menghapus user');
+          }
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Gagal menghapus user');
-      }
-
-      toast.success('User berhasil dihapus');
-      onSuccess();
-      onClose();
-    } catch (error: unknown) {
-      toast.error(
-        error instanceof Error ? error.message : 'Terjadi kesalahan sistem saat menghapus user',
-      );
-    } finally {
-      setIsDeleting(false);
-    }
+          toast.success('User berhasil dihapus');
+          onSuccess();
+          onClose();
+        } catch (error: unknown) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'Terjadi kesalahan sistem saat menghapus user',
+          );
+        } finally {
+          setIsDeleting(false);
+        }
+      },
+    });
   };
 
   return (

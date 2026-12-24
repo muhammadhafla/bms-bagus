@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import InquiryNewPage from './page';
+import { ConfirmProvider } from '@/components/ui';
 import { supabase } from '@/lib/api/client';
 import { supplierInquiryApi } from '@/lib/api/inquiry';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
@@ -13,6 +14,7 @@ let mockSearchParams = new URLSearchParams();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush, replace: vi.fn() }),
   useSearchParams: () => mockSearchParams,
+  usePathname: () => '/inquiry/new',
 }));
 
 vi.mock('sonner', () => ({
@@ -94,7 +96,9 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={qc}>
-      <InquiryNewPage />
+      <ConfirmProvider>
+        <InquiryNewPage />
+      </ConfirmProvider>
     </QueryClientProvider>,
   );
 }

@@ -38,12 +38,11 @@ import {
   IconShare,
   IconSparkles,
 } from '@tabler/icons-react';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { FilterButton } from '@/components/ui/FilterButton';
 import { ResponsivePanel } from '@/components/ui/ResponsivePanel';
 import { ModernPagination } from '@/components/ui/ModernPagination';
 import SelectInput from '@/components/ui/SelectInput';
-import { Spinner } from '@/components/ui';
+import { Spinner, useConfirm } from '@/components/ui';
 
 const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ssr: false });
 
@@ -103,6 +102,7 @@ export default function PosAuthClient() {
   const queryClient = useQueryClient();
   const profile = useAuthStore((state) => state.profile);
   const haptic = useHaptic();
+  const confirm = useConfirm();
 
   const [activeTab, setActiveTab] = useState<'active' | 'history'>('active');
   const [historyStatus, setHistoryStatus] = useState<PosAuthStatus | 'all'>('all');
@@ -111,10 +111,6 @@ export default function PosAuthClient() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [historyPage, setHistoryPage] = useState(1);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
-
-  // Dialog State
-  const [rejectConfirmId, setRejectConfirmId] = useState<string | null>(null);
-  const [takeoverConfirmId, setTakeoverConfirmId] = useState<{ id: string; ownerName: string } | null>(null);
 
   // Debounce search query (300ms)
   const {
@@ -144,9 +140,49 @@ export default function PosAuthClient() {
     setDebouncedSearch,
     historyPage,
     setHistoryPage,
-    setRejectConfirmId,
-    setTakeoverConfirmId,
+    setRejectConfirmId: () => {},
+    setTakeoverConfirmId: () => {},
   });
+
+  const handleConfirmRelease = (id: string) => {
+    void confirm({
+      title: 'Lepas Tugas Otorisasi?',
+      message:
+        'Permohonan ini akan dikembalikan ke antrean umum agar dapat ditarik oleh penanggung jawab lain.',
+      confirmLabel: 'Ya, Lepas Tugas',
+      cancelLabel: 'Batal',
+      onConfirm: async () => {
+        await releaseMutation.mutateAsync(id);
+      },
+    });
+  };
+
+  const handleConfirmTakeover = (id: string, ownerName: string) => {
+    void confirm({
+      title: 'Ambil Alih Tugas Otorisasi?',
+      message: `Tugas ini saat ini sedang ditangani oleh ${ownerName}. Apakah Anda yakin ingin mengambil alih tanggung jawab pemberian PIN ke kasir?`,
+      confirmLabel: 'Ya, Ambil Alih',
+      cancelLabel: 'Batal',
+      danger: false,
+      onConfirm: async () => {
+        await takeoverMutation.mutateAsync(id);
+      },
+    });
+  };
+
+  const handleConfirmReject = (id: string) => {
+    void confirm({
+      title: 'Tolak Permohonan Otorisasi?',
+      message:
+        'Permohonan ini akan dibatalkan seketika dan kode PIN tidak akan dapat digunakan oleh kasir.',
+      confirmLabel: 'Ya, Tolak',
+      cancelLabel: 'Batal',
+      danger: true,
+      onConfirm: async () => {
+        await rejectMutation.mutateAsync(id);
+      },
+    });
+  };
 
   return (
     <PullToRefresh
@@ -233,11 +269,11 @@ export default function PosAuthClient() {
             currentUserId={profile?.id || ''}
             actionConfig={ACTION_CONFIG}
             onClaim={(id) => claimMutation.mutate(id)}
-            onRelease={(id) => releaseMutation.mutate(id)}
-            onTakeover={(id, ownerName) => setTakeoverConfirmId({ id, ownerName })}
+            onRelease={handleConfirmRelease}
+            onTakeover={handleConfirmTakeover}
             onCopyPin={handleCopyPin}
             onShareWa={handleShareWhatsApp}
-            onReject={(id) => setRejectConfirmId(id)}
+            onReject={handleConfirmReject}
             claimingId={claimMutation.isPending ? claimMutation.variables ?? null : null}
             releasingId={releaseMutation.isPending ? releaseMutation.variables ?? null : null}
           />
@@ -265,32 +301,6 @@ export default function PosAuthClient() {
             actionTypeOptions={ACTION_TYPE_OPTIONS}
           />
         )}
-
-        <ConfirmDialog
-          isOpen={!!rejectConfirmId}
-          title="Tolak Permohonan Otorisasi?"
-          message="Permohonan ini akan dibatalkan seketika dan kode PIN tidak akan dapat digunakan oleh kasir."
-          confirmLabel="Ya, Tolak"
-          cancelLabel="Batal"
-          danger={true}
-          onConfirm={() => {
-            if (rejectConfirmId) rejectMutation.mutate(rejectConfirmId);
-          }}
-          onCancel={() => setRejectConfirmId(null)}
-        />
-
-        <ConfirmDialog
-          isOpen={!!takeoverConfirmId}
-          title="Ambil Alih Tugas Otorisasi?"
-          message={`Tugas ini saat ini sedang ditangani oleh ${takeoverConfirmId?.ownerName}. Apakah Anda yakin ingin mengambil alih tanggung jawab pemberian PIN ke kasir?`}
-          confirmLabel="Ya, Ambil Alih"
-          cancelLabel="Batal"
-          danger={false}
-          onConfirm={() => {
-            if (takeoverConfirmId) takeoverMutation.mutate(takeoverConfirmId.id);
-          }}
-          onCancel={() => setTakeoverConfirmId(null)}
-        />
       </div>
     </PullToRefresh>
   );

@@ -50,6 +50,7 @@ export function useTransferShortcuts({
     'delete',
     (e) => {
       e.preventDefault();
+      if (e.repeat) return;
       if (selectedIndex !== null && items[selectedIndex]) {
         removeItem(items[selectedIndex].inventory_id);
         setSelectedIndex((prev) => (prev === null ? null : Math.max(0, prev - 1)));

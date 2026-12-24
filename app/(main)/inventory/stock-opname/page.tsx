@@ -23,8 +23,7 @@ import {
 import dynamic from 'next/dynamic';
 
 const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ssr: false });
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Breadcrumb, Button, Badge, AmbientLayout, ModernPagination, Modal, SelectInput, TextInput, Tabs } from '@/components/ui';
+import { Breadcrumb, Button, Badge, AmbientLayout, ModernPagination, Modal, SelectInput, TextInput, Tabs, ConfirmDialog } from '@/components/ui';
 import { toast } from 'sonner';
 import { API_ERROR_MESSAGES, UI_MESSAGES, STOCK_OPNAME_MESSAGES } from '@/lib/constants';
 import { formatDateWIB } from '@/lib/utils';

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { TextInput, SelectInput, Modal, ConfirmDialog, Button } from '@/components/ui';
+import { TextInput, SelectInput, Modal, Button, useConfirm } from '@/components/ui';
 
 interface Tier {
   id: string;
@@ -27,9 +27,9 @@ interface MemberModalProps {
 }
 
 export default function MemberModal({ isOpen, onClose, onSuccess, initialData }: MemberModalProps) {
+  const confirm = useConfirm();
   const [loading, setLoading] = useState(false);
   const [tiers, setTiers] = useState<Tier[]>([]);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   const [formData, setFormData] = useState<Omit<Member, 'points'> & { points: number | string }>(
     () =>
@@ -93,25 +93,28 @@ export default function MemberModal({ isOpen, onClose, onSuccess, initialData }:
   if (!isOpen) return null;
 
   const handleDeleteClick = () => {
-    setIsDeleteDialogOpen(true);
-  };
-
-  const executeDelete = async () => {
     if (!initialData?.id) return;
-    setIsDeleteDialogOpen(false);
-    
-    setLoading(true);
-    try {
-      const { error } = await supabase.from('members').delete().eq('id', initialData.id);
-      if (error) throw error;
-      toast.success(`Member ${initialData.name} berhasil dihapus`);
-      onSuccess();
-    } catch (err: any) {
-      console.error(err);
-      toast.error(`Gagal menghapus: ${err.message}`);
-    } finally {
-      setLoading(false);
-    }
+    void confirm({
+      title: 'Hapus Member',
+      message: `Apakah Anda yakin ingin menghapus member ${initialData.name}? Data yang dihapus tidak dapat dikembalikan.`,
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      danger: true,
+      onConfirm: async () => {
+        setLoading(true);
+        try {
+          const { error } = await supabase.from('members').delete().eq('id', initialData.id!);
+          if (error) throw error;
+          toast.success(`Member ${initialData.name} berhasil dihapus`);
+          onSuccess();
+        } catch (err: any) {
+          console.error(err);
+          toast.error(`Gagal menghapus: ${err.message}`);
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -285,17 +288,6 @@ export default function MemberModal({ isOpen, onClose, onSuccess, initialData }:
         )}
       </form>
       </Modal>
-
-      <ConfirmDialog
-        isOpen={isDeleteDialogOpen}
-        title="Hapus Member"
-        message={`Apakah Anda yakin ingin menghapus member ${initialData?.name}? Data yang dihapus tidak dapat dikembalikan.`}
-        confirmLabel="Hapus"
-        cancelLabel="Batal"
-        onConfirm={executeDelete}
-        onCancel={() => setIsDeleteDialogOpen(false)}
-        danger={true}
-      />
     </>
   );
 }

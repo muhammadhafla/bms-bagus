@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { IconAlertTriangle, IconGitMerge } from '@tabler/icons-react';
 import { InventoryItem, InventoryDeletionCheck } from '@/types/inventory';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog } from '@/components/ui';
 import Button from '@/components/ui/Button';
 
 const PurchaseHistoryModal = dynamic(

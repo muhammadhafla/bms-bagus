@@ -16,8 +16,7 @@ import {
   IconFilter,
 } from '@tabler/icons-react';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { ModernPagination, Button } from '@/components/ui';
+import { ModernPagination, Button, useConfirm } from '@/components/ui';
 import { formatDateWIB } from '@/lib/utils';
 
 interface LoyaltyVouchersTabProps {
@@ -45,10 +44,10 @@ export default function LoyaltyVouchersTab({
   searchQuery,
   onSearchQueryChange,
 }: LoyaltyVouchersTabProps) {
+  const confirm = useConfirm();
   const [selectedBarcodeVoucher, setSelectedBarcodeVoucher] = useState<MemberVoucher | null>(null);
 
   // Operational dialogs
-  const [markUsedConfirmVoucher, setMarkUsedConfirmVoucher] = useState<MemberVoucher | null>(null);
   const [extendExpiryVoucher, setExtendExpiryVoucher] = useState<MemberVoucher | null>(null);
   const [extendDays, setExtendDays] = useState(14);
   const [actionLoading, setActionLoading] = useState(false);
@@ -69,28 +68,36 @@ export default function LoyaltyVouchersTab({
   const filteredVouchers = vouchers;
   const totalPages = Math.ceil(totalCount / limit) || 1;
 
-  const handleMarkAsUsed = async () => {
-    if (!markUsedConfirmVoucher) return;
-    setActionLoading(true);
-    try {
-      const { error } = await supabase
-        .from('member_vouchers')
-        .update({
-          status: 'used',
-          used_at: new Date().toISOString(),
-        })
-        .eq('id', markUsedConfirmVoucher.id);
+  const setMarkUsedConfirmVoucher = (voucher: MemberVoucher | null) => {
+    if (!voucher) return;
+    void confirm({
+      title: 'Tandai Voucher Digunakan?',
+      message: `Apakah Anda yakin ingin memvalidasi voucher "${voucher.voucher_code}" (${formatRupiah(
+        voucher.discount_nominal,
+      )}) sebagai telah terpakai oleh ${voucher.members?.name}?`,
+      confirmLabel: 'Tandai Terpakai',
+      onConfirm: async () => {
+        setActionLoading(true);
+        try {
+          const { error } = await supabase
+            .from('member_vouchers')
+            .update({
+              status: 'used',
+              used_at: new Date().toISOString(),
+            })
+            .eq('id', voucher.id);
 
-      if (error) throw error;
-      toast.success(`Voucher ${markUsedConfirmVoucher.voucher_code} berhasil ditandai TERPAKAI`);
-      setMarkUsedConfirmVoucher(null);
-      onRefresh();
-    } catch (err: any) {
-      console.error(err);
-      toast.error('Gagal memperbarui voucher: ' + (err?.message || 'Error'));
-    } finally {
-      setActionLoading(false);
-    }
+          if (error) throw error;
+          toast.success(`Voucher ${voucher.voucher_code} berhasil ditandai TERPAKAI`);
+          onRefresh();
+        } catch (err: any) {
+          console.error(err);
+          toast.error('Gagal memperbarui voucher: ' + (err?.message || 'Error'));
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
 
   const handleExtendExpiry = async () => {
@@ -398,20 +405,6 @@ export default function LoyaltyVouchersTab({
             </div>
           </div>
         </Modal>
-      )}
-
-      {/* Dialog Konfirmasi Mark As Used */}
-      {markUsedConfirmVoucher && (
-        <ConfirmDialog
-          isOpen={!!markUsedConfirmVoucher}
-          title="Tandai Voucher Digunakan?"
-          message={`Apakah Anda yakin ingin memvalidasi voucher "${markUsedConfirmVoucher.voucher_code}" (${formatRupiah(
-            markUsedConfirmVoucher.discount_nominal,
-          )}) sebagai telah terpakai oleh ${markUsedConfirmVoucher.members?.name}?`}
-          confirmLabel="Tandai Terpakai"
-          onConfirm={handleMarkAsUsed}
-          onCancel={() => setMarkUsedConfirmVoucher(null)}
-        />
       )}
 
       {/* Modal Perpanjang Masa Aktif */}

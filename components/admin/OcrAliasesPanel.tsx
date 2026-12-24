@@ -12,8 +12,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Button, ConfirmDialog } from '@/components/ui';
 import SelectInput from '@/components/ui/SelectInput';
 import { inventoryApi } from '@/lib/api';
 import { ocrAliasesApi, type SupplierOcrAlias } from '@/lib/api/ocr-aliases';

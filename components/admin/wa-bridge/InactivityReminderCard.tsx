@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { WaSettings } from '@/types/wa-bridge';
+import { useConfirm } from '@/components/ui';
 import {
   IconCalendarEvent,
   IconDeviceMobile,
@@ -27,6 +28,7 @@ export function InactivityReminderCard({
   onResetDays,
   onSendTest,
 }: InactivityReminderCardProps) {
+  const confirm = useConfirm();
   const [prevSettings, setPrevSettings] = useState(settings);
   const [enabled, setEnabled] = useState(settings?.enable_inactivity_reminder ?? true);
   const [intervalDays, setIntervalDays] = useState(settings?.inactivity_reminder_interval_days ?? 10);
@@ -65,16 +67,14 @@ export function InactivityReminderCard({
     setTimeout(() => setIsSaved(false), 3000);
   };
 
-  const handleSendTestMessage = async () => {
-    const phone = testPhone.trim() || targetPhone.trim();
-    if (!phone) {
-      alert('Masukkan nomor HP penerima terlebih dahulu.');
-      return;
-    }
-    await onSendTest(
-      phone,
-      `[BMS Test] Halo Owner! Ini adalah pengujian pengingat inaktivitas WhatsApp (Aturan 14 Hari). Sesi WhatsApp toko Anda saat ini aktif di hari ke-${daysSinceActive}.`
-    );
+  const handleResetDaysClick = () => {
+    void confirm({
+      title: 'Reset Hitungan Inaktivitas WA?',
+      message:
+        'Hitungan hari sejak ponsel utama toko dibuka akan direset ke Hari 0 di database. Pastikan Anda sudah membuka WhatsApp di ponsel utama.',
+      confirmLabel: 'Ya, Reset ke Hari 0',
+      onConfirm: onResetDays,
+    });
   };
 
   return (
@@ -126,7 +126,8 @@ export function InactivityReminderCard({
           </p>
         </div>
         <button
-          onClick={onResetDays}
+          type="button"
+          onClick={handleResetDaysClick}
           disabled={isActionLoading}
           className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 sm:py-2 text-xs font-semibold text-neutral-700 shadow-sm hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 active:scale-95 transition"
         >

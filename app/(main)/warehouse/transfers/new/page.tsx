@@ -27,6 +27,8 @@ import {
   TextInput,
   SelectInput,
   PageLoadingSpinner,
+  useConfirm,
+  useIsConfirmOpen,
 } from '@/components/ui';
 import DateInput from '@/components/ui/DateInput';
 import { gudangApi, transferStokApi } from '@/lib/api/warehouse';
@@ -59,6 +61,8 @@ function NewTransferContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const isConfirmOpen = useIsConfirmOpen();
   const { user, profile, isAdmin } = useAuthStore(
     useShallow((state) => ({
       user: state.user,
@@ -560,7 +564,36 @@ function NewTransferContent() {
     showBulkRemoveConfirm ||
     showSuccessModal ||
     isWarehouseSheetOpen ||
-    isBottomSheetOpen;
+    isBottomSheetOpen ||
+    isConfirmOpen;
+
+  const handleF9Submit = () => {
+    if (items.length === 0) return;
+    const asalLabel =
+      gudangList.find((g) => g.id === gudangAsalId)?.nama || 'Gudang Asal belum dipilih';
+    const tujuanLabel =
+      gudangList.find((g) => g.id === gudangTujuanId)?.nama || 'Gudang Tujuan belum dipilih';
+    const totalQty = items.reduce((sum, ci) => sum + (Number(ci.qty_kirim) || 0), 0);
+    void confirm({
+      title: 'Kirim Transfer Stok Sekarang?',
+      message: (
+        <div className="space-y-1.5">
+          <p>
+            Transfer dari <strong>{asalLabel}</strong> ke <strong>{tujuanLabel}</strong> akan
+            langsung berstatus <strong>IN_TRANSIT</strong>.
+          </p>
+          <p className="text-xs text-neutral-600 dark:text-neutral-300">
+            Jumlah item: <strong>{items.length} jenis</strong> · Total qty:{' '}
+            <strong>{totalQty}</strong>
+          </p>
+        </div>
+      ),
+      confirmLabel: 'Ya, Kirim IN_TRANSIT',
+      onConfirm: async () => {
+        await submitTransfer(true);
+      },
+    });
+  };
 
   // Shortcuts hook
   useTransferShortcuts({
@@ -571,7 +604,7 @@ function NewTransferContent() {
     removeItem,
     selectedIndex,
     setShowResetConfirm,
-    handleSimpan: () => submitTransfer(true),
+    handleSimpan: handleF9Submit,
     submitting,
     enabled: !isAnyModalOpen,
     hasSelection: selectedIds.size > 0,

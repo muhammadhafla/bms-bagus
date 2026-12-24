@@ -1,20 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyAdmin, createAdminClient } from '@/lib/api/auth-guard';
+import { labelTemplateBodySchema } from '@/lib/label-template/schema';
 import type { Json } from '@/types/supabase';
-
-const jsonFieldSchema = z.custom<Json>(() => true);
-
-const templateBodySchema = z.object({
-  name: z.string().trim().min(1).max(150),
-  language: z.string().trim().min(1).max(30),
-  content_json: z.union([
-    z.record(z.string(), jsonFieldSchema),
-    z.array(jsonFieldSchema),
-    z.string().min(1),
-  ]),
-  active: z.boolean().optional().default(true),
-});
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -29,7 +17,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const id = idParsed.data;
 
     const rawBody = await request.json().catch(() => null);
-    const parsed = templateBodySchema.safeParse(rawBody);
+    const parsed = labelTemplateBodySchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || 'Data template tidak valid' },
@@ -40,7 +28,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('label_templates')
-      .update(parsed.data)
+      .update({
+        name: parsed.data.name,
+        language: parsed.data.language,
+        content_json: parsed.data.content_json as unknown as NonNullable<Json>,
+        active: parsed.data.active,
+      })
       .eq('id', id)
       .select()
       .single();

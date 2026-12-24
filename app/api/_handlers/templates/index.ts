@@ -1,22 +1,9 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { verifyRoles, verifyAdmin, createAdminClient } from '@/lib/api/auth-guard';
+import { labelTemplateBodySchema } from '@/lib/label-template/schema';
 import type { Json } from '@/types/supabase';
 
 export const dynamic = 'force-dynamic';
-
-const jsonFieldSchema = z.custom<Json>(() => true);
-
-const templateBodySchema = z.object({
-  name: z.string().trim().min(1).max(150),
-  language: z.string().trim().min(1).max(30),
-  content_json: z.union([
-    z.record(z.string(), jsonFieldSchema),
-    z.array(jsonFieldSchema),
-    z.string().min(1),
-  ]),
-  active: z.boolean().optional().default(true),
-});
 
 export async function GET(request: Request) {
   try {
@@ -53,7 +40,7 @@ export async function POST(request: Request) {
     if (authError) return authError;
 
     const rawBody = await request.json().catch(() => null);
-    const parsed = templateBodySchema.safeParse(rawBody);
+    const parsed = labelTemplateBodySchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || 'Data template tidak valid' },
@@ -64,7 +51,12 @@ export async function POST(request: Request) {
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('label_templates')
-      .insert(parsed.data)
+      .insert({
+        name: parsed.data.name,
+        language: parsed.data.language,
+        content_json: parsed.data.content_json as unknown as NonNullable<Json>,
+        active: parsed.data.active,
+      })
       .select()
       .single();
 

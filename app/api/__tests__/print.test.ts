@@ -701,6 +701,18 @@ describe('API /api/print & /api/templates', () => {
       );
       expect(badBodyRes.status).toBe(400);
 
+      const badLegacyRes = await createTemplate(
+        new Request('http://localhost/api/templates', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: 'Legacy Invalid',
+            language: 'TSPL',
+            content_json: { width: 40 },
+          }),
+        }),
+      );
+      expect(badLegacyRes.status).toBe(400);
+
       createAdminClientMock.mockReturnValue({
         from: () => ({
           insert: () => ({
@@ -719,7 +731,32 @@ describe('API /api/print & /api/templates', () => {
           body: JSON.stringify({
             name: 'Label Harga',
             language: 'TSPL',
-            content_json: { width: 40 },
+            content_json: {
+              width_mm: 33.7,
+              height_mm: 15,
+              gap_mm: 2,
+              columns: 3,
+              items: [
+                {
+                  type: 'text',
+                  field: 'nama_barang',
+                  x: 16.85,
+                  y: 0.75,
+                  align: 'center',
+                  fontSize: 8,
+                  maxLength: 21,
+                  maxWidth: 32,
+                },
+                {
+                  type: 'qrcode',
+                  field: 'kode_barcode',
+                  x: 23,
+                  y: 4.5,
+                  size: 3,
+                  ecc: 'M',
+                },
+              ],
+            },
           }),
         }),
       );

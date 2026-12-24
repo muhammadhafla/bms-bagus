@@ -7,14 +7,10 @@ import {
   IconSearch,
   IconPlus,
   IconRefresh,
-  IconDotsVertical,
   IconCalendar,
   IconX,
   IconCrown,
   IconBuildingStore,
-  IconPrinter,
-  IconEdit,
-  IconLoader2,
 } from '@tabler/icons-react';
 import { AdminOnly } from '@/components/role';
 import { toast } from 'sonner';
@@ -34,15 +30,9 @@ import {
 } from '@/components/ui';
 import { ResponsivePanel } from '@/components/ui/ResponsivePanel';
 import TextInput from '@/components/ui/TextInput';
-import { PromoPrintDialog } from '@/components/promo/PromoPrintDialog';
 import { promoApi, Promo } from '@/lib/api';
 import { formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
-import {
-  getPromoPrintActionLabel,
-  getPromoStatusInfo,
-  preparePromoItemsForBulkPrint,
-  type PreparedPromoPrintResult,
-} from '@/lib/utils/promo-label-handoff';
+import { getPromoStatusInfo } from '@/lib/utils/promo-label-handoff';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Fuse from 'fuse.js';
@@ -54,21 +44,9 @@ export default function PromoListPage() {
   const [promos, setPromos] = useState<Promo[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [targetTab, setTargetTab] = useState<'all' | 'member' | 'umum'>('all');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [printingPromoId, setPrintingPromoId] = useState<string | null>(null);
-  const [printDialogState, setPrintDialogState] = useState<{
-    promo: Promo;
-    prepared: PreparedPromoPrintResult;
-  } | null>(null);
-
-  useEffect(() => {
-    const closeMenu = () => setOpenActionId(null);
-    document.addEventListener('click', closeMenu);
-    return () => document.removeEventListener('click', closeMenu);
-  }, []);
 
   const fetchPromos = useCallback(async () => {
     setLoading(true);
@@ -104,28 +82,6 @@ export default function PromoListPage() {
   const generalPromosCount = useMemo(() => {
     return promos.filter((p) => !p.is_member_only).length;
   }, [promos]);
-
-  const handleRequestPrintPromo = useCallback(async (promo: Promo) => {
-    setOpenActionId(null);
-    setPrintingPromoId(promo.id);
-    try {
-      const result = await promoApi.getById(promo.id);
-      if (result.error || !result.data) {
-        toast.error('Gagal memuat daftar barang promo');
-        return;
-      }
-
-      const prepared = preparePromoItemsForBulkPrint(result.data.items);
-      setPrintDialogState({
-        promo: result.data.promo,
-        prepared,
-      });
-    } catch {
-      toast.error('Gagal memuat daftar barang promo');
-    } finally {
-      setPrintingPromoId(null);
-    }
-  }, []);
 
   const filteredPromos = useMemo(() => {
     let result = promos;
@@ -346,16 +302,8 @@ export default function PromoListPage() {
                         </td>
                       </tr>
                     ) : (
-                      filteredPromos.map((promo, idx) => {
+                      filteredPromos.map((promo) => {
                         const statusInfo = getPromoStatusInfo(promo);
-                        const printLabel = getPromoPrintActionLabel(
-                          statusInfo.status,
-                          Boolean(promo.is_member_only),
-                        );
-                        const isMenuOpen = openActionId === promo.id;
-                        const isPrintingRow = printingPromoId === promo.id;
-                        const openUpwards =
-                          filteredPromos.length > 2 && idx >= filteredPromos.length - 2;
                         return (
                           <tr
                             key={promo.id}
@@ -408,61 +356,8 @@ export default function PromoListPage() {
                                 })}
                               </div>
                             </td>
-                            <td
-                              className="relative px-5 py-4 text-right"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <div className="inline-flex items-center justify-end gap-1">
-                              <button
-                                type="button"
-                                aria-label={`Aksi untuk ${promo.nama}`}
-                                aria-haspopup="menu"
-                                aria-expanded={isMenuOpen}
-                                disabled={isPrintingRow}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOpenActionId(isMenuOpen ? null : promo.id);
-                                }}
-                                className="focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
-                              >
-                                {isPrintingRow ? (
-                                  <IconLoader2 size={18} className="animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <IconDotsVertical size={18} stroke={1.75} aria-hidden="true" />
-                                )}
-                              </button>
-                              <RowChevronHint label="Ubah" showLabel={false} />
-                              </div>
-                              {isMenuOpen && (
-                                <div
-                                  role="menu"
-                                  className={`absolute right-5 z-30 w-48 rounded-xl border border-neutral-200 bg-white p-1.5 text-left shadow-lg dark:border-neutral-700 dark:bg-neutral-900 ${
-                                    openUpwards ? 'bottom-full mb-1' : 'top-full mt-1'
-                                  }`}
-                                >
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setOpenActionId(null);
-                                      router.push(`/inventory/promo/${promo.id}`);
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                                  >
-                                    <IconEdit size={16} stroke={1.75} aria-hidden="true" />
-                                    <span>Edit Promo</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => void handleRequestPrintPromo(promo)}
-                                    className="text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
-                                  >
-                                    <IconPrinter size={16} stroke={1.75} aria-hidden="true" />
-                                    <span>{printLabel}</span>
-                                  </button>
-                                </div>
-                              )}
+                            <td className="px-5 py-4 text-right">
+                              <RowChevronHint label="Ubah" />
                             </td>
                           </tr>
                         );
@@ -496,12 +391,6 @@ export default function PromoListPage() {
                   ) : (
                     filteredPromos.map((promo) => {
                       const statusInfo = getPromoStatusInfo(promo);
-                      const printLabel = getPromoPrintActionLabel(
-                        statusInfo.status,
-                        Boolean(promo.is_member_only),
-                      );
-                      const isMobileMenuOpen = openActionId === `${promo.id}-mobile`;
-                      const isPrintingRow = printingPromoId === promo.id;
                       return (
                         <div
                           key={`${promo.id}-mobile`}
@@ -538,58 +427,8 @@ export default function PromoListPage() {
                                 </Badge>
                               </div>
                             </div>
-                            <div
-                              className="relative shrink-0"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                aria-label={`Aksi untuk ${promo.nama}`}
-                                aria-haspopup="menu"
-                                aria-expanded={isMobileMenuOpen}
-                                disabled={isPrintingRow}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOpenActionId(
-                                    isMobileMenuOpen ? null : `${promo.id}-mobile`,
-                                  );
-                                }}
-                                className="focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
-                              >
-                                {isPrintingRow ? (
-                                  <IconLoader2 size={18} className="animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <IconDotsVertical size={18} stroke={1.75} aria-hidden="true" />
-                                )}
-                              </button>
-                              {isMobileMenuOpen && (
-                                <div
-                                  role="menu"
-                                  className="absolute top-full right-0 z-30 mt-1 w-48 rounded-xl border border-neutral-200 bg-white p-1.5 text-left shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
-                                >
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setOpenActionId(null);
-                                      router.push(`/inventory/promo/${promo.id}`);
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                                  >
-                                    <IconEdit size={16} stroke={1.75} aria-hidden="true" />
-                                    <span>Edit Promo</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => void handleRequestPrintPromo(promo)}
-                                    className="text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
-                                  >
-                                    <IconPrinter size={16} stroke={1.75} aria-hidden="true" />
-                                    <span>{printLabel}</span>
-                                  </button>
-                                </div>
-                              )}
+                            <div className="shrink-0 pt-0.5">
+                              <RowChevronHint showLabel={false} size={18} />
                             </div>
                           </div>
 
@@ -666,14 +505,6 @@ export default function PromoListPage() {
           </div>
         </div>
       </ResponsivePanel>
-
-      <PromoPrintDialog
-        isOpen={Boolean(printDialogState)}
-        promo={printDialogState?.promo ?? null}
-        prepared={printDialogState?.prepared ?? null}
-        onClose={() => setPrintDialogState(null)}
-        onAfterQueued={() => setPrintDialogState(null)}
-      />
     </AdminOnly>
   );
 }

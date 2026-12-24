@@ -28,6 +28,7 @@ import {
   Tabs,
   ModernPagination,
   useConfirm,
+  RowChevronHint,
 } from '@/components/ui';
 import { pengeluaranGudangApi, gudangApi, warehouseStockApi } from '@/lib/api/warehouse';
 import { PengeluaranGudang, TipePengeluaranGudang, Gudang, StatusPengeluaranGudang } from '@/types/warehouse';
@@ -353,19 +354,24 @@ function WarehouseOutboundContent() {
     {
       key: 'actions',
       header: 'Aksi',
-      render: (row) => (
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            setSelectedDoc(row);
-            setShowRejectInput(false);
-            setRejectNote('');
-          }}
-        >
-          {row.status === 'DRAFT' && isSupervisorOrAdmin ? 'Tinjau & Approve' : 'Detail'}
-        </Button>
-      ),
+      align: 'right',
+      render: (row) =>
+        row.status === 'DRAFT' && isSupervisorOrAdmin ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedDoc(row);
+              setShowRejectInput(false);
+              setRejectNote('');
+            }}
+          >
+            Tinjau &amp; Approve
+          </Button>
+        ) : (
+          <RowChevronHint label="Detail" />
+        ),
     },
   ];
 
@@ -477,6 +483,11 @@ function WarehouseOutboundContent() {
             keyField="id"
             loading={isLoading}
             className="rounded-none border-0"
+            onRowClick={(row) => {
+              setSelectedDoc(row);
+              setShowRejectInput(false);
+              setRejectNote('');
+            }}
             emptyState={
               <div className="p-8 text-center text-xs text-neutral-400">
                 Belum ada data pengeluaran pada filter ini.

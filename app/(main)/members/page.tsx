@@ -6,7 +6,6 @@ import { useAuthStore } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import {
   IconUsersGroup,
-  IconChevronRight,
   IconUserPlus,
   IconShieldLock,
   IconArrowDown,
@@ -14,7 +13,19 @@ import {
 } from '@tabler/icons-react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
-import { AmbientLayout, DropdownMenu, ModernPagination, PageLoadingSpinner, Spinner } from '@/components/ui';
+import {
+  AmbientLayout,
+  DropdownMenu,
+  ModernPagination,
+  PageLoadingSpinner,
+  Spinner,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { useRouter } from 'next/navigation';
 import { AdminOnly } from '@/components/role';
 import MemberModal from './MemberModal';
@@ -254,7 +265,7 @@ export default function MembersPage() {
                     <th className="px-5 py-4 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                       Struk Digital
                     </th>
-                    <th className="px-5 py-4 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+                    <th className="w-28 px-5 py-4 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                       Aksi
                     </th>
                   </tr>
@@ -298,10 +309,15 @@ export default function MembersPage() {
                     pagedMembers.map((member) => (
                       <tr
                         key={member.id}
-                        className="group cursor-pointer transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
-                        onClick={() => openEditModal(member)}
+                        tabIndex={0}
+                        className={INTERACTIVE_ROW_CLASSES}
+                        onClick={(e) => {
+                          if (shouldIgnoreRowActivation(e)) return;
+                          openEditModal(member);
+                        }}
+                        onKeyDown={getInteractiveRowKeyDown(() => openEditModal(member))}
                       >
-                        <td className="px-5 py-4 font-medium text-neutral-900 dark:text-neutral-100">
+                        <td className={`px-5 py-4 font-medium text-neutral-900 dark:text-neutral-100 ${INTERACTIVE_TITLE_CLASSES}`}>
                           {member.name}
                         </td>
                         <td className="px-5 py-4 font-mono text-sm text-neutral-600 dark:text-neutral-400">
@@ -337,8 +353,8 @@ export default function MembersPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-5 py-4 text-center">
-                          <IconChevronRight className="group-hover:text-brand-500 mx-auto h-5 w-5 text-neutral-400 transition-colors" />
+                        <td className="px-5 py-4 text-right">
+                          <RowChevronHint label="Ubah" size={18} />
                         </td>
                       </tr>
                     ))
@@ -371,19 +387,25 @@ export default function MembersPage() {
                 pagedMembers.map((member) => (
                   <div
                     key={member.id}
-                    className="hover:border-brand-500/30 group flex cursor-pointer flex-col gap-3 rounded-2xl border border-neutral-100 bg-white p-3 shadow-sm transition-all active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
-                    onClick={() => openEditModal(member)}
+                    role="button"
+                    tabIndex={0}
+                    className={`flex flex-col gap-3 rounded-2xl border border-neutral-100 bg-white p-3 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 ${INTERACTIVE_CARD_CLASSES}`}
+                    onClick={(e) => {
+                      if (shouldIgnoreRowActivation(e)) return;
+                      openEditModal(member);
+                    }}
+                    onKeyDown={getInteractiveRowKeyDown(() => openEditModal(member))}
                   >
                     <div className="flex items-start justify-between">
                       <div>
-                        <h3 className="group-hover:text-brand-600 dark:group-hover:text-brand-400 text-base font-bold text-neutral-900 transition-colors dark:text-white">
+                        <h3 className={`text-base font-bold text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
                           {member.name}
                         </h3>
                         <p className="mt-0.5 font-mono text-sm text-neutral-500">
                           {member.whatsapp_number}
                         </p>
                       </div>
-                      <IconChevronRight className="group-hover:text-brand-500 mt-1 h-5 w-5 text-neutral-400 transition-colors" />
+                      <RowChevronHint showLabel={false} size={20} className="mt-1" />
                     </div>
 
                     <div className="mt-1 flex items-center justify-between border-t border-neutral-100 pt-3 dark:border-neutral-800">

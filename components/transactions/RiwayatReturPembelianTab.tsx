@@ -10,7 +10,14 @@ import {
   type StatusKompensasi,
 } from '@/lib/api/return';
 import { formatCurrency, formatDateTimeWIB } from '@/lib/utils';
-import { IconChevronRight } from '@tabler/icons-react';
+import {
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { ReturnTransactionModal } from '@/components/dashboard/ReturnTransactionModal';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { useRowPrefetch } from '@/hooks/useRowPrefetch';
@@ -155,8 +162,14 @@ export function RiwayatReturPembelianTab({
   const renderMobileCard = (record: ReturRecord) => (
     <div
       key={record.id}
-      onClick={() => handleViewDetail(record)}
-      className="cursor-pointer rounded-2xl border border-neutral-100 bg-white p-3.5 shadow-sm transition-transform active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
+      role="button"
+      tabIndex={0}
+      onClick={(e) => {
+        if (shouldIgnoreRowActivation(e)) return;
+        handleViewDetail(record);
+      }}
+      onKeyDown={getInteractiveRowKeyDown(() => handleViewDetail(record))}
+      className={`rounded-2xl border border-neutral-100 bg-white p-3.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 ${INTERACTIVE_CARD_CLASSES}`}
     >
       <div className="mb-2.5 flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -164,7 +177,7 @@ export function RiwayatReturPembelianTab({
             {formatDateTime(record.created_at || record.tanggal)}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-mono text-xs font-bold text-neutral-900 dark:text-white">
+            <p className={`font-mono text-xs font-bold text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
               RET-{record.id.slice(0, 8).toUpperCase()}
             </p>
             {record.supplier_nama && (
@@ -174,8 +187,8 @@ export function RiwayatReturPembelianTab({
             )}
           </div>
         </div>
-        <div className="p-1 text-neutral-400 dark:text-neutral-500">
-          <IconChevronRight className="h-5 w-5" />
+        <div className="p-1">
+          <RowChevronHint showLabel={false} size={20} />
         </div>
       </div>
 
@@ -220,15 +233,20 @@ export function RiwayatReturPembelianTab({
   const renderTableRow = (record: ReturRecord, index: number, pageOffset: number) => (
     <tr
       key={record.id}
-      onClick={() => handleViewDetail(record)}
+      tabIndex={0}
+      onClick={(e) => {
+        if (shouldIgnoreRowActivation(e)) return;
+        handleViewDetail(record);
+      }}
+      onKeyDown={getInteractiveRowKeyDown(() => handleViewDetail(record))}
       {...getRowPrefetchProps(record.id)}
-      className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
+      className={INTERACTIVE_ROW_CLASSES}
     >
       <td className="px-4 py-3.5 text-sm text-neutral-600 tabular-nums dark:text-neutral-400">
         {pageOffset + index + 1}
       </td>
       <td className="px-4 py-3.5">
-        <p className="font-mono text-sm font-bold text-neutral-900 dark:text-neutral-100">
+        <p className={`font-mono text-sm font-bold text-neutral-900 dark:text-neutral-100 ${INTERACTIVE_TITLE_CLASSES}`}>
           RET-{record.id.slice(0, 8).toUpperCase()}
         </p>
         <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
@@ -251,7 +269,7 @@ export function RiwayatReturPembelianTab({
       <td className="px-4 py-3.5 text-right">
         <div className="flex items-center justify-end gap-2">
           {renderCompensationBadge(record)}
-          <IconChevronRight className="group-hover:text-brand-500 h-4 w-4 shrink-0 text-neutral-400 transition-colors" />
+          <RowChevronHint label="Detail" />
         </div>
       </td>
     </tr>

@@ -2,7 +2,19 @@
 
 import React, { useState, useMemo } from 'react';
 import { WaOutboxItem, WaOutboxFilter } from '@/types/wa-bridge';
-import { FilterButton, ResponsivePanel, Button, ConfirmDialog, useConfirm } from '@/components/ui';
+import {
+  FilterButton,
+  ResponsivePanel,
+  Button,
+  ConfirmDialog,
+  useConfirm,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_LIST_ITEM_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import {
   IconSearch,
   IconCheck,
@@ -10,7 +22,6 @@ import {
   IconClock,
   IconAlertCircle,
   IconRefresh,
-  IconEye,
   IconBuildingStore,
   IconX,
   IconReceipt,
@@ -270,11 +281,18 @@ export function MultiBranchOutboxTable({
           items.map((item) => (
             <div
               key={item.id}
-              className="px-3.5 py-2.5 space-y-1.5 hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40 transition active:bg-neutral-100/60 dark:active:bg-neutral-800/70"
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                if (shouldIgnoreRowActivation(e)) return;
+                setSelectedItem(item);
+              }}
+              onKeyDown={getInteractiveRowKeyDown(() => setSelectedItem(item))}
+              className={`px-3.5 py-2.5 space-y-1.5 ${INTERACTIVE_LIST_ITEM_CLASSES}`}
             >
               {/* Row 1: Nomor HP & Status Badge */}
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-bold text-neutral-900 dark:text-neutral-100 tracking-tight">
+                <span className={`font-mono text-xs font-bold text-neutral-900 dark:text-neutral-100 tracking-tight ${INTERACTIVE_TITLE_CLASSES}`}>
                   +{item.phone}
                 </span>
                 {getStatusBadge(item.status)}
@@ -299,13 +317,7 @@ export function MultiBranchOutboxTable({
                   )}
                 </div>
 
-                <button
-                  onClick={() => setSelectedItem(item)}
-                  className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-neutral-700 shadow-xs hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 flex-shrink-0 active:scale-95 transition"
-                >
-                  <IconEye className="h-3 w-3 text-neutral-400" />
-                  {getActionLabel(item.type)}
-                </button>
+                <RowChevronHint showLabel={false} size={18} />
               </div>
 
               {/* Row 3: Timestamp & Retry (bila gagal) */}
@@ -326,7 +338,11 @@ export function MultiBranchOutboxTable({
                   <div className="flex items-center gap-1.5">
                     {onCancel && (
                       <button
-                        onClick={() => setCancelConfirmTarget(item)}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCancelConfirmTarget(item);
+                        }}
                         disabled={cancellingId === item.id}
                         className="inline-flex items-center gap-0.5 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-neutral-700 disabled:opacity-50 active:scale-95 transition"
                       >
@@ -335,7 +351,11 @@ export function MultiBranchOutboxTable({
                       </button>
                     )}
                     <button
-                      onClick={() => handleRetry(item.id)}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRetry(item.id);
+                      }}
                       disabled={retryingId === item.id}
                       className="inline-flex items-center gap-1 rounded bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs hover:bg-brand-700 disabled:opacity-50 active:scale-95 transition"
                     >
@@ -379,7 +399,16 @@ export function MultiBranchOutboxTable({
               </tr>
             ) : (
               items.map((item) => (
-                <tr key={item.id} className="hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40 transition">
+                <tr
+                  key={item.id}
+                  tabIndex={0}
+                  onClick={(e) => {
+                    if (shouldIgnoreRowActivation(e)) return;
+                    setSelectedItem(item);
+                  }}
+                  onKeyDown={getInteractiveRowKeyDown(() => setSelectedItem(item))}
+                  className={INTERACTIVE_ROW_CLASSES}
+                >
                   <td className="px-4 py-3 text-neutral-500 dark:text-neutral-400 whitespace-nowrap font-mono text-xs">
                     {new Date(item.created_at).toLocaleDateString('id-ID', {
                       day: '2-digit',
@@ -397,7 +426,7 @@ export function MultiBranchOutboxTable({
                       {item.gudang?.nama || 'Pusat / Global'}
                     </span>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                  <td className={`px-4 py-3 font-mono text-xs text-neutral-700 dark:text-neutral-300 whitespace-nowrap ${INTERACTIVE_TITLE_CLASSES}`}>
                     +{item.phone}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
@@ -421,21 +450,16 @@ export function MultiBranchOutboxTable({
                     )}
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => setSelectedItem(item)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs font-semibold text-neutral-700 shadow-sm hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
-                        title={`Lihat ${getActionLabel(item.type).toLowerCase()}`}
-                      >
-                        <IconEye className="h-3.5 w-3.5" />
-                        {getActionLabel(item.type)}
-                      </button>
-
+                    <div className="flex items-center justify-end gap-2">
                       {item.status === 'failed' && (
                         <>
                           {onCancel && (
                             <button
-                              onClick={() => setCancelConfirmTarget(item)}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCancelConfirmTarget(item);
+                              }}
                               disabled={cancellingId === item.id}
                               className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white px-2.5 py-1 text-xs font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 shadow-xs hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-neutral-700 disabled:opacity-50 transition"
                               title="Batalkan pengiriman pesan ini"
@@ -445,7 +469,11 @@ export function MultiBranchOutboxTable({
                             </button>
                           )}
                           <button
-                            onClick={() => handleRetry(item.id)}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRetry(item.id);
+                            }}
                             disabled={retryingId === item.id}
                             className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white shadow-xs hover:bg-brand-700 disabled:opacity-50 transition"
                             title="Kirim ulang pesan gagal"
@@ -455,6 +483,7 @@ export function MultiBranchOutboxTable({
                           </button>
                         </>
                       )}
+                      <RowChevronHint label="Detail" showLabel={item.status !== 'failed'} />
                     </div>
                   </td>
                 </tr>

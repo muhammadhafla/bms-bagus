@@ -9,13 +9,24 @@ import {
   IconUserPlus,
   IconSearch,
   IconX,
-  IconChevronRight,
   IconArrowDown,
   IconBuildingWarehouse,
   IconShield,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { AmbientLayout, ModernPagination, FilterButton, PageLoadingSpinner, Spinner } from '@/components/ui';
+import {
+  AmbientLayout,
+  ModernPagination,
+  FilterButton,
+  PageLoadingSpinner,
+  Spinner,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { useRouter } from 'next/navigation';
 import CreateUserModal from './CreateUserModal';
 import EditUserModal from './EditUserModal';
@@ -323,31 +334,37 @@ export default function UsersPage() {
               ) : (
                 pagedUsers.map((u) => {
                   const userRoles = u.roles && u.roles.length > 0 ? u.roles : ['staff_gudang'];
+                  const openEdit = () =>
+                    setEditUserModal({
+                      isOpen: true,
+                      userId: u.id,
+                      userName: u.nama,
+                      initialUsername: u.username,
+                      userRoles: u.roles || [],
+                      defaultGudangId: u.default_gudang_id,
+                    });
                   return (
                     <div
                       key={u.id}
-                      className="hover:border-brand-500/30 group flex cursor-pointer flex-col gap-3 rounded-2xl border border-neutral-200/50 bg-white/50 p-3 shadow-sm backdrop-blur-md transition-all active:scale-[0.98] sm:p-4 dark:border-neutral-800/50 dark:bg-neutral-950/50"
-                      onClick={() =>
-                        setEditUserModal({
-                          isOpen: true,
-                          userId: u.id,
-                          userName: u.nama,
-                          initialUsername: u.username,
-                          userRoles: u.roles || [],
-                          defaultGudangId: u.default_gudang_id,
-                        })
-                      }
+                      role="button"
+                      tabIndex={0}
+                      className={`flex flex-col gap-3 rounded-2xl border border-neutral-200/50 bg-white/50 p-3 shadow-sm backdrop-blur-md sm:p-4 dark:border-neutral-800/50 dark:bg-neutral-950/50 ${INTERACTIVE_CARD_CLASSES}`}
+                      onClick={(e) => {
+                        if (shouldIgnoreRowActivation(e)) return;
+                        openEdit();
+                      }}
+                      onKeyDown={getInteractiveRowKeyDown(openEdit)}
                     >
                       <div className="flex items-start justify-between">
                         <div>
-                          <div className="group-hover:text-brand-600 dark:group-hover:text-brand-400 mb-1 text-base leading-tight font-bold text-neutral-900 transition-colors dark:text-white">
+                          <div className={`mb-1 text-base leading-tight font-bold text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
                             {u.nama}
                           </div>
                           <div className="font-mono text-xs text-neutral-500 dark:text-neutral-400">
                             {u.email} {u.username ? `• @${u.username}` : ''}
                           </div>
                         </div>
-                        <IconChevronRight className="group-hover:text-brand-500 mt-1 h-5 w-5 text-neutral-400 transition-colors" />
+                        <RowChevronHint showLabel={false} size={20} className="mt-1" />
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -399,7 +416,7 @@ export default function UsersPage() {
                     <th className="px-5 py-4 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                       Terakhir Login
                     </th>
-                    <th className="px-5 py-4 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+                    <th className="w-28 px-5 py-4 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                       Aksi
                     </th>
                   </tr>
@@ -437,23 +454,28 @@ export default function UsersPage() {
                   ) : (
                     pagedUsers.map((u) => {
                       const userRoles = u.roles && u.roles.length > 0 ? u.roles : ['staff_gudang'];
+                      const openEdit = () =>
+                        setEditUserModal({
+                          isOpen: true,
+                          userId: u.id,
+                          userName: u.nama,
+                          initialUsername: u.username,
+                          userRoles: u.roles || [],
+                          defaultGudangId: u.default_gudang_id,
+                        });
                       return (
                         <tr
                           key={u.id}
-                          className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
-                          onClick={() =>
-                            setEditUserModal({
-                              isOpen: true,
-                              userId: u.id,
-                              userName: u.nama,
-                              initialUsername: u.username,
-                              userRoles: u.roles || [],
-                              defaultGudangId: u.default_gudang_id,
-                            })
-                          }
+                          tabIndex={0}
+                          className={INTERACTIVE_ROW_CLASSES}
+                          onClick={(e) => {
+                            if (shouldIgnoreRowActivation(e)) return;
+                            openEdit();
+                          }}
+                          onKeyDown={getInteractiveRowKeyDown(openEdit)}
                         >
                           <td className="px-5 py-4 font-medium text-neutral-900 dark:text-neutral-100">
-                            <div>{u.nama}</div>
+                            <div className={INTERACTIVE_TITLE_CLASSES}>{u.nama}</div>
                             {u.username && (
                               <div className="text-xs text-neutral-400 dark:text-neutral-500">
                                 @{u.username}
@@ -495,8 +517,8 @@ export default function UsersPage() {
                               ? formatDateWIB(u.last_sign_in_at)
                               : 'Belum pernah login'}
                           </td>
-                          <td className="px-5 py-4 text-center">
-                            <IconChevronRight className="group-hover:text-brand-500 mx-auto h-5 w-5 text-neutral-400 transition-colors" />
+                          <td className="px-5 py-4 text-right">
+                            <RowChevronHint label="Ubah" size={18} />
                           </td>
                         </tr>
                       );

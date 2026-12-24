@@ -4,9 +4,17 @@ import { useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { penjualanApi } from '@/lib/api/penjualan';
 import { formatCurrency, formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
-import { IconSearch, IconEye, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
+import { IconSearch, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { TransactionModal } from '@/components/dashboard/TransactionModal';
-import { ModernPagination } from '@/components/ui';
+import {
+  ModernPagination,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { useRowPrefetch } from '@/hooks/useRowPrefetch';
 import { queryKeys } from '@/lib/queryKeys';
@@ -140,8 +148,14 @@ export function RiwayatPenjualanTab({
   const renderMobileCard = (record: PenjualanRecord, index: number) => (
     <div
       key={record.id}
-      onClick={() => handleViewDetail(record)}
-      className="cursor-pointer rounded-2xl border border-neutral-100 bg-white p-3.5 shadow-sm transition-transform active:scale-[0.98] dark:border-neutral-800 dark:bg-neutral-900"
+      role="button"
+      tabIndex={0}
+      onClick={(e) => {
+        if (shouldIgnoreRowActivation(e)) return;
+        handleViewDetail(record);
+      }}
+      onKeyDown={getInteractiveRowKeyDown(() => handleViewDetail(record))}
+      className={`rounded-2xl border border-neutral-100 bg-white p-3.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 ${INTERACTIVE_CARD_CLASSES}`}
     >
       <div className="mb-3 flex items-start justify-between">
         <div>
@@ -149,7 +163,7 @@ export function RiwayatPenjualanTab({
             {formatDateTime(record.created_at || record.tanggal)}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="font-mono font-medium text-neutral-900 dark:text-white">
+            <p className={`font-mono font-medium text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
               {record.id.slice(0, 8)}...
             </p>
             <span className="bg-accent-teal-100 text-accent-teal-700 dark:bg-accent-teal-900/30 dark:text-accent-teal-400 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold">
@@ -162,8 +176,8 @@ export function RiwayatPenjualanTab({
         </div>
         <div className="flex items-center gap-2">
           {getPaymentMethodBadge(record.payment_method)}
-          <div className="p-1 text-neutral-400 dark:text-neutral-500">
-            <IconChevronRight className="h-5 w-5" />
+          <div className="p-1">
+            <RowChevronHint showLabel={false} size={20} />
           </div>
         </div>
       </div>
@@ -223,7 +237,7 @@ export function RiwayatPenjualanTab({
       <th className="px-5 py-4 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
         Total
       </th>
-      <th className="w-32 px-5 py-4 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+      <th className="w-40 px-5 py-4 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
         Status
       </th>
     </tr>
@@ -232,14 +246,19 @@ export function RiwayatPenjualanTab({
   const renderTableRow = (record: PenjualanRecord, index: number, pageOffset: number) => (
     <tr
       key={record.id}
-      onClick={() => handleViewDetail(record)}
+      tabIndex={0}
+      onClick={(e) => {
+        if (shouldIgnoreRowActivation(e)) return;
+        handleViewDetail(record);
+      }}
+      onKeyDown={getInteractiveRowKeyDown(() => handleViewDetail(record))}
       {...getRowPrefetchProps(record.id)}
-      className="group cursor-pointer transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
+      className={INTERACTIVE_ROW_CLASSES}
     >
       <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
         {pageOffset + index + 1}
       </td>
-      <td className="px-5 py-4 font-mono text-sm font-medium text-neutral-900 dark:text-neutral-100">
+      <td className={`px-5 py-4 font-mono text-sm font-medium text-neutral-900 dark:text-neutral-100 ${INTERACTIVE_TITLE_CLASSES}`}>
         {record.id.slice(0, 8)}...
       </td>
       <td className="px-5 py-4 text-sm">
@@ -275,7 +294,7 @@ export function RiwayatPenjualanTab({
           <span className="bg-accent-teal-100 text-accent-teal-700 dark:bg-accent-teal-900/30 dark:text-accent-teal-400 inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold">
             Selesai
           </span>
-          <IconChevronRight className="group-hover:text-brand-500 h-4 w-4 text-neutral-400 transition-colors" />
+          <RowChevronHint label="Detail" />
         </div>
       </td>
     </tr>

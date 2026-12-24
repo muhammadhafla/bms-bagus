@@ -16,7 +16,6 @@ import {
   IconCircleCheck,
   IconEyeOff,
   IconRefresh,
-  IconChevronRight,
   IconInfoCircle,
 } from '@tabler/icons-react';
 import {
@@ -28,6 +27,8 @@ import {
   Modal,
   PageLoadingSpinner,
   Pagination,
+  RowChevronHint,
+  INTERACTIVE_TITLE_CLASSES,
   TextInput,
   TextareaInput,
 } from '@/components/ui';
@@ -350,10 +351,10 @@ function SupplierContent() {
       sortable: true,
       render: (item: Supplier) => (
         <span
-          className={`font-semibold transition-colors duration-150 ${
+          className={`font-semibold ${
             item.is_active === false
               ? 'text-neutral-500 line-through dark:text-neutral-400'
-              : 'text-neutral-900 group-hover:text-brand-600 group-focus-visible:text-brand-600 dark:text-neutral-100 dark:group-hover:text-brand-400 dark:group-focus-visible:text-brand-400'
+              : `text-neutral-900 dark:text-neutral-100 ${INTERACTIVE_TITLE_CLASSES}`
           }`}
         >
           {item.nama}
@@ -410,16 +411,7 @@ function SupplierContent() {
               year: 'numeric',
             })}
           </span>
-          <span className="inline-flex items-center gap-1 text-neutral-300 transition-colors duration-200 group-hover:text-brand-600 group-focus-visible:text-brand-600 dark:text-neutral-600 dark:group-hover:text-brand-400 dark:group-focus-visible:text-brand-400">
-            <span className="text-xs font-semibold opacity-0 transition-opacity duration-200 select-none group-hover:opacity-100 group-focus-visible:opacity-100">
-              Ubah
-            </span>
-            <IconChevronRight
-              size={16}
-              className="transition-transform duration-200 group-hover:translate-x-1 group-focus-visible:translate-x-1"
-              aria-hidden="true"
-            />
-          </span>
+          <RowChevronHint label="Ubah" />
         </div>
       ),
     },
@@ -595,9 +587,9 @@ function SupplierContent() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div
-                          className={`truncate font-semibold transition-colors duration-150 ${
+                          className={`truncate font-semibold ${
                             active
-                              ? 'text-neutral-900 group-hover:text-brand-600 dark:text-neutral-100 dark:group-hover:text-brand-400'
+                              ? `text-neutral-900 dark:text-neutral-100 ${INTERACTIVE_TITLE_CLASSES}`
                               : 'text-neutral-500 line-through dark:text-neutral-400'
                           }`}
                         >
@@ -611,11 +603,7 @@ function SupplierContent() {
                         <Badge variant={active ? 'success' : 'default'} size="sm" dot>
                           {active ? 'Aktif' : 'Non-aktif'}
                         </Badge>
-                        <IconChevronRight
-                          size={16}
-                          className="text-neutral-400 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-brand-500"
-                          aria-hidden="true"
-                        />
+                        <RowChevronHint showLabel={false} size={16} />
                       </div>
                     </div>
 

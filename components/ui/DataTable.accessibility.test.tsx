@@ -163,4 +163,57 @@ describe('DataTable Accessibility', () => {
       screen.getByRole('region', { name: 'Tabel ringkasan inventaris' }),
     ).toBeInTheDocument();
   });
+
+  it('ignores click and keydown events originating from nested interactive controls', () => {
+    const handleRowClick = vi.fn();
+    const handleButtonClick = vi.fn();
+    const handleCheck = vi.fn();
+    const cols: Column<TestData>[] = [
+      {
+        key: 'check',
+        header: 'Pilih',
+        render: (item) => (
+          <input
+            type="checkbox"
+            aria-label={`Pilih ${item.name}`}
+            onChange={handleCheck}
+          />
+        ),
+      },
+      { key: 'name', header: 'Nama' },
+      {
+        key: 'aksi',
+        header: 'Aksi',
+        render: (item) => (
+          <button type="button" onClick={handleButtonClick}>
+            Hapus {item.name}
+          </button>
+        ),
+      },
+    ];
+
+    render(
+      <DataTable
+        columns={cols}
+        data={data}
+        keyField="id"
+        onRowClick={handleRowClick}
+      />,
+    );
+
+    const checkbox = screen.getByRole('checkbox', { name: 'Pilih Barang A' });
+    fireEvent.click(checkbox);
+    expect(handleCheck).toHaveBeenCalledTimes(1);
+    expect(handleRowClick).not.toHaveBeenCalled();
+
+    const button = screen.getByRole('button', { name: 'Hapus Barang A' });
+    fireEvent.click(button);
+    fireEvent.keyDown(button, { key: 'Enter' });
+    expect(handleButtonClick).toHaveBeenCalledTimes(1);
+    expect(handleRowClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('Barang A'));
+    expect(handleRowClick).toHaveBeenCalledTimes(1);
+    expect(handleRowClick).toHaveBeenCalledWith(data[0]);
+  });
 });

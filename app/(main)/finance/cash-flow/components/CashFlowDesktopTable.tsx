@@ -1,4 +1,12 @@
-import { Badge, ModernPagination } from '@/components/ui';
+import {
+  Badge,
+  ModernPagination,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  STATIC_ROW_HOVER_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { formatDateTimeWIB, formatCurrency } from '@/lib/utils';
 import { getTypeBadge } from './utils';
 
@@ -49,6 +57,7 @@ export function CashFlowDesktopTable({
               <th className="w-40 px-5 py-3 text-right text-xs font-semibold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
                 Nominal
               </th>
+              <th className="w-24 px-3 py-3 text-right" aria-label="Aksi" />
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
@@ -75,23 +84,35 @@ export function CashFlowDesktopTable({
                   <td className="px-5 py-3 text-right">
                     <div className="ml-auto h-4 w-20 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
                   </td>
+                  <td className="px-3 py-3" />
                 </tr>
               ))
             ) : data?.length === 0 ? (
               <tr>
                 <td
-                  colSpan={isAdmin ? 6 : 5}
+                  colSpan={isAdmin ? 7 : 6}
                   className="px-5 py-12 text-center text-neutral-500 dark:text-neutral-400"
                 >
                   Belum ada riwayat arus kas
                 </td>
               </tr>
             ) : (
-              data?.map((item: any) => (
+              data?.map((item: any) => {
+                const isClickable = item.tipe === 'JUAL' && Boolean(item.referensi_id);
+                return (
                 <tr
                   key={item.id}
-                  onClick={() => onRowClick(item)}
-                  className={`transition-colors ${item.tipe === 'JUAL' && item.referensi_id ? 'cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/50' : ''}`}
+                  tabIndex={isClickable ? 0 : undefined}
+                  onClick={
+                    isClickable
+                      ? (e) => {
+                          if (shouldIgnoreRowActivation(e)) return;
+                          onRowClick(item);
+                        }
+                      : undefined
+                  }
+                  onKeyDown={isClickable ? getInteractiveRowKeyDown(() => onRowClick(item)) : undefined}
+                  className={isClickable ? INTERACTIVE_ROW_CLASSES : STATIC_ROW_HOVER_CLASSES}
                 >
                   <td className="px-5 py-3 text-sm text-neutral-700 dark:text-neutral-300">
                     {formatDateTimeWIB(item.created_at)}
@@ -129,8 +150,12 @@ export function CashFlowDesktopTable({
                       ? '-'
                       : `${item.tipe === 'TARIK' || item.tipe === 'RETURN' ? '-' : '+'}${formatCurrency(item.jumlah)}`}
                   </td>
+                  <td className="px-3 py-3 text-right">
+                    {isClickable ? <RowChevronHint label="Detail" /> : null}
+                  </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

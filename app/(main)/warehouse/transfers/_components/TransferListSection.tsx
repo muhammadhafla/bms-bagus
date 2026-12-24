@@ -15,6 +15,9 @@ import {
   Button,
   EmptyState,
   ModernPagination,
+  RowChevronHint,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
 } from '@/components/ui';
 import { TransferStok } from '@/types/warehouse';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
@@ -144,6 +147,7 @@ export function TransferListSection({
                 aria-label={`Batalkan Dokumen Transfer ${row.nomor_transfer}`}
               />
             )}
+            <RowChevronHint label="Detail" showLabel={false} className="ml-auto" />
           </div>
         ),
       },
@@ -246,12 +250,12 @@ export function TransferListSection({
                 key={row.id}
                 type="button"
                 onClick={() => onOpenDetail(row)}
-                className="group flex w-full cursor-pointer flex-col gap-2 rounded-2xl border border-neutral-200/60 bg-white p-3.5 text-left shadow-sm transition-all duration-200 hover:bg-neutral-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 active:scale-[0.98] dark:border-neutral-800/60 dark:bg-neutral-900/60 dark:hover:bg-neutral-800/80"
+                className={`flex w-full flex-col gap-2 rounded-2xl border border-neutral-200/60 bg-white p-3.5 text-left shadow-sm dark:border-neutral-800/60 dark:bg-neutral-900/60 ${INTERACTIVE_CARD_CLASSES}`}
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1 pr-2">
                     <div className="mb-1.5 flex items-center gap-2">
-                      <span className="text-sm font-bold text-brand-600 dark:text-brand-400">
+                      <span className={`text-sm font-bold text-brand-600 dark:text-brand-400 ${INTERACTIVE_TITLE_CLASSES}`}>
                         {row.nomor_transfer}
                       </span>
                       {renderTransferStatusBadge(row.status)}
@@ -267,8 +271,8 @@ export function TransferListSection({
                       </span>
                     </div>
                   </div>
-                  <div className="shrink-0 rounded-lg p-1 text-neutral-400 transition-all group-hover:bg-brand-50 group-hover:text-brand-600 dark:group-hover:bg-brand-900/20 dark:group-hover:text-brand-400">
-                    <IconChevronRight size={18} stroke={2.5} />
+                  <div className="shrink-0 rounded-lg p-1">
+                    <RowChevronHint showLabel={false} size={18} />
                   </div>
                 </div>
 

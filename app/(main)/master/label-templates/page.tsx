@@ -3,12 +3,21 @@
 import { useState, useEffect } from 'react';
 import {
   IconPlus,
-  IconEdit,
   IconTrash,
   IconTemplate,
   IconArrowDown,
 } from '@tabler/icons-react';
-import { AmbientLayout, Button, useConfirm } from '@/components/ui';
+import {
+  AmbientLayout,
+  Button,
+  useConfirm,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
 import { AdminOnly } from '@/components/role';
 import dynamic from 'next/dynamic';
@@ -235,7 +244,7 @@ export default function LabelTemplatesPage() {
             <div className="shadow-elevated flex min-h-[400px] flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl dark:border-neutral-800/60 dark:bg-neutral-900/60">
               <div className="flex-1 overflow-x-auto">
                 {/* Desktop Table */}
-                <table className="hidden w-full min-w-[800px] border-collapse text-left md:table">
+                <table className="hidden w-full min-w-[800px] border-separate border-spacing-0 text-left md:table">
                   <thead className="border-b border-neutral-200/50 bg-white/50 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50">
                     <tr>
                       <th className="p-4 font-semibold text-neutral-600 dark:text-neutral-300">
@@ -250,7 +259,7 @@ export default function LabelTemplatesPage() {
                       <th className="p-4 font-semibold text-neutral-600 dark:text-neutral-300">
                         Dibuat Pada
                       </th>
-                      <th className="w-24 p-4 font-semibold text-neutral-600 dark:text-neutral-300">
+                      <th className="w-36 min-w-[140px] p-4 text-right font-semibold text-neutral-600 dark:text-neutral-300">
                         Aksi
                       </th>
                     </tr>
@@ -292,42 +301,46 @@ export default function LabelTemplatesPage() {
                       templates.map((t) => (
                         <tr
                           key={t.id}
-                          className="border-b border-neutral-100 text-sm transition-colors hover:bg-white/50 dark:border-neutral-800/50 dark:hover:bg-neutral-800/30"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            if (shouldIgnoreRowActivation(e)) return;
+                            handleEdit(t);
+                          }}
+                          onKeyDown={getInteractiveRowKeyDown(() => handleEdit(t))}
+                          className={`border-b border-neutral-100 text-sm dark:border-neutral-800/50 ${INTERACTIVE_ROW_CLASSES}`}
                         >
-                          <td className="p-4 font-medium text-neutral-800 dark:text-neutral-200">
+                          <td className={`border-b border-neutral-100 p-4 font-medium text-neutral-800 dark:border-neutral-800/50 dark:text-neutral-200 ${INTERACTIVE_TITLE_CLASSES}`}>
                             {t.name}
                           </td>
-                          <td className="p-4 font-medium text-neutral-600 dark:text-neutral-400">
+                          <td className="border-b border-neutral-100 p-4 font-medium text-neutral-600 dark:border-neutral-800/50 dark:text-neutral-400">
                             {t.language}
                           </td>
-                          <td className="p-4">
+                          <td className="border-b border-neutral-100 p-4 dark:border-neutral-800/50">
                             <span
                               className={`rounded-full px-3 py-1 text-xs font-medium shadow-sm ${t.active ? 'border border-green-200 bg-green-100 text-green-800 dark:border-green-800/50 dark:bg-green-900/30 dark:text-green-400' : 'border border-gray-200 bg-gray-100 text-gray-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300'}`}
                             >
                               {t.active ? 'Aktif' : 'Tidak Aktif'}
                             </span>
                           </td>
-                          <td className="p-4 text-neutral-600 dark:text-neutral-400">
+                          <td className="border-b border-neutral-100 p-4 text-neutral-600 dark:border-neutral-800/50 dark:text-neutral-400">
                             {formatDateWIB(t.created_at)}
                           </td>
-                          <td className="p-4">
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => handleEdit(t)}
-                                className="text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-900/30 rounded-lg p-2 transition-colors"
-                                title="Edit"
-                              >
-                                <IconEdit size={18} />
-                              </button>
+                          <td className="border-b border-neutral-100 p-4 text-right dark:border-neutral-800/50">
+                            <div className="flex items-center justify-end gap-2">
                               <button
                                 type="button"
-                                onClick={() => handleDelete(t.id, t.name)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDelete(t.id, t.name);
+                                }}
                                 disabled={deletingId === t.id}
-                                className="text-accent-rose-600 hover:bg-accent-rose-50 dark:text-accent-rose-400 dark:hover:bg-accent-rose-900/30 rounded-lg p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                                className="text-accent-rose-600 hover:bg-accent-rose-50 dark:text-accent-rose-400 dark:hover:bg-accent-rose-900/30 rounded-lg p-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
                                 title="Hapus"
+                                aria-label={`Hapus template ${t.name}`}
                               >
                                 <IconTrash size={18} />
                               </button>
+                              <RowChevronHint label="Ubah" />
                             </div>
                           </td>
                         </tr>
@@ -367,7 +380,14 @@ export default function LabelTemplatesPage() {
                     templates.map((t) => (
                       <div
                         key={t.id}
-                        className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-neutral-100 bg-white/50 p-3 dark:border-neutral-800/50 dark:bg-neutral-900/30"
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          if (shouldIgnoreRowActivation(e)) return;
+                          handleEdit(t);
+                        }}
+                        onKeyDown={getInteractiveRowKeyDown(() => handleEdit(t))}
+                        className={`relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-neutral-100 bg-white/50 p-3 dark:border-neutral-800/50 dark:bg-neutral-900/30 ${INTERACTIVE_CARD_CLASSES}`}
                       >
                         <div className="absolute top-4 right-4">
                           <span
@@ -378,7 +398,7 @@ export default function LabelTemplatesPage() {
                         </div>
 
                         <div className="pr-20">
-                          <h3 className="mb-1 text-base font-bold text-neutral-900 dark:text-neutral-100">
+                          <h3 className={`mb-1 text-base font-bold text-neutral-900 dark:text-neutral-100 ${INTERACTIVE_TITLE_CLASSES}`}>
                             {t.name}
                           </h3>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-neutral-500 dark:text-neutral-400">
@@ -390,25 +410,21 @@ export default function LabelTemplatesPage() {
                           </div>
                         </div>
 
-                        <div className="mt-1 flex justify-end gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800/50">
+                        <div className="mt-1 flex items-center justify-between gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800/50">
                           <Button
-                            onClick={() => handleEdit(t)}
-                            variant="secondary"
-                            size="sm"
-                            className="text-brand-600 bg-brand-50 hover:bg-brand-100 dark:bg-brand-900/20 dark:text-brand-400 dark:hover:bg-brand-900/40 flex h-auto flex-1 items-center justify-center gap-1.5 rounded-lg border-transparent px-3 py-2 sm:flex-none"
-                          >
-                            <IconEdit size={16} /> Edit
-                          </Button>
-                          <Button
-                            onClick={() => handleDelete(t.id, t.name)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(t.id, t.name);
+                            }}
                             variant="secondary"
                             size="sm"
                             loading={deletingId === t.id}
                             disabled={deletingId === t.id}
-                            className="text-accent-rose-600 bg-accent-rose-50 hover:bg-accent-rose-100 dark:bg-accent-rose-900/20 dark:text-accent-rose-400 dark:hover:bg-accent-rose-900/40 flex h-auto flex-1 items-center justify-center gap-1.5 rounded-lg border-transparent px-3 py-2 sm:flex-none"
+                            className="text-accent-rose-600 bg-accent-rose-50 hover:bg-accent-rose-100 dark:bg-accent-rose-900/20 dark:text-accent-rose-400 dark:hover:bg-accent-rose-900/40 flex h-auto items-center justify-center gap-1.5 rounded-lg border-transparent px-3 py-2"
                           >
                             <IconTrash size={16} /> Hapus
                           </Button>
+                          <RowChevronHint showLabel={false} size={20} />
                         </div>
                       </div>
                     ))

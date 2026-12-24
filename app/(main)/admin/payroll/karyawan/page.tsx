@@ -4,8 +4,19 @@ import { useState, useCallback, useEffect, Suspense } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { karyawanApi, Karyawan } from '@/lib/api/payroll';
-import { Card, DataTable, Button, Modal, TextInput, Badge, PriceInput, type Column } from '@/components/ui';
-import { IconUsers, IconEdit, IconSearch, IconClock, IconWallet, IconChevronRight } from '@tabler/icons-react';
+import {
+  Card,
+  DataTable,
+  Button,
+  Modal,
+  TextInput,
+  Badge,
+  PriceInput,
+  RowChevronHint,
+  INTERACTIVE_TITLE_CLASSES,
+  type Column,
+} from '@/components/ui';
+import { IconUsers, IconSearch, IconClock, IconWallet } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { debounce } from '@/lib/utils';
 import { queryKeys } from '@/lib/queryKeys';
@@ -121,7 +132,15 @@ function AdminKaryawanContent() {
   };
 
   const columns: Column<Karyawan>[] = [
-    { key: 'nama', header: 'Nama', render: (row: Karyawan) => row.profiles?.nama || 'Unknown' },
+    {
+      key: 'nama',
+      header: 'Nama',
+      render: (row: Karyawan) => (
+        <span className={`font-medium ${INTERACTIVE_TITLE_CLASSES}`}>
+          {row.profiles?.nama || 'Unknown'}
+        </span>
+      ),
+    },
     { key: 'email', header: 'Email', render: (row: Karyawan) => row.profiles?.email || '-' },
     { 
       key: 'status', 
@@ -134,20 +153,12 @@ function AdminKaryawanContent() {
     },
     { key: 'jam', header: 'Jam Kerja', render: (row: Karyawan) => `${row.jam_masuk.substring(0,5)} - ${row.jam_pulang.substring(0,5)}` },
     { key: 'gaji', header: 'Gaji Harian', render: (row: Karyawan) => `Rp ${row.gaji_harian.toLocaleString('id-ID')}` },
-    { 
+    {
       key: 'aksi',
-      header: 'Aksi', 
-      render: (row: Karyawan) => (
-        <Button 
-          variant="secondary" 
-          size="sm" 
-          leftIcon={<IconEdit size={16} />}
-          onClick={() => setSelectedUser(row)}
-        >
-          Edit
-        </Button>
-      )
-    }
+      header: 'Aksi',
+      align: 'right',
+      render: () => <RowChevronHint label="Ubah" />,
+    },
   ];
 
   return (
@@ -208,7 +219,7 @@ function AdminKaryawanContent() {
                     <Badge variant={item.status_karyawan === 'aktif' ? 'success' : 'default'}>
                       {item.status_karyawan === 'aktif' ? 'Aktif' : 'Nonaktif'}
                     </Badge>
-                    <IconChevronRight size={18} className="text-neutral-400 shrink-0" />
+                    <RowChevronHint showLabel={false} size={18} />
                   </div>
                 </div>
                 

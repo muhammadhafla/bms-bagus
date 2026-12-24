@@ -88,7 +88,7 @@ export function ItemCart({
             return (
               <tr
                 key={`${item.id}-${index}`}
-                className={`transition-colors ${selectedIndex === index ? 'bg-brand-50/50 dark:bg-brand-900/30' : 'hover:bg-white/50 dark:hover:bg-neutral-800/50'}`}
+                className={`transition-colors motion-reduce:transition-none ${selectedIndex === index ? 'bg-brand-50/50 dark:bg-brand-900/30' : 'hover:bg-neutral-100/75 dark:hover:bg-neutral-800/40'}`}
               >
                 <td className="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400">
                   {index + 1}

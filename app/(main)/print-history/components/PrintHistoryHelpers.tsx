@@ -82,14 +82,14 @@ export const renderItemInfo = (
       }}
       title={clickable && isArrayPayload ? 'Klik untuk melihat rincian' : undefined}
     >
-      <div className="text-base leading-tight font-semibold text-neutral-900 dark:text-white">
+      <div className="text-base leading-tight font-semibold text-neutral-900 transition-colors group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
         {itemName}
       </div>
       <div className="mt-1 flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
         Template: {job.label_templates?.name || '-'}
-        {isArrayPayload && clickable && (
-          <span className="text-brand-600 dark:text-brand-400 inline-flex items-center gap-1 hover:underline">
-            &bull; Lihat Rincian
+        {isArrayPayload && (
+          <span className="text-brand-600 dark:text-brand-400 inline-flex items-center gap-1 font-medium">
+            &bull; Klik baris untuk rincian
           </span>
         )}
       </div>

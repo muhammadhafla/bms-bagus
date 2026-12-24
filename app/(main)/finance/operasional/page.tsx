@@ -13,12 +13,17 @@ import {
   ModernPagination, 
   AmbientLayout,
   useConfirm,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
 } from '@/components/ui';
 import { 
   IconReceipt, 
   IconPlus, 
   IconTrash, 
-  IconChevronRight, 
   IconSearch, 
   IconX 
 } from '@tabler/icons-react';
@@ -259,7 +264,7 @@ export default function PengeluaranOperasionalPage() {
                 <th className="px-5 py-3.5">Keterangan</th>
                 <th className="px-5 py-3.5 text-right">Nominal</th>
                 <th className="px-5 py-3.5">Admin</th>
-                <th className="w-12 px-3 py-3.5 text-center"></th>
+                <th className="w-24 px-4 py-3.5 text-right" aria-label="Aksi"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/80">
@@ -292,8 +297,13 @@ export default function PengeluaranOperasionalPage() {
                 paginatedList.map((item: any) => (
                   <tr
                     key={item.id}
-                    onClick={() => handleOpenEdit(item)}
-                    className="group cursor-pointer hover:bg-neutral-50/80 dark:hover:bg-neutral-800/60 transition-colors"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      if (shouldIgnoreRowActivation(e)) return;
+                      handleOpenEdit(item);
+                    }}
+                    onKeyDown={getInteractiveRowKeyDown(() => handleOpenEdit(item))}
+                    className={INTERACTIVE_ROW_CLASSES}
                   >
                     <td className="px-5 py-3.5 whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">
                       {format(new Date(item.tanggal), 'd MMM yyyy', { locale: localeId })}
@@ -307,7 +317,7 @@ export default function PengeluaranOperasionalPage() {
                         <span className="text-neutral-400">-</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 font-semibold text-neutral-900 dark:text-white">
+                    <td className={`px-5 py-3.5 font-semibold text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
                       {item.kategori}
                     </td>
                     <td className="px-5 py-3.5 text-neutral-600 dark:text-neutral-300 max-w-xs truncate">
@@ -319,10 +329,8 @@ export default function PengeluaranOperasionalPage() {
                     <td className="px-5 py-3.5 whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">
                       {item.profiles?.nama || 'Unknown'}
                     </td>
-                    <td className="px-3 py-3.5 text-center">
-                      <div className="group-hover:text-brand-600 dark:group-hover:text-brand-400 group-hover:bg-brand-50 dark:group-hover:bg-brand-900/20 inline-flex rounded-lg p-1.5 text-neutral-400 transition-all">
-                        <IconChevronRight size={18} stroke={2.5} />
-                      </div>
+                    <td className="px-4 py-3.5 text-right">
+                      <RowChevronHint label="Ubah" size={18} />
                     </td>
                   </tr>
                 ))
@@ -349,13 +357,19 @@ export default function PengeluaranOperasionalPage() {
           paginatedList.map((item: any) => (
             <div
               key={item.id}
-              onClick={() => handleOpenEdit(item)}
-              className="group flex cursor-pointer flex-col gap-1.5 rounded-2xl border border-neutral-200/60 bg-white/70 backdrop-blur-xl p-3 shadow-2xs transition-all duration-200 active:scale-[0.98] hover:bg-neutral-50/90 dark:border-neutral-800/60 dark:bg-neutral-900/60 dark:hover:bg-neutral-800/80"
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                if (shouldIgnoreRowActivation(e)) return;
+                handleOpenEdit(item);
+              }}
+              onKeyDown={getInteractiveRowKeyDown(() => handleOpenEdit(item))}
+              className={`flex flex-col gap-1.5 rounded-2xl border border-neutral-200/60 bg-white/70 backdrop-blur-xl p-3 shadow-2xs dark:border-neutral-800/60 dark:bg-neutral-900/60 ${INTERACTIVE_CARD_CLASSES}`}
             >
               {/* Top Row: Category + Warehouse chip, and Chevron right */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0 pr-2">
-                  <span className="font-semibold text-sm leading-tight text-neutral-900 dark:text-white truncate">
+                  <span className={`font-semibold text-sm leading-tight text-neutral-900 dark:text-white truncate ${INTERACTIVE_TITLE_CLASSES}`}>
                     {item.kategori}
                   </span>
                   {item.gudang?.nama && (
@@ -364,8 +378,8 @@ export default function PengeluaranOperasionalPage() {
                     </span>
                   )}
                 </div>
-                <div className="group-hover:text-brand-600 dark:group-hover:text-brand-400 group-hover:bg-brand-50 dark:group-hover:bg-brand-900/20 -mr-1 shrink-0 rounded-lg p-1 text-neutral-400 transition-all">
-                  <IconChevronRight size={18} stroke={2.5} />
+                <div className="-mr-1 shrink-0 rounded-lg p-1">
+                  <RowChevronHint showLabel={false} size={18} />
                 </div>
               </div>
 

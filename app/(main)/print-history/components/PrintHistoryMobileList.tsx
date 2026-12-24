@@ -1,7 +1,13 @@
 import { PrintJob } from '../types';
 import { renderStatusBadge, renderItemInfo, isCancellablePrintStatus } from './PrintHistoryHelpers';
 import { formatDateTimeWIB } from '@/lib/utils';
-import { Button } from '@/components/ui';
+import {
+  Button,
+  RowChevronHint,
+  INTERACTIVE_CARD_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { IconPrinter, IconRefreshDot, IconCopy, IconBan } from '@tabler/icons-react';
 import { toast } from 'sonner';
 
@@ -69,10 +75,25 @@ export function PrintHistoryMobileList({
 
   return (
     <div className="block flex-1 space-y-4 p-4 md:hidden">
-      {jobs.map((job) => (
+      {jobs.map((job) => {
+        const isExpandable = Array.isArray(job.payload_json);
+        return (
         <div
           key={job.id}
-          className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-neutral-100 bg-white/50 p-3 shadow-sm backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50"
+          role={isExpandable ? 'button' : undefined}
+          tabIndex={isExpandable ? 0 : undefined}
+          onClick={
+            isExpandable
+              ? (e) => {
+                  if (shouldIgnoreRowActivation(e)) return;
+                  onOpenDetail(job);
+                }
+              : undefined
+          }
+          onKeyDown={isExpandable ? getInteractiveRowKeyDown(() => onOpenDetail(job)) : undefined}
+          className={`relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-neutral-100 bg-white/50 p-3 shadow-sm backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50 ${
+            isExpandable ? INTERACTIVE_CARD_CLASSES : ''
+          }`}
         >
           <div className="flex items-start justify-between">
             <div className="flex flex-col">
@@ -85,10 +106,13 @@ export function PrintHistoryMobileList({
                 </span>
               )}
             </div>
-            {renderStatusBadge(job.status)}
+            <div className="flex items-center gap-1.5">
+              {renderStatusBadge(job.status)}
+              {isExpandable && <RowChevronHint showLabel={false} size={18} />}
+            </div>
           </div>
 
-          {renderItemInfo(job, true, onOpenDetail)}
+          {renderItemInfo(job, false)}
 
           <div className="mt-2 flex items-center justify-between border-t border-neutral-100 pt-3 dark:border-neutral-800/50">
             <div className="flex flex-col gap-0.5 font-mono text-[10px] text-neutral-400">
@@ -130,7 +154,10 @@ export function PrintHistoryMobileList({
                 size="sm"
                 variant="secondary"
                 className="h-8 rounded-lg border-rose-200 bg-rose-50 px-3 text-xs whitespace-nowrap text-rose-700 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
-                onClick={(e) => onPromptCancel(job, e)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPromptCancel(job, e);
+                }}
               >
                 <IconBan className="mr-1 h-3.5 w-3.5" /> Batalkan
               </Button>
@@ -139,14 +166,18 @@ export function PrintHistoryMobileList({
                 size="sm"
                 variant="secondary"
                 className="h-8 rounded-lg px-3 text-xs"
-                onClick={(e) => onPromptRetry(job, e)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPromptRetry(job, e);
+                }}
               >
                 <IconRefreshDot className="mr-1 h-3.5 w-3.5" /> Cetak Ulang
               </Button>
             )}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -9,11 +9,9 @@ import { gudangApi } from '@/lib/api/warehouse';
 import { Gudang } from '@/types/warehouse';
 import {
   IconPlus,
-  IconEye,
   IconTrash,
   IconClipboardCheck,
   IconSearch,
-  IconChevronRight,
   IconArrowDown,
   IconBuildingWarehouse,
   IconCalendar,
@@ -23,7 +21,23 @@ import {
 import dynamic from 'next/dynamic';
 
 const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ssr: false });
-import { Breadcrumb, Button, Badge, AmbientLayout, ModernPagination, Modal, SelectInput, TextInput, Tabs, ConfirmDialog } from '@/components/ui';
+import {
+  Breadcrumb,
+  Button,
+  Badge,
+  AmbientLayout,
+  ModernPagination,
+  Modal,
+  SelectInput,
+  TextInput,
+  Tabs,
+  ConfirmDialog,
+  RowChevronHint,
+  INTERACTIVE_LINK_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { toast } from 'sonner';
 import { API_ERROR_MESSAGES, UI_MESSAGES, STOCK_OPNAME_MESSAGES } from '@/lib/constants';
 import { formatDateWIB } from '@/lib/utils';
@@ -338,12 +352,12 @@ export default function StockOpnameListPage() {
                     <Link
                       key={opname.id}
                       href={`/inventory/stock-opname/${opname.id}`}
-                      className="block rounded-2xl border border-neutral-200/50 bg-white/50 p-3 shadow-sm transition-colors hover:bg-white active:scale-[0.98] dark:border-neutral-800/50 dark:bg-neutral-950/50 dark:hover:bg-neutral-900"
+                      className={`block rounded-2xl border border-neutral-200/50 bg-white/50 p-3 shadow-sm dark:border-neutral-800/50 dark:bg-neutral-950/50 dark:hover:bg-neutral-900 ${INTERACTIVE_CARD_CLASSES}`}
                     >
                       <div className="mb-2 flex items-start justify-between">
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-base font-bold text-neutral-900 dark:text-white">
+                            <span className={`text-base font-bold text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
                               {formatDateWIB(opname.opname_date)}
                             </span>
                           </div>
@@ -387,17 +401,20 @@ export default function StockOpnameListPage() {
                         <div className="flex items-center gap-1">
                           {opname.status === 'draft' && (
                             <button
+                              type="button"
+                              aria-label="Hapus draft opname"
+                              title="Hapus Draft"
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
                                 handleDelete(opname.id);
                               }}
-                              className="btn-press mr-1 rounded-xl p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
+                              className="btn-press mr-1 rounded-xl p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-500 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
                             >
                               <IconTrash className="h-5 w-5" />
                             </button>
                           )}
-                          <IconChevronRight className="h-5 w-5 text-neutral-400" />
+                          <RowChevronHint showLabel={false} size={20} />
                         </div>
                       </div>
                     </Link>
@@ -424,7 +441,7 @@ export default function StockOpnameListPage() {
                         <th className="px-5 py-4 text-left text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                           Dibuat Oleh
                         </th>
-                        <th className="w-24 px-5 py-4 text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+                        <th className="w-36 min-w-[140px] px-5 py-4 text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                           Aksi
                         </th>
                       </tr>
@@ -433,13 +450,22 @@ export default function StockOpnameListPage() {
                       {opnames.map((opname, index) => (
                         <tr
                           key={opname.id}
-                          className="transition-colors hover:bg-white/50 dark:hover:bg-neutral-800/50"
+                          onClick={(e) => {
+                            if (shouldIgnoreRowActivation(e)) return;
+                            router.push(`/inventory/stock-opname/${opname.id}`);
+                          }}
+                          className={INTERACTIVE_LINK_ROW_CLASSES}
                         >
                           <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
                             {index + 1}
                           </td>
                           <td className="px-5 py-4 text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                            {formatDateWIB(opname.opname_date)}
+                            <Link
+                              href={`/inventory/stock-opname/${opname.id}`}
+                              className={`rounded focus-visible:outline-none ${INTERACTIVE_TITLE_CLASSES}`}
+                            >
+                              {formatDateWIB(opname.opname_date)}
+                            </Link>
                           </td>
                           <td className="px-5 py-4 text-sm">
                             <div className="flex items-center gap-2">
@@ -462,26 +488,25 @@ export default function StockOpnameListPage() {
                           <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
                             {opname.profiles?.nama || opname.created_by || '-'}
                           </td>
-                          <td className="px-5 py-4 text-center">
-                            <div className="flex items-center justify-center gap-2">
-                              <Link
-                                href={`/inventory/stock-opname/${opname.id}`}
-                                className="text-brand-600 hover:text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:text-brand-300 dark:hover:bg-brand-900/30 btn-press rounded-xl p-2 transition-colors"
-                                title="Lihat Detail"
-                              >
-                                <IconEye className="h-5 w-5" />
-                              </Link>
+                          <td className="px-5 py-4 text-right">
+                            <div className="flex items-center justify-end gap-2">
                               {opname.status === 'draft' ? (
                                 <button
-                                  onClick={() => handleDelete(opname.id)}
-                                  className="btn-press rounded-xl p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDelete(opname.id);
+                                  }}
+                                  className="btn-press rounded-xl p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-500 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
                                   title="Hapus Draft"
+                                  aria-label="Hapus draft opname"
                                 >
                                   <IconTrash className="h-5 w-5" />
                                 </button>
                               ) : (
-                                <div className="w-9" />
+                                <div className="w-9 shrink-0" aria-hidden="true" />
                               )}
+                              <RowChevronHint label="Detail" />
                             </div>
                           </td>
                         </tr>

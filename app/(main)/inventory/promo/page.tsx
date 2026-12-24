@@ -18,7 +18,20 @@ import {
 } from '@tabler/icons-react';
 import { AdminOnly } from '@/components/role';
 import { toast } from 'sonner';
-import { AmbientLayout, Button, Badge, Modal, FilterButton, SelectInput } from '@/components/ui';
+import {
+  AmbientLayout,
+  Button,
+  Badge,
+  Modal,
+  FilterButton,
+  SelectInput,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { ResponsivePanel } from '@/components/ui/ResponsivePanel';
 import TextInput from '@/components/ui/TextInput';
 import { PromoPrintDialog } from '@/components/promo/PromoPrintDialog';
@@ -270,7 +283,7 @@ export default function PromoListPage() {
 
             <div className="flex flex-1 flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
               <div className="min-h-[300px] flex-1 overflow-auto">
-                <table className="hidden w-full border-collapse text-left lg:table">
+                <table className="hidden w-full border-separate border-spacing-0 text-left lg:table">
                   <thead>
                     <tr className="border-b border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950/50">
                       <th className="px-5 py-4 text-xs font-bold tracking-wider whitespace-nowrap text-neutral-500 uppercase dark:text-neutral-400">
@@ -288,7 +301,7 @@ export default function PromoListPage() {
                       <th className="px-5 py-4 text-xs font-bold tracking-wider whitespace-nowrap text-neutral-500 uppercase dark:text-neutral-400">
                         Jadwal Selesai
                       </th>
-                      <th className="w-16 px-5 py-4 text-right text-xs font-bold tracking-wider whitespace-nowrap text-neutral-500 uppercase dark:text-neutral-400">
+                      <th className="w-24 px-5 py-4 text-right text-xs font-bold tracking-wider whitespace-nowrap text-neutral-500 uppercase dark:text-neutral-400">
                         Aksi
                       </th>
                     </tr>
@@ -346,11 +359,18 @@ export default function PromoListPage() {
                         return (
                           <tr
                             key={promo.id}
-                            onClick={() => router.push(`/inventory/promo/${promo.id}`)}
-                            className="group cursor-pointer transition-colors hover:bg-neutral-50/50 dark:hover:bg-neutral-800/50"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              if (shouldIgnoreRowActivation(e)) return;
+                              router.push(`/inventory/promo/${promo.id}`);
+                            }}
+                            onKeyDown={getInteractiveRowKeyDown(() =>
+                              router.push(`/inventory/promo/${promo.id}`),
+                            )}
+                            className={INTERACTIVE_ROW_CLASSES}
                           >
                             <td className="px-5 py-4">
-                              <div className="font-bold text-neutral-900 dark:text-neutral-100">
+                              <div className={`font-bold text-neutral-900 dark:text-neutral-100 ${INTERACTIVE_TITLE_CLASSES}`}>
                                 {promo.nama}
                               </div>
                             </td>
@@ -392,6 +412,7 @@ export default function PromoListPage() {
                               className="relative px-5 py-4 text-right"
                               onClick={(e) => e.stopPropagation()}
                             >
+                              <div className="inline-flex items-center justify-end gap-1">
                               <button
                                 type="button"
                                 aria-label={`Aksi untuk ${promo.nama}`}
@@ -410,6 +431,8 @@ export default function PromoListPage() {
                                   <IconDotsVertical size={18} stroke={1.75} aria-hidden="true" />
                                 )}
                               </button>
+                              <RowChevronHint label="Ubah" showLabel={false} />
+                              </div>
                               {isMenuOpen && (
                                 <div
                                   role="menu"
@@ -482,12 +505,20 @@ export default function PromoListPage() {
                       return (
                         <div
                           key={`${promo.id}-mobile`}
-                          onClick={() => router.push(`/inventory/promo/${promo.id}`)}
-                          className="hover:border-brand-300 dark:hover:border-brand-700 relative flex cursor-pointer flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm transition-colors dark:border-neutral-800 dark:bg-neutral-900"
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            if (shouldIgnoreRowActivation(e)) return;
+                            router.push(`/inventory/promo/${promo.id}`);
+                          }}
+                          onKeyDown={getInteractiveRowKeyDown(() =>
+                            router.push(`/inventory/promo/${promo.id}`),
+                          )}
+                          className={`relative flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 ${INTERACTIVE_CARD_CLASSES}`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
-                              <div className="text-base leading-tight font-bold text-neutral-900 dark:text-white">
+                              <div className={`text-base leading-tight font-bold text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
                                 {promo.nama}
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">

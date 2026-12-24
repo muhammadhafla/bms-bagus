@@ -14,11 +14,22 @@ import {
   IconArrowDown,
 } from '@tabler/icons-react';
 import { AdminOnly } from '@/components/role';
+import { useIsAdmin } from '@/lib/auth';
 import dynamic from 'next/dynamic';
 
 const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ssr: false });
 import { toast } from 'sonner';
-import { AmbientLayout, ConfirmDialog, Spinner } from '@/components/ui';
+import {
+  AmbientLayout,
+  ConfirmDialog,
+  Spinner,
+  RowChevronHint,
+  INTERACTIVE_LIST_ITEM_CLASSES,
+  STATIC_ROW_HOVER_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { kategoriApi, Kategori } from '@/lib/api';
 import TextInput from '@/components/ui/TextInput';
 import Button from '@/components/ui/Button';
@@ -29,6 +40,7 @@ import { formatDateWIB } from '@/lib/utils';
 
 export default function KategoriPage() {
   const queryClient = useQueryClient();
+  const isAdmin = useIsAdmin();
   const [kategoris, setKategoris] = useState<Kategori[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -223,14 +235,14 @@ export default function KategoriPage() {
           >
             <div className="custom-scrollbar h-full overflow-y-auto">
               {/* Desktop Header */}
-              <div className="sticky top-0 z-10 hidden grid-cols-[1fr_200px_100px] gap-4 border-b border-neutral-200/50 bg-white/50 p-4 backdrop-blur-md md:grid dark:border-neutral-800/50 dark:bg-neutral-950/50">
+              <div className="sticky top-0 z-10 hidden grid-cols-[1fr_200px_130px] gap-4 border-b border-neutral-200/50 bg-white/50 p-4 backdrop-blur-md md:grid dark:border-neutral-800/50 dark:bg-neutral-950/50">
                 <div className="text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                   Nama Kategori
                 </div>
                 <div className="text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                   Dibuat Pada
                 </div>
-                <div className="text-center text-sm font-semibold text-neutral-600 dark:text-neutral-400">
+                <div className="text-right text-sm font-semibold text-neutral-600 dark:text-neutral-400">
                   Aksi
                 </div>
               </div>
@@ -241,11 +253,11 @@ export default function KategoriPage() {
                   [...Array(3)].map((_, i) => (
                     <div
                       key={i}
-                      className="grid items-center gap-4 p-4 md:grid-cols-[1fr_200px_100px]"
+                      className="grid items-center gap-4 p-4 md:grid-cols-[1fr_200px_130px]"
                     >
                       <div className="h-5 w-32 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
                       <div className="hidden h-5 w-24 animate-pulse rounded bg-neutral-200 md:block dark:bg-neutral-700" />
-                      <div className="mx-auto hidden h-8 w-20 animate-pulse rounded bg-neutral-200 md:block dark:bg-neutral-700" />
+                      <div className="ml-auto hidden h-8 w-20 animate-pulse rounded bg-neutral-200 md:block dark:bg-neutral-700" />
                     </div>
                   ))
                 ) : filteredKategoris.length === 0 ? (
@@ -256,10 +268,23 @@ export default function KategoriPage() {
                   filteredKategoris.map((kategori) => (
                     <div
                       key={kategori.id}
-                      className="flex items-start gap-3 p-4 transition-colors hover:bg-white/50 md:grid md:grid-cols-[1fr_200px_100px] md:items-center md:gap-4 dark:hover:bg-neutral-800/50"
+                      role={isAdmin ? 'button' : undefined}
+                      tabIndex={isAdmin ? 0 : undefined}
+                      onClick={
+                        isAdmin
+                          ? (e) => {
+                              if (shouldIgnoreRowActivation(e)) return;
+                              handleOpenModal(kategori);
+                            }
+                          : undefined
+                      }
+                      onKeyDown={isAdmin ? getInteractiveRowKeyDown(() => handleOpenModal(kategori)) : undefined}
+                      className={`flex items-start gap-3 p-4 md:grid md:grid-cols-[1fr_200px_130px] md:items-center md:gap-4 ${
+                        isAdmin ? INTERACTIVE_LIST_ITEM_CLASSES : STATIC_ROW_HOVER_CLASSES
+                      }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium text-neutral-900 dark:text-neutral-100">
+                        <div className={`truncate font-medium text-neutral-900 dark:text-neutral-100 ${isAdmin ? INTERACTIVE_TITLE_CLASSES : ''}`}>
                           {kategori.nama}
                         </div>
                         {/* Mobile Date */}
@@ -274,10 +299,11 @@ export default function KategoriPage() {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex shrink-0 items-center md:justify-center">
+                      <div className="flex shrink-0 items-center gap-1.5 md:justify-end">
                         <AdminOnly>
                           <div className="relative">
                             <button
+                              type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (e.nativeEvent) {
@@ -285,8 +311,9 @@ export default function KategoriPage() {
                                 }
                                 setOpenActionId(openActionId === kategori.id ? null : kategori.id);
                               }}
-                              className="btn-press -m-2 rounded-xl p-2 text-neutral-600 transition-colors hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800/50"
+                              className="btn-press -m-1 rounded-xl p-2 text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-neutral-400 dark:hover:bg-neutral-800/50"
                               title="Opsi"
+                              aria-label={`Opsi untuk ${kategori.nama}`}
                             >
                               <IconDotsVertical className="h-5 w-5" />
                             </button>
@@ -294,7 +321,9 @@ export default function KategoriPage() {
                             {openActionId === kategori.id && (
                               <div className="animate-fade-in-up absolute top-full right-0 z-50 mt-2 min-w-[140px] rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
                                 <button
-                                  onClick={() => {
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
                                     handleOpenModal(kategori);
                                     setOpenActionId(null);
                                   }}
@@ -303,7 +332,9 @@ export default function KategoriPage() {
                                   <IconEdit className="h-4 w-4" /> Edit
                                 </button>
                                 <button
-                                  onClick={() => {
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
                                     setDeleteConfirm({
                                       isOpen: true,
                                       id: kategori.id,
@@ -318,6 +349,7 @@ export default function KategoriPage() {
                               </div>
                             )}
                           </div>
+                          <RowChevronHint label="Ubah" />
                         </AdminOnly>
                       </div>
                     </div>

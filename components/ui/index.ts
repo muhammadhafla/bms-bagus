@@ -71,4 +71,17 @@ export {
 } from './PageLoadingSpinner';
 export * from './HorizontalScrollArea';
 export * from './CommandPalette';
+export {
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  INTERACTIVE_LINK_ROW_CLASSES,
+  INTERACTIVE_LIST_ITEM_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  STATIC_ROW_HOVER_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  INTERACTIVE_CHEVRON_CLASSES,
+  shouldIgnoreRowActivation,
+  getInteractiveRowKeyDown,
+  type RowChevronHintProps,
+} from './RowInteractive';
 

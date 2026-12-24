@@ -4,10 +4,18 @@ import { useState, useEffect, useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { IconSettings, IconChevronRight, IconShieldLock, IconArrowDown } from '@tabler/icons-react';
+import { IconSettings, IconShieldLock, IconArrowDown } from '@tabler/icons-react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
-import { AmbientLayout, PageLoadingSpinner, Spinner } from '@/components/ui';
+import {
+  AmbientLayout,
+  PageLoadingSpinner,
+  Spinner,
+  RowChevronHint,
+  INTERACTIVE_CARD_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { useRouter } from 'next/navigation';
 import { AdminOnly } from '@/components/role';
 import EditTierModal from './EditTierModal';
@@ -178,8 +186,16 @@ export default function MemberTiersPage() {
                   : tiers.map((tier) => (
                       <div
                         key={tier.id}
-                        className="hover:border-brand-500/30 group flex cursor-pointer flex-col rounded-2xl border border-neutral-200/50 bg-white/50 p-6 shadow-sm transition-all hover:shadow-md active:scale-[0.98] dark:border-neutral-800/50 dark:bg-neutral-950/50"
-                        onClick={() => setEditTierModal({ isOpen: true, tier })}
+                        role="button"
+                        tabIndex={0}
+                        className={`flex flex-col rounded-2xl border border-neutral-200/50 bg-white/50 p-6 shadow-sm dark:border-neutral-800/50 dark:bg-neutral-950/50 ${INTERACTIVE_CARD_CLASSES}`}
+                        onClick={(e) => {
+                          if (shouldIgnoreRowActivation(e)) return;
+                          setEditTierModal({ isOpen: true, tier });
+                        }}
+                        onKeyDown={getInteractiveRowKeyDown(() =>
+                          setEditTierModal({ isOpen: true, tier }),
+                        )}
                       >
                         <div className="mb-6 flex items-start justify-between">
                           <h3
@@ -193,7 +209,7 @@ export default function MemberTiersPage() {
                           >
                             {tier.name}
                           </h3>
-                          <IconChevronRight className="group-hover:text-brand-500 h-6 w-6 text-neutral-400 transition-colors" />
+                          <RowChevronHint showLabel={false} size={22} />
                         </div>
 
                         <div className="flex-1 space-y-4">

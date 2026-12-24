@@ -1,7 +1,14 @@
 import { PrintJob } from '../types';
 import { renderStatusBadge, renderItemInfo, isCancellablePrintStatus } from './PrintHistoryHelpers';
 import { formatDateTimeWIB } from '@/lib/utils';
-import { Button } from '@/components/ui';
+import {
+  Button,
+  RowChevronHint,
+  INTERACTIVE_ROW_CLASSES,
+  STATIC_ROW_HOVER_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { IconPrinter, IconRefreshDot, IconCopy, IconBan } from '@tabler/icons-react';
 import { toast } from 'sonner';
 
@@ -24,7 +31,7 @@ export function PrintHistoryTable({
 }: Props) {
   return (
     <div className="hidden flex-1 overflow-x-auto md:block">
-      <table className="w-full min-w-[800px] border-collapse text-left">
+      <table className="w-full min-w-[800px] border-separate border-spacing-0 text-left">
         <thead className="border-b border-neutral-200/50 bg-white/50 backdrop-blur-md dark:border-neutral-800/50 dark:bg-neutral-950/50">
           <tr>
             <th className="p-4 font-semibold text-neutral-600 dark:text-neutral-300">ID Job</th>
@@ -33,7 +40,7 @@ export function PrintHistoryTable({
             <th className="p-4 font-semibold text-neutral-600 dark:text-neutral-300">Status</th>
             <th className="p-4 font-semibold text-neutral-600 dark:text-neutral-300">Waktu Buat</th>
             <th className="p-4 font-semibold text-neutral-600 dark:text-neutral-300">Waktu Selesai</th>
-            <th className="w-28 p-4 font-semibold text-neutral-600 dark:text-neutral-300">Aksi</th>
+            <th className="w-36 min-w-[140px] p-4 font-semibold text-neutral-600 dark:text-neutral-300">Aksi</th>
           </tr>
         </thead>
         <tbody>
@@ -72,28 +79,44 @@ export function PrintHistoryTable({
               </td>
             </tr>
           ) : (
-            jobs.map((job) => (
+            jobs.map((job) => {
+              const isExpandable = Array.isArray(job.payload_json);
+              return (
               <tr
                 key={job.id}
-                className="border-b border-neutral-100 text-sm transition-colors hover:bg-white/50 dark:border-neutral-800/50 dark:hover:bg-neutral-800/30"
+                tabIndex={isExpandable ? 0 : undefined}
+                onClick={
+                  isExpandable
+                    ? (e) => {
+                        if (shouldIgnoreRowActivation(e)) return;
+                        onOpenDetail(job);
+                      }
+                    : undefined
+                }
+                onKeyDown={isExpandable ? getInteractiveRowKeyDown(() => onOpenDetail(job)) : undefined}
+                className={`border-b border-neutral-100 text-sm dark:border-neutral-800/50 ${
+                  isExpandable ? INTERACTIVE_ROW_CLASSES : STATIC_ROW_HOVER_CLASSES
+                }`}
               >
-                <td className="p-4">
-                  <div className="group flex items-center gap-1.5 font-mono text-xs text-neutral-500 dark:text-neutral-400">
+                <td className="border-b border-neutral-100 p-4 dark:border-neutral-800/50">
+                  <div className="flex items-center gap-1.5 font-mono text-xs text-neutral-500 dark:text-neutral-400">
                     {job.id.substring(0, 8)}...
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         navigator.clipboard.writeText(job.id);
                         toast.success('ID Job disalin');
                       }}
-                      className="opacity-0 transition-opacity group-hover:opacity-100 hover:text-neutral-800 dark:hover:text-neutral-200"
+                      className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-neutral-800 dark:hover:text-neutral-200"
                       title="Salin ID penuh"
+                      aria-label="Salin ID penuh"
                     >
                       <IconCopy size={14} />
                     </button>
                   </div>
                 </td>
-                <td className="p-4">
+                <td className="border-b border-neutral-100 p-4 dark:border-neutral-800/50">
                   {job.gudang ? (
                     <div className="flex flex-col">
                       <span className="font-medium text-neutral-900 dark:text-neutral-100">{job.gudang.nama}</span>
@@ -103,8 +126,8 @@ export function PrintHistoryTable({
                     <span className="text-neutral-400 text-xs italic">-</span>
                   )}
                 </td>
-                <td className="p-4">{renderItemInfo(job, true, onOpenDetail)}</td>
-                <td className="p-4">
+                <td className="border-b border-neutral-100 p-4 dark:border-neutral-800/50">{renderItemInfo(job, false)}</td>
+                <td className="border-b border-neutral-100 p-4 dark:border-neutral-800/50">
                   <div className="flex flex-col items-start gap-1">
                     {renderStatusBadge(job.status)}
                     {job.device_name && (
@@ -126,35 +149,47 @@ export function PrintHistoryTable({
                     )}
                   </div>
                 </td>
-                <td className="p-4 text-neutral-600 dark:text-neutral-400">
+                <td className="border-b border-neutral-100 p-4 text-neutral-600 dark:border-neutral-800/50 dark:text-neutral-400">
                   {formatDateTimeWIB(job.created_at)}
                 </td>
-                <td className="p-4 text-neutral-600 dark:text-neutral-400">
+                <td className="border-b border-neutral-100 p-4 text-neutral-600 dark:border-neutral-800/50 dark:text-neutral-400">
                   {job.printed_at ? formatDateTimeWIB(job.printed_at) : '-'}
                 </td>
-                <td className="p-4">
-                  {isCancellablePrintStatus(job.status) ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 w-full justify-center rounded-lg border-rose-200 bg-rose-50 px-3 text-xs whitespace-nowrap text-rose-700 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
-                      onClick={(e) => onPromptCancel(job, e)}
-                    >
-                      <IconBan className="mr-1 h-3.5 w-3.5" /> Batal
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-8 w-full justify-center rounded-lg px-3 text-xs whitespace-nowrap"
-                      onClick={(e) => onPromptRetry(job, e)}
-                    >
-                      <IconRefreshDot className="mr-1 h-3.5 w-3.5" /> Ulang
-                    </Button>
-                  )}
+                <td className="border-b border-neutral-100 p-4 dark:border-neutral-800/50">
+                  <div className="flex items-center justify-end gap-2">
+                    {isCancellablePrintStatus(job.status) ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-8 flex-1 justify-center rounded-lg border-rose-200 bg-rose-50 px-3 text-xs whitespace-nowrap text-rose-700 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPromptCancel(job, e);
+                        }}
+                      >
+                        <IconBan className="mr-1 h-3.5 w-3.5" /> Batal
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-8 flex-1 justify-center rounded-lg px-3 text-xs whitespace-nowrap"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPromptRetry(job, e);
+                        }}
+                      >
+                        <IconRefreshDot className="mr-1 h-3.5 w-3.5" /> Ulang
+                      </Button>
+                    )}
+                    <div className="flex w-5 shrink-0 justify-end">
+                      {isExpandable ? <RowChevronHint label="Detail" showLabel={false} /> : null}
+                    </div>
+                  </div>
                 </td>
               </tr>
-            ))
+              );
+            })
           )}
         </tbody>
       </table>

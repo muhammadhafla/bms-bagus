@@ -1,5 +1,11 @@
-import { Badge, ModernPagination } from '@/components/ui';
-import { IconChevronRight } from '@tabler/icons-react';
+import {
+  Badge,
+  ModernPagination,
+  RowChevronHint,
+  INTERACTIVE_CARD_CLASSES,
+  getInteractiveRowKeyDown,
+  shouldIgnoreRowActivation,
+} from '@/components/ui';
 import { formatDateTimeWIB, formatCurrency } from '@/lib/utils';
 import { getTypeBadge } from './utils';
 
@@ -48,11 +54,23 @@ export function CashFlowMobileList({
           <p className="text-neutral-500 dark:text-neutral-400">Belum ada riwayat arus kas</p>
         </div>
       ) : (
-        data?.map((item: any) => (
+        data?.map((item: any) => {
+          const isClickable = item.tipe === 'JUAL' && Boolean(item.referensi_id);
+          return (
           <div
             key={item.id}
-            onClick={() => onRowClick(item)}
-            className={`flex flex-col gap-2 rounded-2xl border border-neutral-200/60 p-3 shadow-sm transition-all duration-200 sm:p-4 dark:border-neutral-800/60 ${item.tipe === 'JUAL' && item.referensi_id ? 'cursor-pointer hover:bg-neutral-50/90 active:scale-[0.98] dark:hover:bg-neutral-800/80' : 'bg-white/70 dark:bg-neutral-900/60'}`}
+            role={isClickable ? 'button' : undefined}
+            tabIndex={isClickable ? 0 : undefined}
+            onClick={
+              isClickable
+                ? (e) => {
+                    if (shouldIgnoreRowActivation(e)) return;
+                    onRowClick(item);
+                  }
+                : undefined
+            }
+            onKeyDown={isClickable ? getInteractiveRowKeyDown(() => onRowClick(item)) : undefined}
+            className={`flex flex-col gap-2 rounded-2xl border border-neutral-200/60 bg-white/70 p-3 shadow-sm sm:p-4 dark:border-neutral-800/60 dark:bg-neutral-900/60 ${isClickable ? INTERACTIVE_CARD_CLASSES : ''}`}
           >
             <div className="flex items-start justify-between">
               <div className="flex-1 pr-2">
@@ -70,9 +88,9 @@ export function CashFlowMobileList({
                   )}
                 </div>
               </div>
-              {item.tipe === 'JUAL' && item.referensi_id && (
-                <div className="-mr-2 flex items-center justify-center rounded-lg p-1 text-neutral-400">
-                  <IconChevronRight size={18} stroke={2.5} />
+              {isClickable && (
+                <div className="-mr-2 flex items-center justify-center rounded-lg p-1">
+                  <RowChevronHint showLabel={false} size={18} />
                 </div>
               )}
             </div>
@@ -107,7 +125,8 @@ export function CashFlowMobileList({
               </span>
             </div>
           </div>
-        ))
+          );
+        })
       )}
 
       {total > limit && (

@@ -34,6 +34,10 @@ import {
   PageLoadingSpinner,
   SelectInput,
   TextInput,
+  INTERACTIVE_LINK_ROW_CLASSES,
+  INTERACTIVE_CARD_CLASSES,
+  INTERACTIVE_TITLE_CLASSES,
+  shouldIgnoreRowActivation,
 } from '@/components/ui';
 import { InquiryListSkeleton } from '@/components/purchasing/InquiryListSkeleton';
 import { RoleGuard } from '@/components/role';
@@ -772,7 +776,7 @@ function InquiryListContent() {
           <>
             {/* Desktop Table */}
             <div className="hidden overflow-hidden rounded-2xl border border-neutral-200 bg-white md:block dark:border-neutral-800 dark:bg-neutral-900">
-              <table className="w-full border-collapse text-left text-sm">
+              <table className="w-full border-separate border-spacing-0 text-left text-sm">
                 <thead>
                   <tr className="border-b border-neutral-200 bg-neutral-50 text-xs font-semibold tracking-wide text-neutral-600 uppercase dark:border-neutral-800 dark:bg-neutral-800/60 dark:text-neutral-300">
                     <th className="px-4 py-3">No. Inquiry</th>
@@ -796,15 +800,15 @@ function InquiryListContent() {
                       <tr
                         key={inq.id}
                         onClick={(e) => {
-                          if ((e.target as HTMLElement).closest('a, button')) return;
+                          if (shouldIgnoreRowActivation(e)) return;
                           router.push(detailHref);
                         }}
-                        className="cursor-pointer transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
+                        className={INTERACTIVE_LINK_ROW_CLASSES}
                       >
                         <td className="px-4 py-3">
                           <Link
                             href={detailHref}
-                            className="focus-visible:ring-brand-500 rounded font-mono text-xs font-bold text-neutral-900 hover:text-brand-600 focus-visible:ring-2 focus-visible:outline-none dark:text-white dark:hover:text-brand-400"
+                            className={`rounded font-mono text-xs font-bold text-neutral-900 focus-visible:outline-none dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}
                           >
                             {inq.nomor_inquiry}
                           </Link>
@@ -882,10 +886,16 @@ function InquiryListContent() {
                         <td className="px-4 py-3 text-right">
                           <Link
                             href={detailHref}
-                            className="focus-visible:ring-brand-500 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 focus-visible:ring-2 focus-visible:outline-none dark:text-brand-400 dark:hover:bg-brand-950/40"
+                            tabIndex={-1}
+                            aria-hidden="true"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-950/40"
                           >
                             {isGroup ? 'Bandingkan' : 'Buka'}{' '}
-                            <IconChevronRight size={15} aria-hidden="true" />
+                            <IconChevronRight
+                              size={15}
+                              className="transition-transform duration-200 group-hover:translate-x-1 group-has-[a:focus-visible]:translate-x-1 motion-reduce:transition-none motion-reduce:transform-none"
+                              aria-hidden="true"
+                            />
                           </Link>
                         </td>
                       </tr>
@@ -906,11 +916,11 @@ function InquiryListContent() {
                   <Link
                     key={inq.id}
                     href={`/inquiry/${inq.id}`}
-                    className="focus-visible:ring-brand-500 block w-full rounded-2xl border border-neutral-200 bg-white p-4 text-left transition-colors active:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none dark:border-neutral-800 dark:bg-neutral-900"
+                    className={`block w-full rounded-2xl border border-neutral-200 bg-white p-4 text-left dark:border-neutral-800 dark:bg-neutral-900 ${INTERACTIVE_CARD_CLASSES}`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-mono text-xs font-bold text-neutral-900 dark:text-white">
+                        <div className={`font-mono text-xs font-bold text-neutral-900 dark:text-white ${INTERACTIVE_TITLE_CLASSES}`}>
                           {inq.nomor_inquiry}
                         </div>
                         <div className="mt-0.5 text-sm font-semibold text-neutral-800 dark:text-neutral-200">

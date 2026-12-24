@@ -19,6 +19,7 @@ import {
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import type { SelectOption } from './SelectInput';
 import type { FilterMode } from '@/lib/utils/inventoryFilter';
 
@@ -81,6 +82,13 @@ export function MultiSelectInput({
   const { keyboardInset, viewportHeight } = useKeyboardInset(
     mounted && !isDesktop && isOpen,
   );
+
+  useBackButtonGuard(mounted && !isDesktop && isOpen, {
+    onBack: () => {
+      setIsOpen(false);
+      return 'close';
+    },
+  });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);

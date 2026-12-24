@@ -1,13 +1,24 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ImportOCRWizard from '../ImportOCRWizard';
+import { resetOverlayBackManagerForTests } from '@/lib/navigation/overlayBackManager';
 
 const mocks = vi.hoisted(() => ({
   fetchApi: vi.fn(),
   prepareOcrImage: vi.fn(),
   getAllForMatching: vi.fn(),
   getAllCategories: vi.fn(),
+  toastInfo: vi.fn(),
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    info: (...args: unknown[]) => mocks.toastInfo(...args),
+    error: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
 }));
 
 vi.mock('@/lib/fetchApi', () => ({
@@ -207,5 +218,139 @@ describe('ImportOCRWizard guards and flow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Tutup & Buang/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ImportOCRWizard mobile back guard', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetOverlayBackManagerForTests();
+    window.history.replaceState({ __NA: true }, '', '/purchasing');
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query === '(max-width: 1023px)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    mocks.prepareOcrImage.mockResolvedValue({
+      mimeType: 'image/jpeg',
+      base64: 'ZmFrZQ==',
+      dataUrl: 'data:image/jpeg;base64,ZmFrZQ==',
+      width: 900,
+      height: 1200,
+      sizeBytes: 12000,
+    });
+    mocks.getAllForMatching.mockResolvedValue({ data: [], error: null });
+    mocks.getAllCategories.mockResolvedValue({ data: [], error: null });
+  });
+
+  afterEach(() => {
+    resetOverlayBackManagerForTests();
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: originalMatchMedia,
+    });
+    vi.restoreAllMocks();
+  });
+
+  it('does not call history.back() when scanning starts/finishes, and holds back during scan', async () => {
+    let resolveScan!: (value: unknown) => void;
+    let postScanStarted = false;
+    mocks.fetchApi.mockImplementation((url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST' && String(url).includes('/api/purchasing/ocr-invoice')) {
+        postScanStarted = true;
+        return new Promise((resolve) => {
+          resolveScan = resolve;
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ configured: true, models: { default: 'gemini-flash', accurate: null } }),
+      });
+    });
+
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    const onClose = vi.fn();
+    const file = new File(['fake'], 'nota.jpg', { type: 'image/jpeg' });
+
+    render(<ImportOCRWizard {...baseProps} onClose={onClose} initialFiles={[file]} />);
+
+    await waitFor(() => {
+      expect(postScanStarted).toBe(true);
+    });
+
+    // Only 1 initial sentinel push; no history.back() triggered by isScanning: false -> true
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(backSpy).not.toHaveBeenCalled();
+
+    // Pressing Back during active scan must keep modal open and notify user
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mocks.toastInfo).toHaveBeenCalledTimes(1);
+    expect(pushSpy).toHaveBeenCalledTimes(2);
+
+    // Finish scan -> still no spurious history.back()
+    act(() => {
+      resolveScan({
+        ok: true,
+        json: async () => ({
+          data: {
+            items: [],
+            warnings: [],
+            header: {},
+            modelUsed: 'gemini-flash',
+            durationMs: 100,
+          },
+        }),
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/Memproses/i)).not.toBeInTheDocument();
+    });
+    expect(backSpy).not.toHaveBeenCalled();
+  });
+
+  it('toggles close confirm banner on repeated Back presses without discarding queued photos', async () => {
+    const onClose = vi.fn();
+    render(<ImportOCRWizard {...baseProps} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Opsi lanjutan/i }));
+    fireEvent.click(screen.getByLabelText(/Tunda scan/i));
+
+    const fileInput = screen.getByLabelText('Pilih file foto nota');
+    const file = new File(['fake'], 'nota.jpg', { type: 'image/jpeg' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Mulai Scan \(1\)/i })).toBeInTheDocument();
+    });
+
+    // Back #1: opens confirmation banner and stays in modal
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/1 foto nota yang diantrekan/i);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Back #2: dismisses confirmation banner and STILL stays in modal
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

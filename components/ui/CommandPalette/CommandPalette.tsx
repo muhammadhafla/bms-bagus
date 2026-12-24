@@ -29,6 +29,7 @@ import { useSidebarContext } from '@/components/layout/SidebarProvider';
 import { inventoryApi } from '@/lib/api';
 import { InventoryItem } from '@/types/inventory';
 import { debounce, formatCurrency } from '@/lib/utils';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 
 type SelectableItem =
   | { type: 'command'; data: CommandItem }
@@ -83,6 +84,13 @@ function CommandPaletteDialog() {
     },
     { enableOnFormTags: true },
   );
+
+  useBackButtonGuard(true, {
+    onBack: () => {
+      close();
+      return 'close';
+    },
+  });
 
   // Permissions context
   const rolePermissions: RolePermissions = useMemo(() => {

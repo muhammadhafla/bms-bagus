@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import {
@@ -224,6 +224,7 @@ export function OcrReviewStep({
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const handledJumpSeqRef = useRef<number>(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const handleCloseLightbox = useCallback(() => setLightboxOpen(false), []);
   const [manualExpandedIds, setManualExpandedIds] = useState<Set<string>>(() => new Set());
   const [pinnedInCheckIds, setPinnedInCheckIds] = useState<Set<string>>(() => new Set());
   const [showCustomNotePanel, setShowCustomNotePanel] = useState(false);
@@ -2093,7 +2094,7 @@ export function OcrReviewStep({
         isScanning={isScanning}
         isProcessingImages={isProcessingImages}
         isRotated={isCurrentPhotoRotated}
-        onClose={() => setLightboxOpen(false)}
+        onClose={handleCloseLightbox}
         onActivePageChange={onActivePageChange}
         onRotatePhoto={onRotatePhoto}
         onToggleContrast={onToggleContrast}

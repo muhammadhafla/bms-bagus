@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from 
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import './overlays.css';
 
 const emptySubscribe = () => () => {};
@@ -55,6 +56,13 @@ export function Modal({
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useBackButtonGuard(isOpen, {
+    onBack: () => {
+      onCloseRef.current();
+      return 'close';
+    },
+  });
 
   useEffect(() => {
     if (useVaulDrawer) return;

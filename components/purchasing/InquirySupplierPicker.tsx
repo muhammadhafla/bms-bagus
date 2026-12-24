@@ -12,6 +12,7 @@ import {
 } from '@tabler/icons-react';
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import { formatCurrency, formatDateWIB } from '@/lib/utils';
 import { isPriceStale } from '@/lib/utils/inquiry';
 import type { Supplier } from '@/lib/api/supplier';
@@ -40,6 +41,13 @@ export function InquirySupplierPicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerBtnRef = useRef<HTMLButtonElement>(null);
   const isDesktop = useMediaQuery('(min-width: 640px)');
+
+  useBackButtonGuard(!isDesktop && isOpen, {
+    onBack: () => {
+      setIsOpen(false);
+      return 'close';
+    },
+  });
 
   const handleToggleOpen = () => {
     if (disabled) return;

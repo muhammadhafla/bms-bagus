@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
 import { Button } from './Button';
 import { useHaptic } from '@/hooks/useHaptic';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import './overlays.css';
 
 interface ConfirmDialogProps {
@@ -33,12 +34,25 @@ export function ConfirmDialog({
   const descId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCancelRef = useRef(onCancel);
+  const isLoadingRef = useRef(isLoading);
   const closingFromPropRef = useRef(false);
   const haptic = useHaptic();
 
   useEffect(() => {
     onCancelRef.current = onCancel;
   }, [onCancel]);
+
+  useEffect(() => {
+    isLoadingRef.current = isLoading;
+  }, [isLoading]);
+
+  useBackButtonGuard(isOpen, {
+    onBack: () => {
+      if (isLoadingRef.current) return 'keep';
+      onCancelRef.current();
+      return 'close';
+    },
+  });
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -65,6 +79,13 @@ export function ConfirmDialog({
       onCancelRef.current();
     };
 
+    const handleCancel = (e: Event) => {
+      if (isLoadingRef.current) {
+        e.preventDefault();
+      }
+    };
+
+    dialog.addEventListener('cancel', handleCancel);
     dialog.addEventListener('close', handleClose);
 
     let cleanupPointerFallback: (() => void) | undefined;
@@ -102,6 +123,7 @@ export function ConfirmDialog({
     }
 
     return () => {
+      dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('close', handleClose);
       cleanupPointerFallback?.();
     };

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, use } from 'react';
 import { useRouter } from 'next/navigation';
+import { navigateBackOrDashboard } from '@/lib/navigation/safeBack';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { mutasiApi, gajiApi, PayrollMutasi } from '@/lib/api/payroll';
 import { kasApi, ActiveShiftItem } from '@/lib/api/kas';
@@ -429,7 +430,7 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
       {/* Header */}
       <div className="flex items-center gap-3">
         <button 
-          onClick={() => router.back()}
+          onClick={() => navigateBackOrDashboard(router, '/dashboard')}
           className="p-1 md:p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors shrink-0"
         >
           <IconArrowLeft className="h-5 w-5 text-neutral-600 dark:text-neutral-400" />

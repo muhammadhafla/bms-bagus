@@ -10,6 +10,7 @@ import {
   IconZoomOut,
 } from '@tabler/icons-react';
 import { Portal } from '@/components/ui/Portal';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import type { OcrPhotoEntry } from './OcrUploadStep';
 
 interface OcrMobileLightboxProps {
@@ -67,8 +68,6 @@ export function OcrMobileLightbox({
     startDist: 0,
     startZoom: 1,
   });
-  const historyPushedRef = useRef(false);
-  const closedByPopstateRef = useRef(false);
   const gestureRef = useRef({
     x: 0,
     y: 0,
@@ -123,31 +122,13 @@ export function OcrMobileLightbox({
     applyTransform(1, 0, 0);
   }, [activeKey, applyTransform]);
 
-  // Android hardware/gesture Back closes Lightbox before parent OCR modal
-  useEffect(() => {
-    if (!open || typeof window === 'undefined') return;
-    closedByPopstateRef.current = false;
-    if (!historyPushedRef.current) {
-      window.history.pushState({ ocrLightbox: true }, '');
-      historyPushedRef.current = true;
-    }
-
-    const onPopState = () => {
-      if (!historyPushedRef.current) return;
-      historyPushedRef.current = false;
-      closedByPopstateRef.current = true;
+  // Android hardware/gesture Back closes Lightbox before parent OCR modal via LIFO manager
+  useBackButtonGuard(open, {
+    onBack: () => {
       onClose();
-    };
-
-    window.addEventListener('popstate', onPopState);
-    return () => {
-      window.removeEventListener('popstate', onPopState);
-      if (historyPushedRef.current && !closedByPopstateRef.current) {
-        historyPushedRef.current = false;
-        window.history.back();
-      }
-    };
-  }, [open, onClose]);
+      return 'close';
+    },
+  });
 
   // Initial focus, focus trap, Escape, and restore focus
   useEffect(() => {

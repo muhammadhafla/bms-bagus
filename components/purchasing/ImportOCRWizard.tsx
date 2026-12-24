@@ -18,6 +18,7 @@ import { Portal } from '@/components/ui/Portal';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import { inventoryApi, kategoriApi, purchasesApi } from '@/lib/api';
 import { ocrAliasesApi, type SupplierOcrAlias, type UpsertSupplierOcrAliasInput } from '@/lib/api/ocr-aliases';
 import { fetchApi } from '@/lib/fetchApi';
@@ -388,10 +389,24 @@ export default function ImportOCRWizard({
   const isMobileKeyboardOpen = !isDesktop && keyboardInset > 0 && viewportHeight > 0;
   useBodyScrollLock(open && !useVaulDrawer);
 
-  // Android hardware/gesture Back guard for OCR modal (defers to Lightbox when open)
-  const modalHistoryPushedRef = useRef(false);
-  const closingViaPopstateRef = useRef(false);
-  const handleRequestCloseRef = useRef<() => void>(() => {});
+  // Refs mirroring dynamic state so mobile Back guard never re-registers on state churn
+  const isScanningRef = useRef(isScanning);
+  const isSubmittingRef = useRef(isSubmitting);
+  const showCloseConfirmRef = useRef(showCloseConfirm);
+  const pendingRescanConfirmRef = useRef(pendingRescanConfirm);
+
+  useEffect(() => {
+    isScanningRef.current = isScanning;
+  }, [isScanning]);
+  useEffect(() => {
+    isSubmittingRef.current = isSubmitting;
+  }, [isSubmitting]);
+  useEffect(() => {
+    showCloseConfirmRef.current = showCloseConfirm;
+  }, [showCloseConfirm]);
+  useEffect(() => {
+    pendingRescanConfirmRef.current = pendingRescanConfirm;
+  }, [pendingRescanConfirm]);
 
   // Move initial focus inside modal on open & restore focus on close
   useEffect(() => {
@@ -631,6 +646,7 @@ export default function ImportOCRWizard({
 
       setHasEnteredReview(true);
       setIsCameraQueueMode(false);
+      isScanningRef.current = true;
       setIsScanning(true);
       setError(null);
       setIsNotConfiguredError(false);
@@ -909,6 +925,7 @@ export default function ImportOCRWizard({
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Gagal memproses scan nota OCR.');
       } finally {
+        isScanningRef.current = false;
         setIsScanning(false);
       }
     },
@@ -1326,44 +1343,28 @@ export default function ImportOCRWizard({
     onClose();
   }, [isScanning, isSubmitting, rows.length, photos.length, showCloseConfirm, onClose]);
 
-  useEffect(() => {
-    handleRequestCloseRef.current = handleRequestClose;
-  }, [handleRequestClose]);
-
-  useEffect(() => {
-    if (!open || typeof window === 'undefined') return;
-    closingViaPopstateRef.current = false;
-    if (!modalHistoryPushedRef.current) {
-      window.history.pushState({ ocrWizard: true }, '');
-      modalHistoryPushedRef.current = true;
-    }
-
-    const onPopState = () => {
-      if (!modalHistoryPushedRef.current) return;
-      // Ignore if a nested lightbox is handling this back press
-      if (document.querySelector('[data-ocr-lightbox="true"]')) return;
-      const shouldConfirm =
-        !isScanning && !isSubmitting && (rowsRef.current.length > 0 || photosRef.current.length > 0);
-      if (shouldConfirm) {
-        // Keep user in modal and open confirmation banner
-        window.history.pushState({ ocrWizard: true }, '');
-        handleRequestCloseRef.current();
-      } else {
-        modalHistoryPushedRef.current = false;
-        closingViaPopstateRef.current = true;
-        handleRequestCloseRef.current();
+  useBackButtonGuard(open, {
+    onBack: () => {
+      if (pendingRescanConfirmRef.current) {
+        setPendingRescanConfirm(null);
+        return 'keep';
       }
-    };
-
-    window.addEventListener('popstate', onPopState);
-    return () => {
-      window.removeEventListener('popstate', onPopState);
-      if (modalHistoryPushedRef.current && !closingViaPopstateRef.current) {
-        modalHistoryPushedRef.current = false;
-        window.history.back();
+      if (isScanningRef.current || isSubmittingRef.current) {
+        toast.info('Tunggu proses scan atau penyimpanan selesai.');
+        return 'keep';
       }
-    };
-  }, [open, isScanning, isSubmitting]);
+      if (showCloseConfirmRef.current) {
+        setShowCloseConfirm(false);
+        return 'keep';
+      }
+      if (rowsRef.current.length > 0 || photosRef.current.length > 0) {
+        setShowCloseConfirm(true);
+        return 'keep';
+      }
+      onClose();
+      return 'close';
+    },
+  });
 
   const handleFocusPinnedNewRow = useCallback(() => {
     const target = includedRows.find((r) => r.resolution === 'new' && pinnedNewRowIds.has(r.rowId));
@@ -1420,6 +1421,7 @@ export default function ImportOCRWizard({
     }
     setValidationErrors({});
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -1532,6 +1534,7 @@ export default function ImportOCRWizard({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memasukkan hasil OCR ke keranjang.');
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [

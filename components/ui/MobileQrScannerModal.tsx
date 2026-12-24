@@ -23,6 +23,7 @@ import {
 import { Button } from '@/components/ui/Button/Button';
 import { Portal } from '@/components/ui/Portal';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import { useHaptic } from '@/hooks/useHaptic';
 import {
   playScanErrorBeep,
@@ -947,6 +948,13 @@ export function MobileQrScannerModal({
       onCloseRef.current();
     });
   }, [stopScanner]);
+
+  useBackButtonGuard(true, {
+    onBack: () => {
+      handleClose();
+      return 'close';
+    },
+  });
 
   useEffect(() => {
     isMountedRef.current = true;

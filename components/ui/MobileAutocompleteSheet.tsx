@@ -5,6 +5,7 @@ import { Drawer } from 'vaul';
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 
 const emptySubscribe = () => () => {};
 
@@ -35,6 +36,13 @@ export function MobileAutocompleteSheet({
   const { keyboardInset, viewportHeight } = useKeyboardInset(
     mounted && !isDesktop && isOpen,
   );
+
+  useBackButtonGuard(mounted && !isDesktop && isOpen, {
+    onBack: () => {
+      onClose();
+      return 'close';
+    },
+  });
 
   const filteredOptions = options.filter((opt) => opt.toLowerCase().includes(search.toLowerCase()));
 

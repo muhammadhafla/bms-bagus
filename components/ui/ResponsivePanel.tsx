@@ -3,6 +3,7 @@
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 
 interface ResponsivePanelProps {
   isOpen: boolean;
@@ -26,6 +27,13 @@ export function ResponsivePanel({
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const direction = isDesktop ? 'right' : 'bottom';
   const { keyboardInset, viewportHeight } = useKeyboardInset(!isDesktop && isOpen);
+
+  useBackButtonGuard(isOpen, {
+    onBack: () => {
+      onClose();
+      return 'close';
+    },
+  });
 
   return (
     <Drawer.Root

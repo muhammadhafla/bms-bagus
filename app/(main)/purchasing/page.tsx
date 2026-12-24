@@ -89,6 +89,7 @@ import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch'
 import { CheckoutPanel } from '@/components/purchasing/CheckoutPanel';
 import { PurchasingBulkActionBar } from '@/components/purchasing/PurchasingBulkActionBar';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
+import { navigateBackOrDashboard } from '@/lib/navigation/safeBack';
 import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 import { isSupportedOcrImageFile } from '@/lib/utils/ocr-image';
 import { OCR_MAX_IMAGES } from '@/lib/utils/ocr-invoice';
@@ -990,7 +991,7 @@ function PembelianPageContent() {
               <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-center gap-3 pl-2 lg:gap-4 lg:pl-0">
                   <button
-                    onClick={() => router.back()}
+                    onClick={() => navigateBackOrDashboard(router, '/dashboard')}
                     className="-ml-2 rounded-xl p-2 text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 lg:hidden dark:text-neutral-400 dark:hover:bg-neutral-800"
                   >
                     <IconArrowLeft className="h-6 w-6" />

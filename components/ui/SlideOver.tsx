@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { IconX } from '@tabler/icons-react';
 import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
+import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 
 const emptySubscribe = () => () => {};
 
@@ -44,6 +45,13 @@ export function SlideOver({ isOpen, onClose, title, children, footer, size = 'md
   }, [isOpen, handleEscape]);
 
   useBodyScrollLock(isOpen);
+
+  useBackButtonGuard(isOpen, {
+    onBack: () => {
+      onClose();
+      return 'close';
+    },
+  });
 
   const focusTrapRef = useFocusTrap(isOpen && mounted);
 

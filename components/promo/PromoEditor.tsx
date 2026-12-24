@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { navigateBackOrDashboard } from '@/lib/navigation/safeBack';
 import {
   IconTags,
   IconDeviceFloppy,
@@ -351,7 +352,7 @@ export default function PromoEditor({ id }: { id?: string }) {
           <div className="mb-4 flex-shrink-0 lg:mb-6">
             <div className="mb-6 flex items-center gap-3">
               <button
-                onClick={() => router.back()}
+                onClick={() => navigateBackOrDashboard(router, '/dashboard')}
                 className="-ml-2 rounded-xl p-2 text-neutral-600 transition-all hover:bg-neutral-100"
               >
                 <IconArrowLeft className="h-6 w-6" />

@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Modal } from './Modal';
+import { ConfirmDialog } from './ConfirmDialog';
 
 describe('Modal Accessibility (Native <dialog>)', () => {
   const originalShowModal = HTMLDialogElement.prototype.showModal;
@@ -111,5 +112,25 @@ describe('Modal Accessibility (Native <dialog>)', () => {
     fireEvent.pointerDown(dialog, { clientX: 20, clientY: 20 });
     fireEvent.pointerUp(dialog, { clientX: 20, clientY: 20 });
     expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('prevents native cancel event on ConfirmDialog while isLoading is true', () => {
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        isOpen={true}
+        title="Hapus Data"
+        message="Yakin ingin menghapus?"
+        isLoading={true}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    const cancelEvent = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(onCancel).not.toHaveBeenCalled();
   });
 });

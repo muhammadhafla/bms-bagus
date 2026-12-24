@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSidebarContext } from './SidebarProvider';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
@@ -10,6 +10,8 @@ import { TopLayerToaster } from '@/components/ui/TopLayerToaster';
 import { PosAuthRealtimeListener } from './PosAuthRealtimeListener';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ModuleTabs } from './ModuleTabs';
+import { clearOverlaysOnRouteChange } from '@/lib/navigation/overlayBackManager';
+import { recordInternalNavigation } from '@/lib/navigation/safeBack';
 
 export function MainContentWrapper({ children }: { children: React.ReactNode }) {
   const { contentMargin } = useSidebarContext();
@@ -18,6 +20,13 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
 
   // Silently manage PWA Service Worker background updates without disrupting active users
   usePwaUpdate();
+
+  // Keep LIFO overlay guard and safeBack tracker synced with App Router navigation
+  useEffect(() => {
+    if (!pathname) return;
+    clearOverlaysOnRouteChange(pathname);
+    recordInternalNavigation(pathname);
+  }, [pathname]);
 
   return (
     <>

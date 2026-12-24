@@ -2,6 +2,7 @@
 
 import React, { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { navigateBackOrDashboard } from '@/lib/navigation/safeBack';
 import { toast } from 'sonner';
 import { AlasanRetur } from '@/lib/api/return';
 import { Supplier } from '@/lib/api/supplier';
@@ -148,7 +149,7 @@ export default function NewReturnPage() {
         >
           <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)]">
             <ReturnHeaderControls
-              onBack={() => router.back()}
+              onBack={() => navigateBackOrDashboard(router, '/dashboard')}
               selectedSupplier={selectedSupplier}
               onClearSupplierOrPrompt={handleClearSupplierOrPrompt}
               warehouses={warehouses}

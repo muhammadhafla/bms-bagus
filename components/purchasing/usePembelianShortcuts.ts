@@ -8,6 +8,7 @@ interface PembelianShortcutsProps {
   setEditValue: (value: number) => void;
   removeItem: (id: string) => void;
   selectedIndex: number | null;
+  editMode?: TableEditMode;
   setShowResetConfirm: (show: boolean) => void;
   handleSimpan: () => void;
   submitting: boolean;
@@ -22,6 +23,7 @@ export function usePembelianShortcuts({
   setEditValue,
   removeItem,
   selectedIndex,
+  editMode = null,
   setShowResetConfirm,
   handleSimpan,
   submitting,
@@ -70,12 +72,12 @@ export function usePembelianShortcuts({
   }, { enableOnFormTags: true, enabled }, [items, selectedIndex, canViewHpp, enabled, setSelectedIndex, setEditMode, setEditValue]);
 
   useHotkeys('delete', (e) => {
-    e.preventDefault();
+    if (editMode !== null) return;
     if (selectedIndex !== null && items[selectedIndex]) {
+      e.preventDefault();
       removeItem(items[selectedIndex].lineId ?? items[selectedIndex].id);
-      setSelectedIndex((prev) => (prev === null ? null : Math.max(0, prev - 1)));
     }
-  }, { enableOnFormTags: true, enabled }, [items, selectedIndex, enabled, removeItem, setSelectedIndex]);
+  }, { enableOnFormTags: true, enabled }, [items, selectedIndex, editMode, enabled, removeItem]);
 
   useHotkeys('escape', (e) => {
     e.preventDefault();

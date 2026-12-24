@@ -2,7 +2,7 @@
 import { toast } from 'sonner';
 import { useState, useCallback, useEffect, useRef, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { usePembelianStore, useBulkPrintStore } from '@/lib/store';
+import { usePembelianStore, useBulkPrintStore, type CartItem } from '@/lib/store';
 import { useTransferStore } from '@/lib/store/useTransferStore';
 import { supplierInquiryApi } from '@/lib/api/inquiry';
 import {
@@ -212,6 +212,7 @@ function PembelianPageContent() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showSaveConfirmDialog, setShowSaveConfirmDialog] = useState(false);
   const [showBulkRemoveConfirm, setShowBulkRemoveConfirm] = useState(false);
+  const [pendingRemoveItem, setPendingRemoveItem] = useState<CartItem | null>(null);
   const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(new Set());
   const lastClickedIndexRef = useRef<number | null>(null);
 
@@ -413,14 +414,27 @@ function PembelianPageContent() {
     focusInput();
   }, [selectedLineIds, bulkRemoveItems, focusInput]);
 
+  const requestRemoveItem = useCallback(
+    (targetId: string) => {
+      const hasLineIdMatch = items.some((entry) => entry.lineId === targetId);
+      const target = items.find((entry) =>
+        hasLineIdMatch ? entry.lineId === targetId : entry.id === targetId,
+      );
+      if (!target) return;
+      setPendingRemoveItem(target);
+    },
+    [items],
+  );
+
   const handleRequestBulkRemove = useCallback(() => {
     if (selectedLineIds.size === 0) return;
-    if (selectedLineIds.size === 1) {
-      executeBulkRemove();
-      return;
-    }
     setShowBulkRemoveConfirm(true);
-  }, [selectedLineIds.size, executeBulkRemove]);
+  }, [selectedLineIds.size]);
+
+  const singleBulkRemoveItem = useMemo(() => {
+    if (selectedLineIds.size !== 1) return null;
+    return items.find((it) => selectedLineIds.has(it.lineId ?? it.id)) ?? null;
+  }, [items, selectedLineIds]);
 
   const itemsNaikCount = useMemo(() => {
     return items.filter((it) => {
@@ -447,13 +461,32 @@ function PembelianPageContent() {
     handleEditKeyDown,
   } = useTableNavigation({
     items,
-    onRemoveItem: removeItem,
+    onRemoveItem: requestRemoveItem,
     onUpdateQty: updateQty,
     onUpdateHarga: updateHargaBeli,
     onUpdateDiskon: canViewHpp ? updateDiskon : undefined,
     onUpdateHargaJual: updateHargaJual,
     focusInput,
   });
+
+  const handleConfirmRemoveItem = useCallback(() => {
+    if (!pendingRemoveItem) return;
+    const targetKey = pendingRemoveItem.lineId ?? pendingRemoveItem.id;
+    const removedIdx = items.findIndex((it) => (it.lineId ?? it.id) === targetKey);
+    removeItem(targetKey);
+    setPendingRemoveItem(null);
+    setEditMode(null);
+    setSelectedIndex((prev) => {
+      if (prev === null || removedIdx === -1) return null;
+      const nextLength = items.length - 1;
+      if (nextLength <= 0) return null;
+      if (removedIdx < prev) return prev - 1;
+      if (removedIdx === prev) return Math.min(prev, nextLength - 1);
+      return prev;
+    });
+    toast.info(`"${pendingRemoveItem.nama_barang}" dihapus dari keranjang`);
+    focusInput();
+  }, [pendingRemoveItem, items, removeItem, setEditMode, setSelectedIndex, focusInput]);
 
   const totalBruto = getTotalBruto();
   const subtotalSebelumDiskon = getSubtotalSebelumDiskon();
@@ -641,6 +674,7 @@ function PembelianPageContent() {
     showResetConfirm ||
     showSaveConfirmDialog ||
     showBulkRemoveConfirm ||
+    pendingRemoveItem !== null ||
     Boolean(confirmDiscontinuedItem);
 
   const isCsvFile = useCallback((file: File) => {
@@ -859,8 +893,9 @@ function PembelianPageContent() {
     setSelectedIndex,
     setEditMode,
     setEditValue,
-    removeItem,
+    removeItem: requestRemoveItem,
     selectedIndex,
+    editMode,
     setShowResetConfirm,
     handleSimpan: handleRequestSimpan,
     submitting,
@@ -1155,7 +1190,7 @@ function PembelianPageContent() {
                 selectedLineIds={selectedLineIds}
                 onToggleSelectRow={handleToggleSelectRow}
                 onToggleSelectAll={handleToggleSelectAll}
-                removeItem={removeItem}
+                removeItem={requestRemoveItem}
                 canViewHpp={canViewHpp}
                 onCsvFileSelected={canViewHpp ? handleOpenCsvFile : undefined}
                 onOcrClick={
@@ -1587,10 +1622,27 @@ function PembelianPageContent() {
           />
 
           <ConfirmDialog
+            isOpen={pendingRemoveItem !== null}
+            title="Hapus Barang?"
+            message={`Apakah Anda yakin ingin menghapus "${pendingRemoveItem?.nama_barang ?? ''}" dari keranjang pembelian?`}
+            confirmLabel="Ya, Hapus"
+            cancelLabel="Batal"
+            onConfirm={handleConfirmRemoveItem}
+            onCancel={() => setPendingRemoveItem(null)}
+            danger={true}
+          />
+
+          <ConfirmDialog
             isOpen={showBulkRemoveConfirm}
             title="Hapus Barang Terpilih"
-            message={`Apakah Anda yakin ingin menghapus ${selectedLineIds.size} barang terpilih dari keranjang pembelian?`}
-            confirmLabel={`Ya, Hapus (${selectedLineIds.size})`}
+            message={
+              singleBulkRemoveItem
+                ? `Apakah Anda yakin ingin menghapus "${singleBulkRemoveItem.nama_barang}" dari keranjang pembelian?`
+                : `Apakah Anda yakin ingin menghapus ${selectedLineIds.size} barang terpilih dari keranjang pembelian?`
+            }
+            confirmLabel={
+              selectedLineIds.size === 1 ? 'Ya, Hapus' : `Ya, Hapus (${selectedLineIds.size})`
+            }
             cancelLabel="Batal"
             onConfirm={executeBulkRemove}
             onCancel={() => setShowBulkRemoveConfirm(false)}

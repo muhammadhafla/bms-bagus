@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  IconX,
+  IconTrash,
   IconPackageImport,
   IconFileImport,
   IconCamera,
@@ -224,7 +224,7 @@ export const ItemCart = React.memo(function ItemCart({
                     ? 'bg-brand-50/70 dark:bg-brand-950/30'
                     : selectedIndex === index
                       ? 'bg-brand-50/40 dark:bg-brand-900/20'
-                      : 'hover:bg-white/50 dark:hover:bg-neutral-800/50'
+                      : 'hover:bg-neutral-100/75 dark:hover:bg-neutral-800/40'
                 }`}
               >
                 <td className="px-3 py-2.5 text-center">
@@ -588,10 +588,11 @@ export const ItemCart = React.memo(function ItemCart({
                   <button
                     type="button"
                     aria-label={`Hapus ${item.nama_barang}`}
+                    title="Hapus barang"
                     onClick={() => removeItem(rowKey)}
                     className="btn-press rounded-xl p-2 text-lg text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-900/30 dark:hover:text-red-300"
                   >
-                    <IconX size={18} />
+                    <IconTrash size={18} />
                   </button>
                 </td>
               </tr>
@@ -628,10 +629,11 @@ export const ItemCart = React.memo(function ItemCart({
               <button
                 type="button"
                 aria-label={`Hapus ${item.nama_barang}`}
+                title="Hapus barang"
                 onClick={() => removeItem(rowKey)}
                 className="btn-press absolute top-3 right-3 rounded-xl p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-900/30 dark:hover:text-red-300"
               >
-                <IconX size={18} />
+                <IconTrash size={18} />
               </button>
               <div className="mb-3 pr-10">
                 <div className="mb-1 text-base leading-tight font-bold text-neutral-900 dark:text-white">

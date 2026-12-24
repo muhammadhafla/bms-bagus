@@ -12,14 +12,24 @@ import {
   IconX,
   IconCrown,
   IconBuildingStore,
+  IconPrinter,
+  IconEdit,
+  IconLoader2,
 } from '@tabler/icons-react';
 import { AdminOnly } from '@/components/role';
 import { toast } from 'sonner';
 import { AmbientLayout, Button, Badge, Modal, FilterButton, SelectInput } from '@/components/ui';
 import { ResponsivePanel } from '@/components/ui/ResponsivePanel';
 import TextInput from '@/components/ui/TextInput';
+import { PromoPrintDialog } from '@/components/promo/PromoPrintDialog';
 import { promoApi, Promo } from '@/lib/api';
 import { formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
+import {
+  getPromoPrintActionLabel,
+  getPromoStatusInfo,
+  preparePromoItemsForBulkPrint,
+  type PreparedPromoPrintResult,
+} from '@/lib/utils/promo-label-handoff';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Fuse from 'fuse.js';
@@ -35,6 +45,11 @@ export default function PromoListPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [targetTab, setTargetTab] = useState<'all' | 'member' | 'umum'>('all');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [printingPromoId, setPrintingPromoId] = useState<string | null>(null);
+  const [printDialogState, setPrintDialogState] = useState<{
+    promo: Promo;
+    prepared: PreparedPromoPrintResult;
+  } | null>(null);
 
   useEffect(() => {
     const closeMenu = () => setOpenActionId(null);
@@ -77,17 +92,27 @@ export default function PromoListPage() {
     return promos.filter((p) => !p.is_member_only).length;
   }, [promos]);
 
-  const getPromoStatus = (promo: Promo) => {
-    if (promo.status === 'nonaktif') return { label: 'Nonaktif', color: 'neutral' };
+  const handleRequestPrintPromo = useCallback(async (promo: Promo) => {
+    setOpenActionId(null);
+    setPrintingPromoId(promo.id);
+    try {
+      const result = await promoApi.getById(promo.id);
+      if (result.error || !result.data) {
+        toast.error('Gagal memuat daftar barang promo');
+        return;
+      }
 
-    const now = new Date();
-    const start = new Date(promo.tanggal_mulai);
-    const end = new Date(promo.tanggal_selesai);
-
-    if (now < start) return { label: 'Terjadwal', color: 'warning' };
-    if (now > end) return { label: 'Berakhir', color: 'error' };
-    return { label: 'Aktif', color: 'success' };
-  };
+      const prepared = preparePromoItemsForBulkPrint(result.data.items);
+      setPrintDialogState({
+        promo: result.data.promo,
+        prepared,
+      });
+    } catch {
+      toast.error('Gagal memuat daftar barang promo');
+    } finally {
+      setPrintingPromoId(null);
+    }
+  }, []);
 
   const filteredPromos = useMemo(() => {
     let result = promos;
@@ -101,8 +126,8 @@ export default function PromoListPage() {
 
     if (statusFilter !== 'all') {
       result = result.filter((promo) => {
-        const status = getPromoStatus(promo).label.toLowerCase();
-        return status === statusFilter.toLowerCase();
+        const info = getPromoStatusInfo(promo);
+        return info.status === statusFilter.toLowerCase();
       });
     }
 
@@ -263,6 +288,9 @@ export default function PromoListPage() {
                       <th className="px-5 py-4 text-xs font-bold tracking-wider whitespace-nowrap text-neutral-500 uppercase dark:text-neutral-400">
                         Jadwal Selesai
                       </th>
+                      <th className="w-16 px-5 py-4 text-right text-xs font-bold tracking-wider whitespace-nowrap text-neutral-500 uppercase dark:text-neutral-400">
+                        Aksi
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/50">
@@ -284,12 +312,15 @@ export default function PromoListPage() {
                           <td className="px-5 py-4">
                             <div className="h-4 w-32 rounded bg-neutral-200 dark:bg-neutral-800"></div>
                           </td>
+                          <td className="px-5 py-4">
+                            <div className="ml-auto h-8 w-8 rounded-lg bg-neutral-200 dark:bg-neutral-800"></div>
+                          </td>
                         </tr>
                       ))
                     ) : filteredPromos.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={5}
+                          colSpan={6}
                           className="py-12 text-center text-neutral-500 dark:text-neutral-400"
                         >
                           <div className="flex flex-col items-center justify-center gap-3">
@@ -302,8 +333,16 @@ export default function PromoListPage() {
                         </td>
                       </tr>
                     ) : (
-                      filteredPromos.map((promo) => {
-                        const status = getPromoStatus(promo);
+                      filteredPromos.map((promo, idx) => {
+                        const statusInfo = getPromoStatusInfo(promo);
+                        const printLabel = getPromoPrintActionLabel(
+                          statusInfo.status,
+                          Boolean(promo.is_member_only),
+                        );
+                        const isMenuOpen = openActionId === promo.id;
+                        const isPrintingRow = printingPromoId === promo.id;
+                        const openUpwards =
+                          filteredPromos.length > 2 && idx >= filteredPromos.length - 2;
                         return (
                           <tr
                             key={promo.id}
@@ -329,7 +368,7 @@ export default function PromoListPage() {
                               )}
                             </td>
                             <td className="px-5 py-4">
-                              <Badge variant={status.color as any}>{status.label}</Badge>
+                              <Badge variant={statusInfo.badgeVariant}>{statusInfo.label}</Badge>
                             </td>
                             <td className="px-5 py-4 text-sm text-neutral-600 dark:text-neutral-400">
                               <div className="flex items-center gap-2">
@@ -348,6 +387,59 @@ export default function PromoListPage() {
                                   timeStyle: 'short',
                                 })}
                               </div>
+                            </td>
+                            <td
+                              className="relative px-5 py-4 text-right"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                aria-label={`Aksi untuk ${promo.nama}`}
+                                aria-haspopup="menu"
+                                aria-expanded={isMenuOpen}
+                                disabled={isPrintingRow}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenActionId(isMenuOpen ? null : promo.id);
+                                }}
+                                className="focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+                              >
+                                {isPrintingRow ? (
+                                  <IconLoader2 size={18} className="animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <IconDotsVertical size={18} stroke={1.75} aria-hidden="true" />
+                                )}
+                              </button>
+                              {isMenuOpen && (
+                                <div
+                                  role="menu"
+                                  className={`absolute right-5 z-30 w-48 rounded-xl border border-neutral-200 bg-white p-1.5 text-left shadow-lg dark:border-neutral-700 dark:bg-neutral-900 ${
+                                    openUpwards ? 'bottom-full mb-1' : 'top-full mt-1'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenActionId(null);
+                                      router.push(`/inventory/promo/${promo.id}`);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                                  >
+                                    <IconEdit size={16} stroke={1.75} aria-hidden="true" />
+                                    <span>Edit Promo</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => void handleRequestPrintPromo(promo)}
+                                    className="text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
+                                  >
+                                    <IconPrinter size={16} stroke={1.75} aria-hidden="true" />
+                                    <span>{printLabel}</span>
+                                  </button>
+                                </div>
+                              )}
                             </td>
                           </tr>
                         );
@@ -380,7 +472,13 @@ export default function PromoListPage() {
                     </div>
                   ) : (
                     filteredPromos.map((promo) => {
-                      const status = getPromoStatus(promo);
+                      const statusInfo = getPromoStatusInfo(promo);
+                      const printLabel = getPromoPrintActionLabel(
+                        statusInfo.status,
+                        Boolean(promo.is_member_only),
+                      );
+                      const isMobileMenuOpen = openActionId === `${promo.id}-mobile`;
+                      const isPrintingRow = printingPromoId === promo.id;
                       return (
                         <div
                           key={`${promo.id}-mobile`}
@@ -388,11 +486,11 @@ export default function PromoListPage() {
                           className="hover:border-brand-300 dark:hover:border-brand-700 relative flex cursor-pointer flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm transition-colors dark:border-neutral-800 dark:bg-neutral-900"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div>
+                            <div className="min-w-0 flex-1">
                               <div className="text-base leading-tight font-bold text-neutral-900 dark:text-white">
                                 {promo.nama}
                               </div>
-                              <div className="mt-1">
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                 {promo.is_member_only ? (
                                   <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                                     <IconCrown size={12} className="shrink-0 text-amber-600 dark:text-amber-400" />
@@ -404,9 +502,64 @@ export default function PromoListPage() {
                                     <span>Umum</span>
                                   </span>
                                 )}
+                                <Badge variant={statusInfo.badgeVariant} size="sm">
+                                  {statusInfo.label}
+                                </Badge>
                               </div>
                             </div>
-                            <Badge variant={status.color as any}>{status.label}</Badge>
+                            <div
+                              className="relative shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                aria-label={`Aksi untuk ${promo.nama}`}
+                                aria-haspopup="menu"
+                                aria-expanded={isMobileMenuOpen}
+                                disabled={isPrintingRow}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenActionId(
+                                    isMobileMenuOpen ? null : `${promo.id}-mobile`,
+                                  );
+                                }}
+                                className="focus-visible:ring-brand-500 inline-flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+                              >
+                                {isPrintingRow ? (
+                                  <IconLoader2 size={18} className="animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <IconDotsVertical size={18} stroke={1.75} aria-hidden="true" />
+                                )}
+                              </button>
+                              {isMobileMenuOpen && (
+                                <div
+                                  role="menu"
+                                  className="absolute top-full right-0 z-30 mt-1 w-48 rounded-xl border border-neutral-200 bg-white p-1.5 text-left shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenActionId(null);
+                                      router.push(`/inventory/promo/${promo.id}`);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                                  >
+                                    <IconEdit size={16} stroke={1.75} aria-hidden="true" />
+                                    <span>Edit Promo</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => void handleRequestPrintPromo(promo)}
+                                    className="text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
+                                  >
+                                    <IconPrinter size={16} stroke={1.75} aria-hidden="true" />
+                                    <span>{printLabel}</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
 
                           <div className="space-y-1.5 rounded-xl border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-950">
@@ -482,6 +635,14 @@ export default function PromoListPage() {
           </div>
         </div>
       </ResponsivePanel>
+
+      <PromoPrintDialog
+        isOpen={Boolean(printDialogState)}
+        promo={printDialogState?.promo ?? null}
+        prepared={printDialogState?.prepared ?? null}
+        onClose={() => setPrintDialogState(null)}
+        onAfterQueued={() => setPrintDialogState(null)}
+      />
     </AdminOnly>
   );
 }

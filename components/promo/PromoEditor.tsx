@@ -12,28 +12,65 @@ import {
   IconTrash,
   IconCalendar,
   IconArrowRight,
+  IconPrinter,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { promoApi, Promo, PromoItem, inventoryApi } from '@/lib/api';
 import { InventoryItem } from '@/types/inventory';
 import { AmbientLayout, Button, Badge, Modal, TextInput, SelectInput } from '@/components/ui';
+import { PromoPrintDialog } from '@/components/promo/PromoPrintDialog';
 import DateInput from '@/components/ui/DateInput';
 import { PriceInput } from '@/components/ui/PriceInput';
 import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { formatCurrency, normalizeBarcode, debounce } from '@/lib/utils';
+import {
+  getPromoStatusInfo,
+  preparePromoItemsForBulkPrint,
+  type PreparedPromoPrintResult,
+} from '@/lib/utils/promo-label-handoff';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { AdminOnly } from '@/components/role';
 import { format, startOfHour, addDays } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 
+function buildPromoSnapshot(payload: {
+  nama: string;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  status: 'aktif' | 'nonaktif';
+  isMemberOnly: boolean;
+  items: readonly PromoItem[];
+}): string {
+  return JSON.stringify({
+    nama: payload.nama.trim(),
+    tanggalMulai: payload.tanggalMulai,
+    tanggalSelesai: payload.tanggalSelesai,
+    status: payload.status,
+    isMemberOnly: payload.isMemberOnly,
+    items: [...payload.items]
+      .map((i) => ({ inventory_id: i.inventory_id, diskon_nominal: i.diskon_nominal }))
+      .sort((a, b) => a.inventory_id.localeCompare(b.inventory_id)),
+  });
+}
+
 export default function PromoEditor({ id }: { id?: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const isNew = !id || id === 'new';
 
+  const [currentPromoId, setCurrentPromoId] = useState<string | undefined>(isNew ? undefined : id);
+  const [lastSavedPromo, setLastSavedPromo] = useState<Promo | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const savedNewDuringSessionRef = useRef(false);
+
   const [loading, setLoading] = useState(!isNew);
   const [submitting, setSubmitting] = useState(false);
+  const [printDialogState, setPrintDialogState] = useState<{
+    promo: Promo;
+    prepared: PreparedPromoPrintResult;
+    mode: 'default' | 'post-save';
+  } | null>(null);
 
   // Promo Header State
   const [nama, setNama] = useState('');
@@ -70,12 +107,31 @@ export default function PromoEditor({ id }: { id?: string }) {
     if (!isNew && id) {
       promoApi.getById(id).then((res) => {
         if (res.data) {
-          setNama(res.data.promo.nama);
-          setTanggalMulai(res.data.promo.tanggal_mulai.slice(0, 16));
-          setTanggalSelesai(res.data.promo.tanggal_selesai.slice(0, 16));
-          setStatus(res.data.promo.status === 'nonaktif' ? 'nonaktif' : 'aktif');
-          setIsMemberOnly(Boolean(res.data.promo.is_member_only));
-          setItems(res.data.items);
+          const loadedNama = res.data.promo.nama;
+          const loadedMulai = res.data.promo.tanggal_mulai.slice(0, 16);
+          const loadedSelesai = res.data.promo.tanggal_selesai.slice(0, 16);
+          const loadedStatus = res.data.promo.status === 'nonaktif' ? 'nonaktif' : 'aktif';
+          const loadedMemberOnly = Boolean(res.data.promo.is_member_only);
+          const loadedItems = res.data.items;
+
+          setCurrentPromoId(res.data.promo.id);
+          setLastSavedPromo(res.data.promo);
+          setNama(loadedNama);
+          setTanggalMulai(loadedMulai);
+          setTanggalSelesai(loadedSelesai);
+          setStatus(loadedStatus);
+          setIsMemberOnly(loadedMemberOnly);
+          setItems(loadedItems);
+          setSavedSnapshot(
+            buildPromoSnapshot({
+              nama: loadedNama,
+              tanggalMulai: loadedMulai,
+              tanggalSelesai: loadedSelesai,
+              status: loadedStatus,
+              isMemberOnly: loadedMemberOnly,
+              items: loadedItems,
+            }),
+          );
         } else {
           toast.error('Promo tidak ditemukan');
           router.push('/inventory/promo');
@@ -157,20 +213,58 @@ export default function PromoEditor({ id }: { id?: string }) {
     toast.error('Barang tidak ditemukan');
   };
 
-  const handleSimpan = async () => {
+  const currentSnapshot = useMemo(
+    () =>
+      buildPromoSnapshot({
+        nama,
+        tanggalMulai,
+        tanggalSelesai,
+        status,
+        isMemberOnly,
+        items,
+      }),
+    [nama, tanggalMulai, tanggalSelesai, status, isMemberOnly, items],
+  );
+
+  const isDirty = !currentPromoId || savedSnapshot === null || currentSnapshot !== savedSnapshot;
+
+  const currentStatusInfo = useMemo(
+    () =>
+      getPromoStatusInfo({
+        status,
+        tanggal_mulai: tanggalMulai ? new Date(tanggalMulai).toISOString() : new Date().toISOString(),
+        tanggal_selesai: tanggalSelesai
+          ? new Date(tanggalSelesai).toISOString()
+          : new Date().toISOString(),
+      }),
+    [status, tanggalMulai, tanggalSelesai],
+  );
+
+  const printButtonLabel = useMemo(
+    () =>
+      currentStatusInfo.status === 'berakhir' || currentStatusInfo.status === 'nonaktif'
+        ? 'Cetak Harga Normal'
+        : 'Cetak Label',
+    [currentStatusInfo.status],
+  );
+
+  const savePromo = async (): Promise<Promo | null> => {
     if (!nama.trim()) {
       toast.error('Nama promo harus diisi');
-      return;
+      return null;
     }
 
+    const wasUnsavedNew = !currentPromoId;
     setSubmitting(true);
     try {
+      const startIso = new Date(tanggalMulai).toISOString();
+      const endIso = new Date(tanggalSelesai).toISOString();
       const result = await promoApi.upsert(
         {
-          id: isNew ? undefined : id,
+          id: currentPromoId,
           nama,
-          tanggal_mulai: new Date(tanggalMulai).toISOString(),
-          tanggal_selesai: new Date(tanggalSelesai).toISOString(),
+          tanggal_mulai: startIso,
+          tanggal_selesai: endIso,
           status,
           is_member_only: isMemberOnly,
         },
@@ -182,16 +276,100 @@ export default function PromoEditor({ id }: { id?: string }) {
 
       if (result.error) throw result.error;
 
-      toast.success(isNew ? 'Promo berhasil dibuat' : 'Promo berhasil diperbarui');
+      const savedPromo: Promo = result.data ?? {
+        id: currentPromoId || '',
+        nama,
+        tanggal_mulai: startIso,
+        tanggal_selesai: endIso,
+        status,
+        is_member_only: isMemberOnly,
+        created_at: null,
+        updated_at: null,
+      };
+
+      if (savedPromo.id) {
+        setCurrentPromoId(savedPromo.id);
+        if (wasUnsavedNew) {
+          savedNewDuringSessionRef.current = true;
+        }
+      }
+      setLastSavedPromo(savedPromo);
+      setSavedSnapshot(currentSnapshot);
+
       queryClient.invalidateQueries({ queryKey: queryKeys.promo.activeMap });
       queryClient.invalidateQueries({ queryKey: queryKeys.promo.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
 
-      router.push('/inventory/promo');
+      return savedPromo;
     } catch (err: any) {
       toast.error(err.message || 'Terjadi kesalahan saat menyimpan promo');
+      return null;
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSimpan = async () => {
+    const wasNewPromo = !currentPromoId;
+    const savedPromo = await savePromo();
+    if (!savedPromo) return;
+
+    toast.success(wasNewPromo ? 'Promo berhasil dibuat' : 'Promo berhasil diperbarui');
+    setIsBottomSheetOpen(false);
+    setPrintDialogState({
+      promo: savedPromo,
+      prepared: preparePromoItemsForBulkPrint(items),
+      mode: 'post-save',
+    });
+  };
+
+  const handleCetakLabelClick = async () => {
+    if (items.length === 0) {
+      toast.error('Tambahkan minimal 1 barang terlebih dahulu');
+      return;
+    }
+
+    let targetPromo: Promo | null = lastSavedPromo;
+
+    if (isDirty) {
+      targetPromo = await savePromo();
+      if (!targetPromo) return;
+      toast.success('Perubahan disimpan otomatis sebelum mencetak label');
+    }
+
+    if (!targetPromo) {
+      targetPromo = {
+        id: currentPromoId || '',
+        nama,
+        tanggal_mulai: new Date(tanggalMulai).toISOString(),
+        tanggal_selesai: new Date(tanggalSelesai).toISOString(),
+        status,
+        is_member_only: isMemberOnly,
+        created_at: null,
+        updated_at: null,
+      };
+    }
+
+    setIsBottomSheetOpen(false);
+    setPrintDialogState({
+      promo: targetPromo,
+      prepared: preparePromoItemsForBulkPrint(items),
+      mode: 'default',
+    });
+  };
+
+  const handleClosePrintDialog = () => {
+    const dialogMode = printDialogState?.mode;
+    setPrintDialogState(null);
+
+    if (dialogMode === 'post-save') {
+      router.push('/inventory/promo');
+      return;
+    }
+
+    if (savedNewDuringSessionRef.current && currentPromoId && isNew) {
+      savedNewDuringSessionRef.current = false;
+      router.replace(`/inventory/promo/${currentPromoId}`);
     }
   };
 
@@ -674,16 +852,27 @@ export default function PromoEditor({ id }: { id?: string }) {
                   {items.length}
                 </strong>
               </div>
-              <Button
-                onClick={handleSimpan}
-                disabled={items.length === 0 || submitting || !nama.trim()}
-                variant="primary"
-                size="lg"
-                className="shadow-brand px-12"
-                leftIcon={<IconDeviceFloppy className="h-5 w-5" />}
-              >
-                {submitting ? 'Menyimpan...' : 'Simpan Promo'}
-              </Button>
+              <div className="flex items-center gap-3">
+                <Button
+                  onClick={() => void handleCetakLabelClick()}
+                  disabled={items.length === 0 || submitting || !nama.trim()}
+                  variant="secondary"
+                  size="lg"
+                  leftIcon={<IconPrinter className="h-5 w-5" stroke={1.75} />}
+                >
+                  {printButtonLabel}
+                </Button>
+                <Button
+                  onClick={handleSimpan}
+                  disabled={items.length === 0 || submitting || !nama.trim()}
+                  variant="primary"
+                  size="lg"
+                  className="shadow-brand px-12"
+                  leftIcon={<IconDeviceFloppy className="h-5 w-5" />}
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Promo'}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -724,7 +913,16 @@ export default function PromoEditor({ id }: { id?: string }) {
           <div className="flex flex-col gap-5 p-1 pt-3">
             {renderPromoConfigForm()}
 
-            <div className="flex gap-3 border-t border-neutral-100 pt-4 dark:border-neutral-800">
+            <div className="flex flex-col gap-2.5 border-t border-neutral-100 pt-4 sm:flex-row dark:border-neutral-800">
+              <Button
+                onClick={() => void handleCetakLabelClick()}
+                disabled={items.length === 0 || submitting || !nama.trim()}
+                variant="secondary"
+                className="w-full"
+                leftIcon={<IconPrinter size={18} stroke={1.75} />}
+              >
+                {printButtonLabel}
+              </Button>
               <Button
                 onClick={handleSimpan}
                 disabled={items.length === 0 || submitting || !nama.trim()}
@@ -737,6 +935,15 @@ export default function PromoEditor({ id }: { id?: string }) {
             </div>
           </div>
         </Modal>
+
+        <PromoPrintDialog
+          isOpen={Boolean(printDialogState)}
+          promo={printDialogState?.promo ?? null}
+          prepared={printDialogState?.prepared ?? null}
+          mode={printDialogState?.mode ?? 'default'}
+          onClose={handleClosePrintDialog}
+          onAfterQueued={() => setPrintDialogState(null)}
+        />
       </AmbientLayout>
     </AdminOnly>
   );

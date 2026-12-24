@@ -660,7 +660,7 @@ export function OcrReviewStep({
                 type="button"
                 disabled={isScanning}
                 onClick={onBackToUpload}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
               >
                 <IconPhoto size={13} />
                 Kelola Foto
@@ -670,7 +670,7 @@ export function OcrReviewStep({
                   type="button"
                   aria-expanded={showCustomNotePanel}
                   onClick={() => setShowCustomNotePanel((v) => !v)}
-                  className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
+                  className={`inline-flex min-h-10 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
                     customNote.trim()
                       ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-950/50 dark:text-brand-300'
                       : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200'
@@ -690,7 +690,7 @@ export function OcrReviewStep({
                     ? onRescanPage(safePage, 'accurate')
                     : onRescan('accurate')
                 }
-                className="btn-press inline-flex min-h-9 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                className="btn-press inline-flex min-h-10 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
               >
                 {isScanning ? (
                   <IconRefresh size={13} className="animate-spin" />
@@ -704,7 +704,7 @@ export function OcrReviewStep({
                   type="button"
                   disabled={isScanning}
                   onClick={() => onRescan()}
-                  className="inline-flex min-h-9 items-center rounded-lg px-2 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  className="inline-flex min-h-10 items-center rounded-lg px-2.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 >
                   Scan Semua
                 </button>
@@ -1500,7 +1500,7 @@ export function OcrReviewStep({
                             title="Lewati dari daftar"
                             aria-label={`Lewati baris ${originalIndex + 1}`}
                             onClick={() => onExcludeRow(row.rowId)}
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-50 hover:text-rose-500 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none sm:h-8 sm:w-8 dark:hover:bg-rose-950/40"
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-50 hover:text-rose-500 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none sm:h-8 sm:w-8 dark:hover:bg-rose-950/40"
                           >
                             <IconTrash size={14} />
                           </button>
@@ -1509,7 +1509,7 @@ export function OcrReviewStep({
                             type="button"
                             onClick={() => handleToggleExpand(row.rowId, row.page_index)}
                             aria-label={`Ubah baris ${originalIndex + 1}`}
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:h-8 sm:w-8 dark:hover:bg-neutral-800"
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:h-8 sm:w-8 dark:hover:bg-neutral-800"
                           >
                             <IconChevronDown size={15} />
                           </button>
@@ -1620,7 +1620,7 @@ export function OcrReviewStep({
                               title="Lihat di foto nota"
                               aria-label={`Lihat foto baris ${originalIndex + 1}`}
                               onClick={() => handleOpenPhotoForRow(row.page_index)}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-brand-600 lg:hidden dark:hover:bg-neutral-800"
+                              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-brand-600 lg:hidden dark:hover:bg-neutral-800"
                             >
                               <IconEye size={16} />
                             </button>
@@ -1636,7 +1636,7 @@ export function OcrReviewStep({
                                   true,
                                 )
                               }
-                              className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                              className={`inline-flex min-h-10 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors sm:min-h-8 ${
                                 row.is_highlighted
                                   ? 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-300'
                                   : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400'
@@ -1650,7 +1650,7 @@ export function OcrReviewStep({
                               title="Lewati dari daftar"
                               aria-label={`Lewati baris ${originalIndex + 1}`}
                               onClick={() => onExcludeRow(row.rowId)}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/40"
+                              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-neutral-400 hover:bg-rose-50 hover:text-rose-500 sm:h-8 sm:w-8 dark:hover:bg-rose-950/40"
                             >
                               <IconTrash size={15} />
                             </button>
@@ -1691,6 +1691,7 @@ export function OcrReviewStep({
                             <DecimalQtyInput
                               id={`ocr-qty-${row.rowId}`}
                               value={row.qty}
+                              enterKeyHint="next"
                               onChange={(val) => onUpdateRow(row.rowId, { qty: val }, true)}
                               className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-right text-base tabular-nums focus:border-brand-500 focus:outline-none sm:min-h-0 sm:text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
                             />

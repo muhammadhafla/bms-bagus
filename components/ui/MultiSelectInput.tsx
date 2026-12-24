@@ -18,6 +18,7 @@ import {
 } from '@tabler/icons-react';
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import type { SelectOption } from './SelectInput';
 import type { FilterMode } from '@/lib/utils/inventoryFilter';
 
@@ -77,6 +78,9 @@ export function MultiSelectInput({
   const [openUpward, setOpenUpward] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const { keyboardInset, viewportHeight } = useKeyboardInset(
+    mounted && !isDesktop && isOpen,
+  );
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -479,7 +483,20 @@ export function MultiSelectInput({
         >
           <Drawer.Portal>
             <Drawer.Overlay className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-xs animate-fade-in" />
-            <Drawer.Content className="fixed right-0 bottom-0 left-0 z-[131] flex max-h-[85dvh] flex-col rounded-t-3xl bg-white shadow-2xl outline-none dark:bg-neutral-950">
+            <Drawer.Content
+              style={
+                keyboardInset > 0 && viewportHeight > 0
+                  ? {
+                      bottom: `${keyboardInset}px`,
+                      height: `${Math.round(viewportHeight * 0.92)}px`,
+                      maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
+                    }
+                  : undefined
+              }
+              className={`fixed right-0 bottom-0 left-0 z-[131] flex flex-col rounded-t-3xl bg-white shadow-2xl outline-none dark:bg-neutral-950 ${
+                showSearch ? 'h-[85dvh] max-h-[90dvh]' : 'max-h-[85dvh]'
+              }`}
+            >
               <div className="mx-auto mt-3 mb-1 h-1.5 w-12 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
 
               <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-5 pt-3 pb-3 dark:border-neutral-800">
@@ -490,14 +507,14 @@ export function MultiSelectInput({
                   type="button"
                   aria-label="Tutup pilihan"
                   onClick={() => setIsOpen(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-neutral-800"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:h-8 sm:w-8 dark:hover:bg-neutral-800"
                 >
                   <IconX className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
 
               {showSearch && (
-                <div className="border-b border-neutral-100 p-4 pb-2 dark:border-neutral-800">
+                <div className="shrink-0 border-b border-neutral-100 p-4 pb-2 dark:border-neutral-800">
                   <div className="relative">
                     <IconSearch
                       className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400"
@@ -513,7 +530,8 @@ export function MultiSelectInput({
                       autoCorrect="off"
                       autoCapitalize="none"
                       spellCheck={false}
-                      className="w-full rounded-xl bg-neutral-100 py-3 pl-10 pr-9 text-sm font-medium text-neutral-900 outline-none focus:ring-2 focus:ring-brand-500 dark:bg-neutral-900 dark:text-neutral-100"
+                      enterKeyHint="search"
+                      className="w-full rounded-xl bg-neutral-100 py-3 pl-10 pr-9 text-base font-medium text-neutral-900 outline-none focus:ring-2 focus:ring-brand-500 dark:bg-neutral-900 dark:text-neutral-100"
                     />
                     {search && (
                       <button
@@ -534,7 +552,7 @@ export function MultiSelectInput({
                 role="listbox"
                 aria-multiselectable="true"
                 aria-labelledby={label ? `${inputId}-label` : undefined}
-                className="flex-1 space-y-1 overflow-y-auto p-3"
+                className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-3 scroll-pb-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
               >
                 {filteredOptions.length > 0 ? (
                   filteredOptions.map((opt, index) => renderOptionRow(opt, index, true))

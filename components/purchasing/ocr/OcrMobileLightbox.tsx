@@ -61,6 +61,14 @@ export function OcrMobileLightbox({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number }>({
+    active: false,
+    startDist: 0,
+    startZoom: 1,
+  });
+  const historyPushedRef = useRef(false);
+  const closedByPopstateRef = useRef(false);
   const gestureRef = useRef({
     x: 0,
     y: 0,
@@ -106,11 +114,40 @@ export function OcrMobileLightbox({
 
   // Reset pan offset on open or page switch
   useEffect(() => {
+    const pointers = pointersRef.current;
     gestureRef.current.x = 0;
     gestureRef.current.y = 0;
     gestureRef.current.dragging = false;
+    pinchRef.current.active = false;
+    pointers.clear();
     applyTransform(1, 0, 0);
   }, [activeKey, applyTransform]);
+
+  // Android hardware/gesture Back closes Lightbox before parent OCR modal
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    closedByPopstateRef.current = false;
+    if (!historyPushedRef.current) {
+      window.history.pushState({ ocrLightbox: true }, '');
+      historyPushedRef.current = true;
+    }
+
+    const onPopState = () => {
+      if (!historyPushedRef.current) return;
+      historyPushedRef.current = false;
+      closedByPopstateRef.current = true;
+      onClose();
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      if (historyPushedRef.current && !closedByPopstateRef.current) {
+        historyPushedRef.current = false;
+        window.history.back();
+      }
+    };
+  }, [open, onClose]);
 
   // Initial focus, focus trap, Escape, and restore focus
   useEffect(() => {
@@ -165,10 +202,24 @@ export function OcrMobileLightbox({
   if (!open || !currentPhoto) return null;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pointers = pointersRef.current;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (pointers.size === 2) {
+      const [p1, p2] = Array.from(pointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      pinchRef.current = { active: dist > 10, startDist: dist, startZoom: zoom };
+      gestureRef.current.dragging = false;
+      if (imgRef.current) {
+        imgRef.current.style.transition = 'none';
+      }
+      return;
+    }
+
     gestureRef.current.downX = e.clientX;
     gestureRef.current.downY = e.clientY;
     if (zoom > 1) {
-      e.currentTarget.setPointerCapture(e.pointerId);
       gestureRef.current.dragging = true;
       gestureRef.current.startX = e.clientX - gestureRef.current.x;
       gestureRef.current.startY = e.clientY - gestureRef.current.y;
@@ -179,6 +230,26 @@ export function OcrMobileLightbox({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pointers = pointersRef.current;
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 2 && pinchRef.current.active && pinchRef.current.startDist > 0) {
+      const [p1, p2] = Array.from(pointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const nextZoom = Math.max(
+        1,
+        Math.min(3, Number(((dist / pinchRef.current.startDist) * pinchRef.current.startZoom).toFixed(2))),
+      );
+      if (nextZoom <= 1) {
+        gestureRef.current.x = 0;
+        gestureRef.current.y = 0;
+      }
+      applyTransform(nextZoom, gestureRef.current.x, gestureRef.current.y);
+      setZoomState({ key: activeKey, zoom: nextZoom });
+      return;
+    }
+
     if (!gestureRef.current.dragging || zoom <= 1) return;
     const nx = e.clientX - gestureRef.current.startX;
     const ny = e.clientY - gestureRef.current.startY;
@@ -188,6 +259,17 @@ export function OcrMobileLightbox({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pointers = pointersRef.current;
+    const wasPinching = pinchRef.current.active;
+    pointers.delete(e.pointerId);
+
+    if (pointers.size < 2 && pinchRef.current.active) {
+      pinchRef.current.active = false;
+      if (imgRef.current) {
+        imgRef.current.style.transition = '';
+      }
+    }
+
     const g = gestureRef.current;
     if (g.dragging) {
       g.dragging = false;
@@ -195,6 +277,8 @@ export function OcrMobileLightbox({
         imgRef.current.style.transition = '';
       }
     }
+    if (wasPinching || pointers.size > 0) return;
+
     const dx = e.clientX - g.downX;
     const dy = e.clientY - g.downY;
     const moved = Math.hypot(dx, dy);
@@ -277,7 +361,7 @@ export function OcrMobileLightbox({
               disabled={isScanning || isProcessingImages}
               onClick={() => onToggleContrast(currentPhoto.id)}
               aria-pressed={currentPhoto.highContrast}
-              className={`inline-flex h-9 items-center rounded-xl px-2.5 text-xs font-bold focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+              className={`inline-flex h-10 items-center rounded-xl px-2.5 text-xs font-bold focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
                 currentPhoto.highContrast
                   ? 'bg-amber-400 text-neutral-950'
                   : 'bg-white/10 text-white'

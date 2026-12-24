@@ -2,6 +2,7 @@
 
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 
 interface ResponsivePanelProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ export function ResponsivePanel({
 }: ResponsivePanelProps) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const direction = isDesktop ? 'right' : 'bottom';
+  const { keyboardInset, viewportHeight } = useKeyboardInset(!isDesktop && isOpen);
 
   return (
     <Drawer.Root
@@ -37,6 +39,14 @@ export function ResponsivePanel({
         <Drawer.Overlay className="fixed inset-0 z-[100] bg-black/50" />
 
         <Drawer.Content
+          style={
+            !isDesktop && keyboardInset > 0 && viewportHeight > 0
+              ? {
+                  bottom: `${keyboardInset}px`,
+                  maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
+                }
+              : undefined
+          }
           className={`fixed z-[101] flex flex-col bg-white focus:outline-none dark:bg-neutral-950 ${
             isDesktop
               ? `top-0 right-0 h-full w-full ${

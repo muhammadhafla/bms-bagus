@@ -372,7 +372,7 @@ export function OcrUploadStep({
                     aria-label={`Hapus halaman ${index + 1}`}
                     disabled={isProcessingImages}
                     onClick={() => onRemovePhoto(photo.id)}
-                    className="absolute top-2 right-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900/75 text-white backdrop-blur-sm transition-colors hover:bg-rose-600 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-8"
+                    className="absolute top-2 right-2 inline-flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900/75 text-white backdrop-blur-sm transition-colors hover:bg-rose-600 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-8"
                   >
                     <IconTrash size={15} />
                   </button>
@@ -386,7 +386,7 @@ export function OcrUploadStep({
                       aria-label={`Putar halaman ${index + 1} 90 derajat`}
                       disabled={isProcessingImages}
                       onClick={() => onRotatePhoto(photo.id)}
-                      className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                      className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
                     >
                       <IconRotateClockwise2 size={16} />
                     </button>
@@ -398,7 +398,7 @@ export function OcrUploadStep({
                           aria-label={`Geser halaman ${index + 1} ke kiri`}
                           disabled={isProcessingImages || index === 0}
                           onClick={() => onMovePhoto(photo.id, -1)}
-                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
                         >
                           <IconArrowLeft size={14} />
                         </button>
@@ -408,7 +408,7 @@ export function OcrUploadStep({
                           aria-label={`Geser halaman ${index + 1} ke kanan`}
                           disabled={isProcessingImages || index === photos.length - 1}
                           onClick={() => onMovePhoto(photo.id, 1)}
-                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8 dark:text-neutral-300 dark:hover:bg-neutral-800"
                         >
                           <IconArrowRight size={14} />
                         </button>
@@ -422,7 +422,7 @@ export function OcrUploadStep({
                     aria-label={`Toggle kontras tinggi halaman ${index + 1}`}
                     disabled={isProcessingImages}
                     onClick={() => onToggleContrast(photo.id)}
-                    className={`inline-flex min-h-9 items-center rounded-lg px-2.5 text-[11px] font-bold transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:min-h-8 sm:px-2 ${
+                    className={`inline-flex min-h-10 items-center rounded-lg px-2.5 text-[11px] font-bold transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:min-h-8 sm:px-2 ${
                       photo.highContrast
                         ? 'bg-neutral-900 text-amber-300 dark:bg-amber-500 dark:text-neutral-950'
                         : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300'

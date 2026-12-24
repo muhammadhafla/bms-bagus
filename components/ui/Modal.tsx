@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import './overlays.css';
 
 const emptySubscribe = () => () => {};
@@ -49,6 +50,7 @@ export function Modal({
   );
 
   const useVaulDrawer = mounted && isBottomSheetOnMobile && !isDesktop;
+  const { keyboardInset, viewportHeight } = useKeyboardInset(useVaulDrawer && isOpen);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -167,6 +169,14 @@ export function Modal({
         <Drawer.Portal>
           <Drawer.Overlay className={`fixed inset-0 bg-black/50 ${nested ? 'z-[120]' : 'z-[100]'}`} />
           <Drawer.Content
+            style={
+              keyboardInset > 0 && viewportHeight > 0
+                ? {
+                    bottom: `${keyboardInset}px`,
+                    maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
+                  }
+                : undefined
+            }
             className={`fixed right-0 bottom-0 left-0 flex max-h-[92dvh] flex-col rounded-t-2xl bg-white outline-none dark:bg-neutral-950 ${nested ? 'z-[121]' : 'z-[101]'}`}
           >
             <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />

@@ -17,6 +17,7 @@ import { Button } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { inventoryApi, kategoriApi, purchasesApi } from '@/lib/api';
 import { ocrAliasesApi, type SupplierOcrAlias, type UpsertSupplierOcrAliasInput } from '@/lib/api/ocr-aliases';
 import { fetchApi } from '@/lib/fetchApi';
@@ -383,7 +384,14 @@ export default function ImportOCRWizard({
         : 'queued';
 
   const useVaulDrawer = mounted && !isDesktop && viewState !== 'review';
+  const { keyboardInset, viewportHeight } = useKeyboardInset(open && !isDesktop);
+  const isMobileKeyboardOpen = !isDesktop && keyboardInset > 0 && viewportHeight > 0;
   useBodyScrollLock(open && !useVaulDrawer);
+
+  // Android hardware/gesture Back guard for OCR modal (defers to Lightbox when open)
+  const modalHistoryPushedRef = useRef(false);
+  const closingViaPopstateRef = useRef(false);
+  const handleRequestCloseRef = useRef<() => void>(() => {});
 
   // Move initial focus inside modal on open & restore focus on close
   useEffect(() => {
@@ -1318,6 +1326,45 @@ export default function ImportOCRWizard({
     onClose();
   }, [isScanning, isSubmitting, rows.length, photos.length, showCloseConfirm, onClose]);
 
+  useEffect(() => {
+    handleRequestCloseRef.current = handleRequestClose;
+  }, [handleRequestClose]);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    closingViaPopstateRef.current = false;
+    if (!modalHistoryPushedRef.current) {
+      window.history.pushState({ ocrWizard: true }, '');
+      modalHistoryPushedRef.current = true;
+    }
+
+    const onPopState = () => {
+      if (!modalHistoryPushedRef.current) return;
+      // Ignore if a nested lightbox is handling this back press
+      if (document.querySelector('[data-ocr-lightbox="true"]')) return;
+      const shouldConfirm =
+        !isScanning && !isSubmitting && (rowsRef.current.length > 0 || photosRef.current.length > 0);
+      if (shouldConfirm) {
+        // Keep user in modal and open confirmation banner
+        window.history.pushState({ ocrWizard: true }, '');
+        handleRequestCloseRef.current();
+      } else {
+        modalHistoryPushedRef.current = false;
+        closingViaPopstateRef.current = true;
+        handleRequestCloseRef.current();
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      if (modalHistoryPushedRef.current && !closingViaPopstateRef.current) {
+        modalHistoryPushedRef.current = false;
+        window.history.back();
+      }
+    };
+  }, [open, isScanning, isSubmitting]);
+
   const handleFocusPinnedNewRow = useCallback(() => {
     const target = includedRows.find((r) => r.resolution === 'new' && pinnedNewRowIds.has(r.rowId));
     if (!target) return;
@@ -2005,6 +2052,14 @@ export default function ImportOCRWizard({
           <Drawer.Content
             ref={modalRef}
             data-ocr-root-drawer="true"
+            style={
+              isMobileKeyboardOpen
+                ? {
+                    bottom: `${keyboardInset}px`,
+                    maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
+                  }
+                : undefined
+            }
             className="fixed right-0 bottom-0 left-0 z-[101] flex max-h-[90dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none dark:bg-neutral-900"
           >
             <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
@@ -2039,6 +2094,11 @@ export default function ImportOCRWizard({
       >
         <div
           ref={modalRef}
+          style={
+            isMobileKeyboardOpen && viewState === 'review'
+              ? { height: `${viewportHeight}px` }
+              : undefined
+          }
           className={`flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-2xl transition-[max-width] duration-200 sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl sm:border sm:border-neutral-200 dark:bg-neutral-900 sm:dark:border-neutral-800 ${modalMaxWidth}`}
         >
           {/* Compact Header with safe-area-inset-top on mobile fullscreen */}
@@ -2055,8 +2115,11 @@ export default function ImportOCRWizard({
           {confirmBanner}
           {errorBanner}
           {bodyContent}
-          <div ref={setMobileNavHost} className="shrink-0 lg:hidden" />
-          {footerContent}
+          <div
+            ref={setMobileNavHost}
+            className={`shrink-0 lg:hidden ${isMobileKeyboardOpen ? 'hidden' : ''}`}
+          />
+          {!(isMobileKeyboardOpen && viewState === 'review') && footerContent}
         </div>
       </div>
     </Portal>

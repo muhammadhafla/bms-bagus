@@ -9,6 +9,7 @@ interface DecimalQtyInputProps {
   disabled?: boolean;
   className?: string;
   ariaLabel?: string;
+  enterKeyHint?: React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint'];
 }
 
 /**
@@ -22,6 +23,7 @@ export function DecimalQtyInput({
   disabled = false,
   className = '',
   ariaLabel,
+  enterKeyHint,
 }: DecimalQtyInputProps) {
   const [isFocused, setIsFocused] = useState(false);
   const [draft, setDraft] = useState('');
@@ -33,6 +35,7 @@ export function DecimalQtyInput({
       id={id}
       type="text"
       inputMode="decimal"
+      enterKeyHint={enterKeyHint}
       aria-label={ariaLabel}
       disabled={disabled}
       autoComplete="off"

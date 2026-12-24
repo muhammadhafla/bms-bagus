@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { Drawer } from 'vaul';
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 
 const emptySubscribe = () => () => {};
 
@@ -31,6 +32,9 @@ export function MobileAutocompleteSheet({
     () => false,
   );
   const isDesktop = useMediaQuery('(min-width: 640px)');
+  const { keyboardInset, viewportHeight } = useKeyboardInset(
+    mounted && !isDesktop && isOpen,
+  );
 
   const filteredOptions = options.filter((opt) => opt.toLowerCase().includes(search.toLowerCase()));
 
@@ -47,7 +51,18 @@ export function MobileAutocompleteSheet({
     >
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-[110] bg-black/50" />
-        <Drawer.Content className="fixed right-0 bottom-0 left-0 z-[111] flex h-[80dvh] flex-col rounded-t-2xl bg-white outline-none dark:bg-neutral-950">
+        <Drawer.Content
+          style={
+            keyboardInset > 0 && viewportHeight > 0
+              ? {
+                  bottom: `${keyboardInset}px`,
+                  height: `${Math.round(viewportHeight * 0.92)}px`,
+                  maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
+                }
+              : undefined
+          }
+          className="fixed right-0 bottom-0 left-0 z-[111] flex h-[80dvh] flex-col rounded-t-2xl bg-white outline-none dark:bg-neutral-950"
+        >
           <div className="mx-auto mt-3 mb-1 h-1.5 w-12 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
 
           <div className="flex shrink-0 items-center justify-between px-5 pt-2 pb-3">
@@ -71,13 +86,17 @@ export function MobileAutocompleteSheet({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={placeholder}
-                className="focus:ring-brand-500 w-full rounded-xl border-none bg-neutral-100 py-3 pr-4 pl-10 text-neutral-900 focus:ring-2 dark:bg-neutral-900 dark:text-neutral-100"
-                autoFocus
+                aria-label={placeholder}
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="search"
+                className="focus:ring-brand-500 w-full rounded-xl border-none bg-neutral-100 py-3 pr-4 pl-10 text-base text-neutral-900 focus:ring-2 dark:bg-neutral-900 dark:text-neutral-100"
               />
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-2 scroll-pb-6 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
             {filteredOptions.length > 0 ? (
               filteredOptions.map((opt) => (
                 <button

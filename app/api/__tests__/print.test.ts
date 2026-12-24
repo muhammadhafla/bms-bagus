@@ -114,6 +114,245 @@ describe('API /api/print & /api/templates', () => {
         }),
       );
     });
+
+    it('rejects requests that provide neither or both items and payload_json', async () => {
+      const neitherRes = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({ template_id: VALID_UUID }),
+        }),
+      );
+      expect(neitherRes.status).toBe(400);
+
+      const bothRes = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            items: [{ inventory_id: VALID_UUID, qty: 1 }],
+            payload_json: [{ name: 'A' }],
+          }),
+        }),
+      );
+      expect(bothRes.status).toBe(400);
+    });
+
+    it('resolves authoritative promo price on server when items array is provided', async () => {
+      const itemPromoId = '11111111-1111-4111-8111-111111111111';
+      const itemFallbackId = '22222222-2222-4222-8222-222222222222';
+      const insertMock = vi.fn().mockReturnValue({
+        select: () => ({
+          single: vi.fn().mockResolvedValue({
+            data: { id: 'job-promo', gudang_id: VALID_UUID, status: 'Pending' },
+            error: null,
+          }),
+        }),
+      });
+
+      const promoBuilder = {
+        select: () => promoBuilder,
+        eq: () => promoBuilder,
+        lte: () => promoBuilder,
+        gte: () => promoBuilder,
+        gt: () => promoBuilder,
+        in: () =>
+          Promise.resolve({
+            data: [
+              { inventory_id: itemPromoId, diskon_nominal: 20900 },
+              { inventory_id: itemPromoId, diskon_nominal: 10000 },
+              { inventory_id: itemFallbackId, diskon_nominal: 0 },
+            ],
+            error: null,
+          }),
+      };
+
+      createAdminClientMock.mockReturnValue({
+        from: (table: string) => {
+          if (table === 'inventory') {
+            return {
+              select: () => ({
+                in: () =>
+                  Promise.resolve({
+                    data: [
+                      {
+                        id: itemPromoId,
+                        nama_barang: 'Ando Almare 37/41',
+                        kode_barcode: 'SE-RU5SJF5C',
+                        harga_jual: 219900,
+                        diskon: 0,
+                        is_discontinued: false,
+                      },
+                      {
+                        id: itemFallbackId,
+                        nama_barang: 'Barang Diskon Bawaan',
+                        kode_barcode: 'BRG-002',
+                        harga_jual: 50000,
+                        diskon: 5000,
+                        is_discontinued: false,
+                      },
+                    ],
+                    error: null,
+                  }),
+              }),
+            };
+          }
+          if (table === 'promosi_items') {
+            return promoBuilder;
+          }
+          return { insert: insertMock };
+        },
+      });
+
+      const res = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            items: [
+              { inventory_id: itemPromoId, qty: 2 },
+              { inventory_id: itemFallbackId, qty: 1 },
+            ],
+          }),
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      const inserted = insertMock.mock.calls[0][0] as {
+        payload_json: Array<{ name: string; price: string; barcode: string }>;
+      };
+      expect(inserted.payload_json).toHaveLength(3);
+      expect(inserted.payload_json[0].price.replace(/\u00a0/g, ' ')).toBe('Rp 199.000');
+      expect(inserted.payload_json[1].price.replace(/\u00a0/g, ' ')).toBe('Rp 199.000');
+      expect(inserted.payload_json[2].price.replace(/\u00a0/g, ' ')).toBe('Rp 45.000');
+    });
+
+    it('fails closed with 503 when promo query fails and never inserts print_jobs', async () => {
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const insertMock = vi.fn();
+
+      const promoBuilder = {
+        select: () => promoBuilder,
+        eq: () => promoBuilder,
+        lte: () => promoBuilder,
+        gte: () => promoBuilder,
+        gt: () => promoBuilder,
+        in: () => Promise.resolve({ data: null, error: new Error('db timeout') }),
+      };
+
+      createAdminClientMock.mockReturnValue({
+        from: (table: string) => {
+          if (table === 'inventory') {
+            return {
+              select: () => ({
+                in: () =>
+                  Promise.resolve({
+                    data: [
+                      {
+                        id: VALID_UUID,
+                        nama_barang: 'Item A',
+                        kode_barcode: 'A1',
+                        harga_jual: 10000,
+                        diskon: 0,
+                        is_discontinued: false,
+                      },
+                    ],
+                    error: null,
+                  }),
+              }),
+            };
+          }
+          if (table === 'promosi_items') {
+            return promoBuilder;
+          }
+          return { insert: insertMock };
+        },
+      });
+
+      const res = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            items: [{ inventory_id: VALID_UUID, qty: 1 }],
+          }),
+        }),
+      );
+
+      expect(res.status).toBe(503);
+      expect(insertMock).not.toHaveBeenCalled();
+      consoleSpy.mockRestore();
+    });
+
+    it('rejects discontinued items (400), missing items (404), and excessive total qty (400)', async () => {
+      const promoBuilder = {
+        select: () => promoBuilder,
+        eq: () => promoBuilder,
+        lte: () => promoBuilder,
+        gte: () => promoBuilder,
+        gt: () => promoBuilder,
+        in: () => Promise.resolve({ data: [], error: null }),
+      };
+
+      createAdminClientMock.mockReturnValue({
+        from: (table: string) => {
+          if (table === 'inventory') {
+            return {
+              select: () => ({
+                in: () =>
+                  Promise.resolve({
+                    data: [
+                      {
+                        id: VALID_UUID,
+                        nama_barang: 'Barang Lama',
+                        kode_barcode: 'OLD-1',
+                        harga_jual: 10000,
+                        diskon: 0,
+                        is_discontinued: true,
+                      },
+                    ],
+                    error: null,
+                  }),
+              }),
+            };
+          }
+          if (table === 'promosi_items') return promoBuilder;
+          return { insert: vi.fn() };
+        },
+      });
+
+      const discRes = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            items: [{ inventory_id: VALID_UUID, qty: 1 }],
+          }),
+        }),
+      );
+      expect(discRes.status).toBe(400);
+
+      const missingRes = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            items: [{ inventory_id: '33333333-3333-4333-8333-333333333333', qty: 1 }],
+          }),
+        }),
+      );
+      expect(missingRes.status).toBe(404);
+
+      const overLimitRes = await createPrintJob(
+        new Request('http://localhost/api/print', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_id: VALID_UUID,
+            items: Array.from({ length: 6 }, () => ({ inventory_id: VALID_UUID, qty: 1000 })),
+          }),
+        }),
+      );
+      expect(overLimitRes.status).toBe(400);
+    });
   });
 
   describe('PATCH /api/print/jobs/[id]', () => {

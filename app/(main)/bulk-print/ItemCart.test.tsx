@@ -114,4 +114,52 @@ describe('BulkPrint ItemCart + useTableNavigation + useBulkPrintStore', () => {
 
     expect(useBulkPrintStore.getState().items[0].qty).toBe(8);
   });
+
+  it('displays active promo price, strikethrough base price, and Promo badge', () => {
+    useBulkPrintStore.setState({
+      items: [
+        {
+          id: 'item-promo',
+          kode_barcode: 'SE-RU5SJF5C',
+          nama_barang: 'Ando Almare 37/41',
+          harga_jual: 219900,
+          diskon: 0,
+          stok: 10,
+          qty: 2,
+        } as unknown as ReturnType<typeof useBulkPrintStore.getState>['items'][number],
+        {
+          id: 'item-fallback',
+          kode_barcode: 'BRG-002',
+          nama_barang: 'Sandal Diskon Item',
+          harga_jual: 50000,
+          diskon: 5000,
+          stok: 10,
+          qty: 1,
+        } as unknown as ReturnType<typeof useBulkPrintStore.getState>['items'][number],
+      ],
+    });
+
+    render(
+      <ItemCart
+        items={useBulkPrintStore.getState().items}
+        selectedIndex={null}
+        editMode={null}
+        editValue={0}
+        setSelectedIndex={vi.fn()}
+        setEditMode={vi.fn()}
+        setEditValue={vi.fn()}
+        handleEditSubmit={vi.fn()}
+        handleEditKeyDown={vi.fn()}
+        updateQty={vi.fn()}
+        removeItem={vi.fn()}
+        activePromosMap={{ 'item-promo': 20900 }}
+      />,
+    );
+
+    expect(screen.getAllByText(/199\.000/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/219\.900/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Promo -/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/45\.000/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Diskon -/).length).toBeGreaterThan(0);
+  });
 });

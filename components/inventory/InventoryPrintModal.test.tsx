@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import InventoryPrintModal from './InventoryPrintModal';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/fetchApi';
+import { promoApi } from '@/lib/api';
 import { gudangApi } from '@/lib/api/warehouse';
 
 vi.mock('sonner', () => ({
@@ -15,6 +16,12 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/lib/fetchApi', () => ({
   fetchApi: vi.fn(),
+}));
+
+vi.mock('@/lib/api', () => ({
+  promoApi: {
+    getActivePromosMap: vi.fn(),
+  },
 }));
 
 vi.mock('@/lib/api/warehouse', () => ({
@@ -109,6 +116,7 @@ describe('InventoryPrintModal', () => {
     (gudangApi.getAll as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: [{ id: 'gdg-1', nama: 'Gudang Utama', kode_gudang: 'UTAMA', is_default: true }],
     });
+    (promoApi.getActivePromosMap as ReturnType<typeof vi.fn>).mockResolvedValue({});
   });
 
   it('prevents duplicate POST /api/print and duplicate toast on rapid double-click', async () => {
@@ -146,6 +154,11 @@ describe('InventoryPrintModal', () => {
       ([url]) => url === '/api/print',
     );
     expect(printCalls).toHaveLength(1);
+    expect(JSON.parse(printCalls[0][1].body)).toEqual({
+      template_id: 'tpl-1',
+      gudang_id: 'gdg-1',
+      items: [{ inventory_id: 'item-1', qty: 1 }],
+    });
 
     await act(async () => {
       resolvePrint({
@@ -157,5 +170,32 @@ describe('InventoryPrintModal', () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith('Antrean cetak berhasil dibuat');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows active promo price preview overriding item.diskon', async () => {
+    (fetchApi as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url === '/api/templates') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ templates: [{ id: 'tpl-1', name: 'Label Harga' }] }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ job: { id: 'job-1' } }) });
+    });
+    (promoApi.getActivePromosMap as ReturnType<typeof vi.fn>).mockResolvedValue({
+      'item-1': 1000,
+    });
+
+    render(
+      <InventoryPrintModal
+        isOpen={true}
+        onClose={vi.fn()}
+        item={sampleItem as unknown as import('@/types/inventory').InventoryItem}
+      />,
+    );
+
+    expect(await screen.findByText(/1\.500/)).toBeInTheDocument();
+    expect(screen.getByText(/Promo -/)).toBeInTheDocument();
+    expect(promoApi.getActivePromosMap).toHaveBeenCalledWith({ inventoryIds: ['item-1'] });
   });
 });

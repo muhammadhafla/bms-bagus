@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBulkPrintStore } from '@/lib/store';
 import { promoApi } from '@/lib/api';
@@ -13,11 +13,12 @@ import { Gudang } from '@/types/warehouse';
 import { fetchApi } from '@/lib/fetchApi';
 import { gudangApi } from '@/lib/api/warehouse';
 import { useAuthStore } from '@/lib/auth';
-import { formatCurrency } from '@/lib/utils';
+import { dedupeIds } from '@/lib/utils/label-pricing';
 import {
   IconPrinter,
   IconRefresh,
   IconArrowLeft,
+  IconAlertTriangle,
 } from '@tabler/icons-react';
 import SelectInput from '@/components/ui/SelectInput';
 import { Button, AmbientLayout } from '@/components/ui';
@@ -34,11 +35,24 @@ export default function BulkPrintPage() {
   const profile = useAuthStore((state) => state.profile);
   const { items, addItem, updateQty, removeItem, reset } = useBulkPrintStore();
 
-  const { data: activePromosMap } = useQuery({
-    queryKey: queryKeys.promo.activeMap,
+  const uniqueInventoryIds = useMemo(
+    () => dedupeIds(items.map((item) => item.id)),
+    [items],
+  );
+
+  const {
+    data: activePromosMap,
+    isLoading: isPromoLoading,
+    isError: isPromoError,
+    refetch: refetchPromos,
+  } = useQuery({
+    queryKey: queryKeys.promo.activeMapByIds(uniqueInventoryIds),
     queryFn: async () => {
-      return await promoApi.getActivePromosMap();
+      return await promoApi.getActivePromosMap({ inventoryIds: uniqueInventoryIds });
     },
+    enabled: uniqueInventoryIds.length > 0,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -137,9 +151,6 @@ export default function BulkPrintPage() {
         };
       }
 
-      const activePromoDiskon = activePromosMap?.[item.id];
-      const appliedDiskon = activePromoDiskon !== undefined ? activePromoDiskon : item.diskon || 0;
-
       addItem(
         {
           id: item.id,
@@ -147,7 +158,7 @@ export default function BulkPrintPage() {
           nama_barang: item.nama_barang,
           harga_jual: item.harga_jual,
           harga_beli_terakhir: item.harga_beli_terakhir || 0,
-          diskon: appliedDiskon,
+          diskon: item.diskon || 0,
           stok: item.stok,
           minimum_stock: item.minimum_stock,
           kategori: item.kategori,
@@ -162,7 +173,7 @@ export default function BulkPrintPage() {
         message: `${item.nama_barang} ditambahkan ke antrean`,
       };
     },
-    [addItem, focusInput, activePromosMap],
+    [addItem, focusInput],
   );
 
   const handleSubmit = useCallback(async () => {
@@ -186,19 +197,6 @@ export default function BulkPrintPage() {
 
     await runWithLock(async () => {
       try {
-        const payload_json: { name: string; price: string; barcode: string }[] = [];
-        items.forEach((item) => {
-          const finalPrice = (item.harga_jual || 0) - (item.diskon || 0);
-          const itemData = {
-            name: item.nama_barang,
-            price: formatCurrency(finalPrice),
-            barcode: item.kode_barcode || item.barcode || '',
-          };
-          for (let i = 0; i < item.qty; i++) {
-            payload_json.push(itemData);
-          }
-        });
-
         const res = await fetchApi('/api/print', {
           method: 'POST',
           headers: {
@@ -207,7 +205,10 @@ export default function BulkPrintPage() {
           body: JSON.stringify({
             template_id: selectedTemplate,
             gudang_id: selectedGudang,
-            payload_json,
+            items: items.map((item) => ({
+              inventory_id: item.id,
+              qty: item.qty,
+            })),
           }),
         });
 
@@ -342,6 +343,28 @@ export default function BulkPrintPage() {
           </div>
         </div>
 
+        {isPromoError && items.length > 0 && (
+          <div
+            role="alert"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/50 dark:text-amber-200"
+          >
+            <div className="flex items-center gap-2">
+              <IconAlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Preview promo aktif gagal dimuat. Harga final akan tetap diverifikasi ulang di
+                server saat mencetak.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refetchPromos()}
+              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60"
+            >
+              Coba lagi
+            </button>
+          </div>
+        )}
+
         {/* Main Table Area */}
         <div className="shadow-elevated mb-4 flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/40 bg-white/70 backdrop-blur-xl lg:mb-4 lg:min-h-0 dark:border-white/10 dark:bg-neutral-900/60">
           <ItemCart
@@ -356,6 +379,8 @@ export default function BulkPrintPage() {
             handleEditKeyDown={handleEditKeyDown}
             updateQty={updateQty}
             removeItem={removeItem}
+            activePromosMap={activePromosMap}
+            isPromoLoading={isPromoLoading}
           />
         </div>
 

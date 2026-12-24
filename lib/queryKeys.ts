@@ -130,6 +130,8 @@ export const queryKeys = {
   promo: {
     all: ['promos'] as const,
     activeMap: ['activePromos'] as const,
+    activeMapByIds: (ids: readonly string[]) =>
+      ['activePromos', 'by-ids', [...new Set(ids)].sort()] as const,
   },
 
   // Help Docs

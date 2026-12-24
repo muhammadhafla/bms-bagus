@@ -1,7 +1,9 @@
 import React from 'react';
-import { IconX, IconCamera, IconTrash, IconMinus, IconPlus } from '@tabler/icons-react';
+import { IconCamera, IconTrash, IconMinus, IconPlus } from '@tabler/icons-react';
 import { PriceInput } from '@/components/ui/PriceInput';
 import { PrintItem } from '@/lib/store';
+import { formatCurrency } from '@/lib/utils';
+import { resolveLabelPrice } from '@/lib/utils/label-pricing';
 
 interface ItemCartProps {
   items: PrintItem[];
@@ -15,6 +17,8 @@ interface ItemCartProps {
   handleEditKeyDown: (e: React.KeyboardEvent<HTMLDivElement>, index: number) => void;
   updateQty: (id: string, qty: number) => void;
   removeItem: (id: string) => void;
+  activePromosMap?: Record<string, number>;
+  isPromoLoading?: boolean;
 }
 
 export function ItemCart({
@@ -29,6 +33,8 @@ export function ItemCart({
   handleEditKeyDown,
   updateQty,
   removeItem,
+  activePromosMap,
+  isPromoLoading = false,
 }: ItemCartProps) {
   if (items.length === 0) {
     return (
@@ -78,7 +84,7 @@ export function ItemCart({
         </thead>
         <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800/50">
           {items.map((item, index) => {
-            const finalPrice = (item.harga_jual || 0) - (item.diskon || 0);
+            const pricing = resolveLabelPrice(item, activePromosMap);
             return (
               <tr
                 key={`${item.id}-${index}`}
@@ -93,8 +99,30 @@ export function ItemCart({
                 <td className="px-4 py-3 text-sm font-medium text-neutral-900 dark:text-neutral-100">
                   {item.nama_barang}
                 </td>
-                <td className="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400">
-                  Rp {finalPrice.toLocaleString('id-ID')}
+                <td className="px-4 py-3 text-sm">
+                  <div className="font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">
+                    {formatCurrency(pricing.finalPrice)}
+                  </div>
+                  {pricing.hasDiscount && (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-neutral-400 line-through tabular-nums">
+                        {formatCurrency(pricing.basePrice)}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                          pricing.source === 'promo'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                        }`}
+                      >
+                        {pricing.source === 'promo' ? 'Promo' : 'Diskon'} -
+                        {formatCurrency(pricing.appliedDiskon)}
+                      </span>
+                    </div>
+                  )}
+                  {isPromoLoading && (
+                    <div className="mt-0.5 text-[11px] text-neutral-400">Memuat promo...</div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right">
                   {selectedIndex === index && editMode === 'qty' ? (
@@ -147,7 +175,7 @@ export function ItemCart({
       {/* Mobile Cards Layout */}
       <div className="block space-y-3 p-0 sm:p-4 lg:hidden">
         {items.map((item, index) => {
-          const finalPrice = (item.harga_jual || 0) - (item.diskon || 0);
+          const pricing = resolveLabelPrice(item, activePromosMap);
           return (
             <div
               key={`${item.id}-${index}-mobile`}
@@ -167,9 +195,29 @@ export function ItemCart({
                   <div className="rounded border border-neutral-200/50 bg-neutral-100 px-2 py-0.5 font-mono text-xs text-neutral-500 shadow-sm dark:border-neutral-700/50 dark:bg-neutral-800 dark:text-neutral-400">
                     {item.kode_barcode || item.barcode}
                   </div>
-                  <div className="text-brand-600 dark:text-brand-400 text-sm font-bold">
-                    Rp {finalPrice.toLocaleString('id-ID')}
+                  <div className="text-brand-600 dark:text-brand-400 text-sm font-bold tabular-nums">
+                    {formatCurrency(pricing.finalPrice)}
                   </div>
+                  {pricing.hasDiscount && (
+                    <>
+                      <span className="text-xs text-neutral-400 line-through tabular-nums">
+                        {formatCurrency(pricing.basePrice)}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                          pricing.source === 'promo'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                        }`}
+                      >
+                        {pricing.source === 'promo' ? 'Promo' : 'Diskon'} -
+                        {formatCurrency(pricing.appliedDiskon)}
+                      </span>
+                    </>
+                  )}
+                  {isPromoLoading && (
+                    <span className="text-[11px] text-neutral-400">Memuat promo...</span>
+                  )}
                 </div>
               </div>
 

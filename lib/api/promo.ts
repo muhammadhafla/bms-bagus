@@ -1,5 +1,6 @@
 import { supabase } from './client';
 import { safeQuery } from './utils';
+import { fetchActivePromosMap, type ActivePromosQueryOptions } from './promo-query';
 import { InventoryItem } from '@/types/inventory';
 
 export interface Promo {
@@ -126,26 +127,7 @@ export const promoApi = {
     });
   },
 
-  async getActivePromosMap(): Promise<Record<string, number>> {
-    const now = new Date().toISOString();
-    const { data, error } = await supabase
-      .from('promosi_items')
-      .select('inventory_id, diskon_nominal, promosi!inner(status, tanggal_mulai, tanggal_selesai)')
-      .eq('promosi.status', 'aktif')
-      .lte('promosi.tanggal_mulai', now)
-      .gte('promosi.tanggal_selesai', now);
-
-    if (error) {
-      console.error('Error fetching active promos:', error);
-      return {};
-    }
-
-    const map: Record<string, number> = {};
-    if (data) {
-      for (const item of data) {
-        map[item.inventory_id] = item.diskon_nominal;
-      }
-    }
-    return map;
+  async getActivePromosMap(options?: ActivePromosQueryOptions): Promise<Record<string, number>> {
+    return fetchActivePromosMap(supabase, options);
   },
 };

@@ -7,6 +7,7 @@ import { fetchApi } from '@/lib/fetchApi';
 import { gudangApi } from '@/lib/api/warehouse';
 import { supabase } from '@/lib/supabase';
 import { useBulkPrintStore } from '@/lib/store';
+import { useQuery } from '@tanstack/react-query';
 
 const mockPush = vi.fn();
 const mockSearchFocus = vi.fn();
@@ -26,8 +27,15 @@ vi.mock('sonner', () => ({
   },
 }));
 
+const mockRefetchPromos = vi.fn();
+
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: vi.fn(() => ({ data: {} })),
+  useQuery: vi.fn(() => ({
+    data: {},
+    isLoading: false,
+    isError: false,
+    refetch: mockRefetchPromos,
+  })),
 }));
 
 vi.mock('@/lib/fetchApi', () => ({
@@ -199,6 +207,13 @@ describe('BulkPrintPage', () => {
       removeItem: mockRemoveItem,
       reset: mockReset,
     });
+
+    (useQuery as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {},
+      isLoading: false,
+      isError: false,
+      refetch: mockRefetchPromos,
+    });
   });
 
   it('shows only a single Sonner toast on print success with no inline banner and refocuses search input', async () => {
@@ -219,6 +234,17 @@ describe('BulkPrintPage', () => {
     });
 
     expect(fetchApi).toHaveBeenCalledTimes(1);
+    expect(fetchApi).toHaveBeenCalledWith(
+      '/api/print',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          template_id: 'tpl-1',
+          gudang_id: 'gdg-1',
+          items: [{ inventory_id: 'item-1', qty: 2 }],
+        }),
+      }),
+    );
     expect(toast.success).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith('Antrean cetak berhasil dibuat');
     expect(toast.error).not.toHaveBeenCalled();
@@ -365,5 +391,24 @@ describe('BulkPrintPage', () => {
     const stickyFooter = desktopPrintBtn.closest('.lg\\:sticky');
     expect(stickyFooter).toBeInTheDocument();
     expect(stickyFooter?.className).toContain('lg:bottom-3');
+  });
+
+  it('shows retryable warning banner when promo preview query fails', async () => {
+    (useQuery as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch: mockRefetchPromos,
+    });
+
+    render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Preview promo aktif gagal dimuat');
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    expect(mockRefetchPromos).toHaveBeenCalledTimes(1);
   });
 });

@@ -162,4 +162,48 @@ describe('BulkPrint ItemCart + useTableNavigation + useBulkPrintStore', () => {
     expect(screen.getAllByText(/45\.000/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Diskon -/).length).toBeGreaterThan(0);
   });
+
+  it('renders accessible delete buttons for desktop and mobile that pass item.id', () => {
+    const onRemove = vi.fn();
+    useBulkPrintStore.setState({
+      items: [
+        {
+          id: 'item-del-1',
+          kode_barcode: '899000333',
+          nama_barang: 'Sabun Cair',
+          harga_jual: 25000,
+          diskon: 0,
+          stok: 5,
+          qty: 2,
+        } as unknown as ReturnType<typeof useBulkPrintStore.getState>['items'][number],
+      ],
+    });
+
+    render(
+      <ItemCart
+        items={useBulkPrintStore.getState().items}
+        selectedIndex={null}
+        editMode={null}
+        editValue={0}
+        setSelectedIndex={vi.fn()}
+        setEditMode={vi.fn()}
+        setEditValue={vi.fn()}
+        handleEditSubmit={vi.fn()}
+        handleEditKeyDown={vi.fn()}
+        updateQty={vi.fn()}
+        removeItem={onRemove}
+      />,
+    );
+
+    const deleteButtons = screen.getAllByRole('button', { name: 'Hapus Sabun Cair' });
+    expect(deleteButtons).toHaveLength(2);
+    expect(deleteButtons[0]).toHaveAttribute('type', 'button');
+    expect(deleteButtons[1]).toHaveAttribute('type', 'button');
+
+    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(deleteButtons[1]);
+    expect(onRemove).toHaveBeenCalledTimes(2);
+    expect(onRemove).toHaveBeenNthCalledWith(1, 'item-del-1');
+    expect(onRemove).toHaveBeenNthCalledWith(2, 'item-del-1');
+  });
 });

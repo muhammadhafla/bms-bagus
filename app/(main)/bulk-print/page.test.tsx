@@ -114,6 +114,35 @@ vi.mock('@/components/ui', () => ({
     </button>
   ),
   AmbientLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ConfirmDialog: ({
+    isOpen,
+    title,
+    message,
+    confirmLabel = 'Konfirmasi',
+    cancelLabel = 'Batal',
+    onConfirm,
+    onCancel,
+  }: {
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  }) =>
+    isOpen ? (
+      <div role="dialog" aria-label={title}>
+        <h3>{title}</h3>
+        <p>{message}</p>
+        <button type="button" onClick={onCancel}>
+          {cancelLabel}
+        </button>
+        <button type="button" onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    ) : null,
 }));
 
 vi.mock('@/components/inventory/SharedBarcodeSearch', () => ({
@@ -165,8 +194,39 @@ vi.mock('@/components/inventory/SharedBarcodeSearch', () => ({
 }));
 
 vi.mock('./ItemCart', () => ({
-  ItemCart: ({ items }: { items: Array<{ id: string; nama_barang: string }> }) => (
-    <div data-testid="item-cart">{items.length} item</div>
+  ItemCart: ({
+    items,
+    removeItem,
+    setSelectedIndex,
+    setEditMode,
+  }: {
+    items: Array<{ id: string; nama_barang: string }>;
+    removeItem: (id: string) => void;
+    setSelectedIndex: (index: number | null) => void;
+    setEditMode: (mode: 'qty' | null) => void;
+  }) => (
+    <div data-testid="item-cart">
+      <span>{items.length} item</span>
+      {items.map((item, idx) => (
+        <div key={item.id}>
+          <button type="button" onClick={() => setSelectedIndex(idx)}>
+            Pilih {item.nama_barang}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedIndex(idx);
+              setEditMode('qty');
+            }}
+          >
+            Edit Qty {item.nama_barang}
+          </button>
+          <button type="button" onClick={() => removeItem(item.id)}>
+            Hapus {item.nama_barang}
+          </button>
+        </div>
+      ))}
+    </div>
   ),
 }));
 
@@ -249,6 +309,7 @@ describe('BulkPrintPage', () => {
     expect(toast.success).toHaveBeenCalledWith('Antrean cetak berhasil dibuat');
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByText('Semua antrean cetak massal berhasil dibuat')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockReset).toHaveBeenCalledTimes(1);
 
     await waitFor(() => {
@@ -410,5 +471,123 @@ describe('BulkPrintPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Preview promo aktif gagal dimuat');
     fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
     expect(mockRefetchPromos).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires confirmation before resetting via desktop Reset button and refocuses search on confirm', async () => {
+    render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+
+    expect(mockReset).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: 'Konfirmasi Reset' });
+    expect(dialog).toHaveTextContent('1 macam barang (2 label)');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mockReset).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, Reset' }));
+
+    expect(mockReset).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockSearchFocus).toHaveBeenCalled();
+    });
+  });
+
+  it('requires confirmation before resetting via mobile Reset button and F4 hotkey', async () => {
+    render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset antrean cetak' }));
+    expect(mockReset).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Konfirmasi Reset' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'F4', code: 'F4' });
+    });
+
+    expect(mockReset).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Konfirmasi Reset' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, Reset' }));
+    expect(mockReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires confirmation before removing a single item and refocuses search on confirm', async () => {
+    render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus Sabun Mandi' }));
+
+    expect(mockRemoveItem).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: 'Hapus Barang?' });
+    expect(dialog).toHaveTextContent('"Sabun Mandi" (2 label)');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mockRemoveItem).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus Sabun Mandi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, Hapus' }));
+
+    expect(mockRemoveItem).toHaveBeenCalledTimes(1);
+    expect(mockRemoveItem).toHaveBeenCalledWith('item-1');
+    await waitFor(() => {
+      expect(mockSearchFocus).toHaveBeenCalled();
+    });
+  });
+
+  it('ignores F9 print hotkey while a confirmation dialog is open', async () => {
+    render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByRole('dialog', { name: 'Konfirmasi Reset' })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'F9', code: 'F9', repeat: false });
+    });
+
+    expect(fetchApi).not.toHaveBeenCalled();
+  });
+
+  it('opens delete confirmation on Delete hotkey only when a row is selected and not editing qty', async () => {
+    render(<BulkPrintPage />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Template:')).toHaveValue('tpl-1');
+    });
+
+    // Editing qty: Delete key must NOT trigger row deletion dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Qty Sabun Mandi' }));
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Delete', code: 'Delete' });
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Selected without editMode: Delete key opens confirmation dialog
+    fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Pilih Sabun Mandi' }));
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Delete', code: 'Delete' });
+    });
+    expect(screen.getByRole('dialog', { name: 'Hapus Barang?' })).toBeInTheDocument();
+    expect(mockRemoveItem).not.toHaveBeenCalled();
   });
 });

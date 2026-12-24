@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useBulkPrintStore } from '@/lib/store';
+import { useBulkPrintStore, type PrintItem } from '@/lib/store';
 import { promoApi } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { useQuery } from '@tanstack/react-query';
@@ -21,7 +21,7 @@ import {
   IconAlertTriangle,
 } from '@tabler/icons-react';
 import SelectInput from '@/components/ui/SelectInput';
-import { Button, AmbientLayout } from '@/components/ui';
+import { Button, AmbientLayout, ConfirmDialog } from '@/components/ui';
 import { toast } from 'sonner';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { ItemCart } from './ItemCart';
@@ -59,6 +59,15 @@ export default function BulkPrintPage() {
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [warehouses, setWarehouses] = useState<Gudang[]>([]);
   const [selectedGudang, setSelectedGudang] = useState('');
+
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [pendingRemoveItem, setPendingRemoveItem] = useState<PrintItem | null>(null);
+  const isConfirmOpen = showResetConfirm || pendingRemoveItem !== null;
+
+  const isConfirmOpenRef = useRef(isConfirmOpen);
+  useEffect(() => {
+    isConfirmOpenRef.current = isConfirmOpen;
+  }, [isConfirmOpen]);
 
   const { submitting, isLockedRef, runWithLock } = useSubmitLock();
   const searchRef = useRef<SharedBarcodeSearchRef>(null);
@@ -119,8 +128,27 @@ export default function BulkPrintPage() {
   }, [profile]);
 
   const focusInput = useCallback(() => {
-    setTimeout(() => searchRef.current?.focus(), 0);
+    setTimeout(() => {
+      if (!isConfirmOpenRef.current) {
+        searchRef.current?.focus();
+      }
+    }, 0);
   }, []);
+
+  const requestReset = useCallback(() => {
+    if (items.length === 0 || isLockedRef.current || submitting) return;
+    setShowResetConfirm(true);
+  }, [items.length, isLockedRef, submitting]);
+
+  const requestRemoveItem = useCallback(
+    (id: string) => {
+      if (isLockedRef.current) return;
+      const target = items.find((item) => item.id === id);
+      if (!target) return;
+      setPendingRemoveItem(target);
+    },
+    [items, isLockedRef],
+  );
 
   const {
     selectedIndex,
@@ -133,10 +161,37 @@ export default function BulkPrintPage() {
     handleEditKeyDown,
   } = useTableNavigation({
     items,
-    onRemoveItem: removeItem,
+    onRemoveItem: requestRemoveItem,
     onUpdateQty: updateQty,
     focusInput,
   });
+
+  const handleConfirmReset = useCallback(() => {
+    reset();
+    setEditMode(null);
+    setSelectedIndex(null);
+    setShowResetConfirm(false);
+    isConfirmOpenRef.current = false;
+    focusInput();
+  }, [reset, setEditMode, setSelectedIndex, focusInput]);
+
+  const handleConfirmRemoveItem = useCallback(() => {
+    if (!pendingRemoveItem) return;
+    const removedIdx = items.findIndex((item) => item.id === pendingRemoveItem.id);
+    removeItem(pendingRemoveItem.id);
+    setPendingRemoveItem(null);
+    isConfirmOpenRef.current = false;
+    setEditMode(null);
+    setSelectedIndex((prev) => {
+      if (prev === null || removedIdx === -1) return null;
+      const nextLength = items.length - 1;
+      if (nextLength <= 0) return null;
+      if (removedIdx < prev) return prev - 1;
+      if (removedIdx === prev) return Math.min(prev, nextLength - 1);
+      return prev;
+    });
+    focusInput();
+  }, [pendingRemoveItem, items, removeItem, setEditMode, setSelectedIndex, focusInput]);
 
   const handleAddResolvedItem = useCallback(
     (
@@ -227,43 +282,66 @@ export default function BulkPrintPage() {
     });
   }, [items, selectedTemplate, selectedGudang, reset, focusInput, isLockedRef, runWithLock]);
 
-  useHotkeys('f2', (e) => {
-    e.preventDefault();
-    if (items.length > 0) {
-      setSelectedIndex(0);
-      setEditMode('qty');
-      setEditValue(items[0].qty);
-    }
-  }, { enableOnFormTags: true });
+  useHotkeys(
+    'f2',
+    (e) => {
+      e.preventDefault();
+      if (items.length > 0) {
+        setSelectedIndex(0);
+        setEditMode('qty');
+        setEditValue(items[0].qty);
+      }
+    },
+    { enableOnFormTags: true, enabled: !isConfirmOpen },
+    [items, isConfirmOpen, setSelectedIndex, setEditMode, setEditValue],
+  );
 
-  useHotkeys('delete', (e) => {
-    e.preventDefault();
-    if (selectedIndex !== null && items[selectedIndex]) {
-      removeItem(items[selectedIndex].id);
-      setSelectedIndex((prev) => (prev === null ? null : Math.max(0, prev - 1)));
-    }
-  }, { enableOnFormTags: true });
+  useHotkeys(
+    'delete',
+    (e) => {
+      if (editMode !== null) return;
+      if (selectedIndex !== null && items[selectedIndex]) {
+        e.preventDefault();
+        requestRemoveItem(items[selectedIndex].id);
+      }
+    },
+    { enableOnFormTags: true, enabled: !isConfirmOpen },
+    [editMode, selectedIndex, items, isConfirmOpen, requestRemoveItem],
+  );
 
-  useHotkeys('f4', (e) => {
-    e.preventDefault();
-    if (items.length === 0 || isLockedRef.current) return;
-    reset();
-    focusInput();
-  }, { enableOnFormTags: true });
+  useHotkeys(
+    'f4',
+    (e) => {
+      e.preventDefault();
+      requestReset();
+    },
+    { enableOnFormTags: true, enabled: !isConfirmOpen },
+    [isConfirmOpen, requestReset],
+  );
 
-  useHotkeys('f9', (e) => {
-    e.preventDefault();
-    if (e.repeat) return;
-    if (items.length > 0 && !isLockedRef.current) {
-      handleSubmit();
-    }
-  }, { enableOnFormTags: true });
+  useHotkeys(
+    'f9',
+    (e) => {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (items.length > 0 && !isLockedRef.current) {
+        handleSubmit();
+      }
+    },
+    { enableOnFormTags: true, enabled: !isConfirmOpen },
+    [items, isConfirmOpen, isLockedRef, handleSubmit],
+  );
 
-  useHotkeys('escape', (e) => {
-    e.preventDefault();
-    setEditMode(null);
-    setSelectedIndex(null);
-  }, { enableOnFormTags: true });
+  useHotkeys(
+    'escape',
+    (e) => {
+      e.preventDefault();
+      setEditMode(null);
+      setSelectedIndex(null);
+    },
+    { enableOnFormTags: true, enabled: !isConfirmOpen },
+    [isConfirmOpen, setEditMode, setSelectedIndex],
+  );
 
   const totalLabels = items.reduce((sum, item) => sum + item.qty, 0);
 
@@ -378,7 +456,7 @@ export default function BulkPrintPage() {
             handleEditSubmit={handleEditSubmit}
             handleEditKeyDown={handleEditKeyDown}
             updateQty={updateQty}
-            removeItem={removeItem}
+            removeItem={requestRemoveItem}
             activePromosMap={activePromosMap}
             isPromoLoading={isPromoLoading}
           />
@@ -412,10 +490,7 @@ export default function BulkPrintPage() {
                   <Button
                     variant="secondary"
                     disabled={items.length === 0 || submitting}
-                    onClick={() => {
-                      reset();
-                      focusInput();
-                    }}
+                    onClick={requestReset}
                     className="border-white/40 bg-white/50 backdrop-blur-md dark:border-white/10 dark:bg-neutral-800/50"
                     leftIcon={<IconRefresh className="h-5 w-5" />}
                   >
@@ -460,10 +535,7 @@ export default function BulkPrintPage() {
                     variant="secondary"
                     disabled={items.length === 0 || submitting}
                     aria-label="Reset antrean cetak"
-                    onClick={() => {
-                      reset();
-                      focusInput();
-                    }}
+                    onClick={requestReset}
                     className="h-10 rounded-xl border-neutral-200/50 bg-white/50 !px-4 backdrop-blur-md dark:border-neutral-700/50 dark:bg-neutral-800/50"
                     leftIcon={<IconRefresh className="h-5 w-5" />}
                   >
@@ -486,6 +558,28 @@ export default function BulkPrintPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={showResetConfirm}
+        title="Konfirmasi Reset"
+        message={`Apakah Anda yakin ingin mengosongkan antrean cetak? ${items.length} macam barang (${totalLabels} label) akan dihapus dari daftar.`}
+        confirmLabel="Ya, Reset"
+        cancelLabel="Batal"
+        onConfirm={handleConfirmReset}
+        onCancel={() => setShowResetConfirm(false)}
+        danger
+      />
+
+      <ConfirmDialog
+        isOpen={pendingRemoveItem !== null}
+        title="Hapus Barang?"
+        message={`Barang "${pendingRemoveItem?.nama_barang ?? ''}" (${pendingRemoveItem?.qty ?? 0} label) akan dihapus dari antrean cetak.`}
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        onConfirm={handleConfirmRemoveItem}
+        onCancel={() => setPendingRemoveItem(null)}
+        danger
+      />
     </AmbientLayout>
   );
 }

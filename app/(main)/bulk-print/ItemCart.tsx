@@ -160,6 +160,9 @@ export function ItemCart({
                 </td>
                 <td className="px-4 py-3 text-center">
                   <button
+                    type="button"
+                    aria-label={`Hapus ${item.nama_barang}`}
+                    title="Hapus barang"
                     onClick={() => removeItem(item.id)}
                     className="btn-press rounded-xl p-2.5 text-lg text-red-500 transition-colors hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-900/30 dark:hover:text-red-300"
                   >
@@ -182,6 +185,9 @@ export function ItemCart({
               className="relative rounded-2xl border border-neutral-200/50 bg-white/50 p-4 shadow-sm backdrop-blur-md transition-all sm:p-5 dark:border-neutral-800/50 dark:bg-neutral-950/50"
             >
               <button
+                type="button"
+                aria-label={`Hapus ${item.nama_barang}`}
+                title="Hapus barang"
                 onClick={() => removeItem(item.id)}
                 className="btn-press absolute top-3 right-3 rounded-xl bg-red-50 p-2.5 text-red-500 transition-colors hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/40"
               >

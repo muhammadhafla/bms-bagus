@@ -85,8 +85,8 @@ export const SHORTCUTS_DATA: ShortcutCategory[] = [
       },
       {
         key: 'F4',
-        description: 'Pratinjau Tata Letak Cetak',
-        action: 'Membuka dialog pratinjau tata letak barcode sebelum dicetak ke kertas stiker.',
+        description: 'Reset Antrean Cetak',
+        action: 'Membuka dialog konfirmasi untuk mengosongkan seluruh daftar antrean cetak label.',
         context: 'Halaman Cetak Massal',
       },
       {

@@ -265,7 +265,7 @@ function AdminGajiContent() {
   return (
     <AmbientLayout>
       <PullToRefresh onRefresh={handleRefreshAll}>
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-3 pt-1 pb-20 md:px-6 md:pt-4">
+        <div className="flex w-full flex-col gap-3 px-2 pt-1 pb-20 md:px-4 md:pt-4 lg:px-8">
           {/* Header */}
           <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
             <div>

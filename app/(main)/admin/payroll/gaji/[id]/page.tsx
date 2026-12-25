@@ -425,7 +425,7 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
   ];
 
   return (
-    <div className="flex flex-col gap-4 md:gap-6 px-3 pt-2 pb-6 md:px-6 md:pt-4 lg:p-8 md:pb-20 w-full mx-auto max-w-7xl">
+    <div className="flex w-full flex-col gap-4 px-2 pt-2 pb-6 md:gap-6 md:px-4 md:pt-4 md:pb-20 lg:px-8 lg:pt-8">
       
       {/* Header */}
       <div className="flex items-center gap-3">

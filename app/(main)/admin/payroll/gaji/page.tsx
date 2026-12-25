@@ -8,7 +8,7 @@ export const metadata = {
 function AdminGajiSkeleton() {
   return (
     <div
-      className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-3 pt-1 pb-20 md:px-6 md:pt-4"
+      className="flex w-full flex-col gap-3 px-2 pt-1 pb-20 md:px-4 md:pt-4 lg:px-8"
       aria-busy="true"
       aria-label="Memuat halaman Penggajian dan Saldo"
     >

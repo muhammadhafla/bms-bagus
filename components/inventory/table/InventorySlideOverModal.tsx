@@ -81,6 +81,10 @@ export function InventorySlideOverModal({
   onOpenMergeSingle,
   onOpenDiscontinue,
 }: InventorySlideOverModalProps) {
+  const compCardMinHeight = canEdit
+    ? 'min-h-[140px] sm:min-h-[124px]'
+    : 'min-h-[68px] sm:min-h-[56px]';
+
   return (
     <Modal
       isOpen={isOpen}
@@ -304,40 +308,49 @@ export function InventorySlideOverModal({
                 )}
               </div>
 
-              {loadingComplimentary ? (
-                <div className="space-y-2" aria-busy="true" aria-label="Memuat item pelengkap">
-                  <div className="skeleton-shimmer h-9 w-full rounded-xl" />
-                  <div className="skeleton-shimmer h-12 w-full rounded-xl" />
-                </div>
-              ) : complimentaryParentRefs.length > 0 ? (
-                <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 p-3 text-xs text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200">
-                  <IconInfoCircle className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                  <div className="space-y-1">
-                    <p className="font-semibold">
-                      Digunakan sebagai pelengkap gratis untuk {complimentaryParentRefs.length} produk
-                    </p>
-                    <p className="text-[11px] leading-relaxed opacity-90">
-                      Contoh:{' '}
-                      {complimentaryParentRefs
-                        .slice(0, 3)
-                        .map((r) => `${r.parent?.nama_barang || 'Produk'} (${r.qty} pcs)`)
-                        .join(', ')}
-                      {complimentaryParentRefs.length > 3
-                        ? `, +${complimentaryParentRefs.length - 3} lainnya`
-                        : ''}
-                      . Untuk mencegah rantai bertingkat, barang ini tidak dapat memiliki pelengkap sendiri.
-                    </p>
+              <div className={compCardMinHeight}>
+                {loadingComplimentary ? (
+                  <div className="space-y-3" aria-busy="true" aria-label="Memuat item pelengkap">
+                    {canEdit && (
+                      <div className="space-y-1.5">
+                        <div className="skeleton-shimmer h-4 w-56 max-w-full rounded" />
+                        <div className="skeleton-shimmer h-9 w-full rounded-xl" />
+                      </div>
+                    )}
+                    <div className="skeleton-shimmer h-[50px] w-full rounded-xl" />
                   </div>
-                </div>
-              ) : (
-                <ComplimentaryItemsEditor
-                  value={complimentaryItems}
-                  onChange={setComplimentaryItems}
-                  excludeIds={[selectedItem.id]}
-                  disabled={isSaving}
-                  readOnly={!canEdit}
-                />
-              )}
+                ) : complimentaryParentRefs.length > 0 ? (
+                  <div
+                    className={`flex ${compCardMinHeight} items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/80 p-3 text-xs text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200`}
+                  >
+                    <IconInfoCircle className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <div className="space-y-1">
+                      <p className="font-semibold">
+                        Digunakan sebagai pelengkap gratis untuk {complimentaryParentRefs.length} produk
+                      </p>
+                      <p className="text-[11px] leading-relaxed opacity-90">
+                        Contoh:{' '}
+                        {complimentaryParentRefs
+                          .slice(0, 3)
+                          .map((r) => `${r.parent?.nama_barang || 'Produk'} (${r.qty} pcs)`)
+                          .join(', ')}
+                        {complimentaryParentRefs.length > 3
+                          ? `, +${complimentaryParentRefs.length - 3} lainnya`
+                          : ''}
+                        . Untuk mencegah rantai bertingkat, barang ini tidak dapat memiliki pelengkap sendiri.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <ComplimentaryItemsEditor
+                    value={complimentaryItems}
+                    onChange={setComplimentaryItems}
+                    excludeIds={[selectedItem.id]}
+                    disabled={isSaving}
+                    readOnly={!canEdit}
+                  />
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -7,6 +7,7 @@ import {
   InventoryItem,
   InventoryDeletionCheck,
   ComplimentaryParentRef,
+  ComplimentaryRuleItem,
 } from '@/types/inventory';
 import { InventoryStock } from '@/types/warehouse';
 import { inventoryApi, kategoriApi, complimentaryApi } from '@/lib/api';
@@ -31,6 +32,28 @@ export interface InventoryPaginationProps {
   total?: number;
   limit?: number;
   onPageChange: (page: number) => void;
+}
+
+function mapRuleItemsToDraft(rows: ComplimentaryRuleItem[]): DraftComplimentaryItem[] {
+  return rows.map((row) => ({
+    child_inventory_id: row.child_inventory_id,
+    qty: row.qty,
+    child: row.child || {
+      id: row.child_inventory_id,
+      nama_barang: 'Barang Pelengkap',
+      kode_barcode: '',
+      harga_jual: 0,
+      stok: 0,
+      is_discontinued: false,
+    },
+  }));
+}
+
+function serializeComplimentaryDraft(rows: DraftComplimentaryItem[]): string {
+  return rows
+    .map((r) => `${r.child_inventory_id}:${r.qty}`)
+    .sort()
+    .join('|');
 }
 
 interface UseInventoryTableStateParams {
@@ -84,7 +107,10 @@ export function useInventoryTableState({
   const [initialComplimentaryKey, setInitialComplimentaryKey] = useState('');
   const [complimentaryParentRefs, setComplimentaryParentRefs] = useState<ComplimentaryParentRef[]>([]);
   const [loadingComplimentary, setLoadingComplimentary] = useState(false);
+  const [isCheckingParentRefs, setIsCheckingParentRefs] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const complimentaryRequestIdRef = useRef(0);
+  const parentRefsPromiseRef = useRef<Promise<ComplimentaryParentRef[]> | null>(null);
 
   const isAdminUser = useIsAdmin();
   const hasRole = useAuthStore((state) => state.hasRole);
@@ -214,50 +240,88 @@ export function useInventoryTableState({
         setLoadingWarehouseStocks(false);
       });
 
-    setLoadingComplimentary(true);
-    Promise.all([
-      complimentaryApi.getByParentId(item.id),
-      complimentaryApi.getParentReferences(item.id),
-    ])
-      .then(([childrenRes, parentRefsRes]) => {
-        const draftRows: DraftComplimentaryItem[] = (childrenRes.data || []).map((row) => ({
-          child_inventory_id: row.child_inventory_id,
-          qty: row.qty,
-          child: row.child || {
-            id: row.child_inventory_id,
-            nama_barang: 'Barang Pelengkap',
-            kode_barcode: '',
-            harga_jual: 0,
-            stok: 0,
-            is_discontinued: false,
-          },
-        }));
-        setComplimentaryItems(draftRows);
-        setInitialComplimentaryKey(
-          draftRows
-            .map((r) => `${r.child_inventory_id}:${r.qty}`)
-            .sort()
-            .join('|'),
-        );
-        setComplimentaryParentRefs(parentRefsRes.data || []);
-      })
-      .catch(() => {
-        setComplimentaryItems([]);
-        setInitialComplimentaryKey('');
-        setComplimentaryParentRefs([]);
-      })
-      .finally(() => {
-        setLoadingComplimentary(false);
-      });
+    const requestId = ++complimentaryRequestIdRef.current;
+    parentRefsPromiseRef.current = null;
+    setComplimentaryParentRefs([]);
+    setIsCheckingParentRefs(false);
+
+    const hasFlag = Boolean(item.has_complimentary_items);
+    if (hasFlag && item.complimentary_items === undefined) {
+      // Fallback bila caller tidak membawa array complimentary_items
+      setComplimentaryItems([]);
+      setInitialComplimentaryKey('');
+      setLoadingComplimentary(true);
+      complimentaryApi
+        .getByParentId(item.id)
+        .then((childrenRes) => {
+          if (complimentaryRequestIdRef.current !== requestId) return;
+          const draftRows = mapRuleItemsToDraft(childrenRes.data || []);
+          setComplimentaryItems(draftRows);
+          setInitialComplimentaryKey(serializeComplimentaryDraft(draftRows));
+        })
+        .catch(() => {
+          if (complimentaryRequestIdRef.current !== requestId) return;
+          setComplimentaryItems([]);
+          setInitialComplimentaryKey('');
+        })
+        .finally(() => {
+          if (complimentaryRequestIdRef.current !== requestId) return;
+          setLoadingComplimentary(false);
+        });
+    } else {
+      // Pre-populate instan dari data baris tabel (tanpa skeleton)
+      const initialRows = hasFlag
+        ? mapRuleItemsToDraft(item.complimentary_items || [])
+        : [];
+      setComplimentaryItems(initialRows);
+      setInitialComplimentaryKey(serializeComplimentaryDraft(initialRows));
+      setLoadingComplimentary(false);
+    }
+
+    // Sesuai aturan DB (maks 1 tingkat), barang yang sudah punya pelengkap
+    // tidak boleh menjadi pelengkap barang lain, sehingga check hanya perlu saat !hasFlag.
+    if (!hasFlag) {
+      setIsCheckingParentRefs(true);
+      const refsPromise = complimentaryApi
+        .getParentReferences(item.id)
+        .then((res) => {
+          const refs = res.data || [];
+          if (complimentaryRequestIdRef.current === requestId) {
+            setComplimentaryParentRefs(refs);
+            if (refs.length > 0) {
+              setComplimentaryItems([]);
+              setInitialComplimentaryKey('');
+            }
+          }
+          return refs;
+        })
+        .catch(() => {
+          if (complimentaryRequestIdRef.current === requestId) {
+            setComplimentaryParentRefs([]);
+          }
+          return [] as ComplimentaryParentRef[];
+        })
+        .finally(() => {
+          if (complimentaryRequestIdRef.current === requestId) {
+            setIsCheckingParentRefs(false);
+            parentRefsPromiseRef.current = null;
+          }
+        });
+      parentRefsPromiseRef.current = refsPromise;
+    }
   }, []);
 
   const closeSlideOver = useCallback(() => {
+    complimentaryRequestIdRef.current += 1;
+    parentRefsPromiseRef.current = null;
     setIsSlideOverOpen(false);
     setSelectedItem(null);
     setWarehouseStocks([]);
     setComplimentaryItems([]);
     setInitialComplimentaryKey('');
     setComplimentaryParentRefs([]);
+    setLoadingComplimentary(false);
+    setIsCheckingParentRefs(false);
     setIsSaving(false);
   }, []);
 
@@ -288,13 +352,27 @@ export function useInventoryTableState({
         return;
       }
 
-      const currentCompKey = complimentaryItems
-        .map((r) => `${r.child_inventory_id}:${r.qty}`)
-        .sort()
-        .join('|');
+      const currentCompKey = serializeComplimentaryDraft(complimentaryItems);
       const isComplimentaryDirty = currentCompKey !== initialComplimentaryKey;
 
-      if (canEdit && isComplimentaryDirty && complimentaryParentRefs.length === 0) {
+      if (canEdit && isComplimentaryDirty) {
+        const resolvedParentRefs = parentRefsPromiseRef.current
+          ? await parentRefsPromiseRef.current
+          : complimentaryParentRefs;
+
+        if (resolvedParentRefs.length > 0) {
+          toast.warning(
+            'Barang tersimpan. Perubahan item pelengkap diabaikan karena barang ini dipakai sebagai pelengkap produk lain.',
+          );
+          onUpdate(selectedItem.id, {
+            ...result.data,
+            id_kategori: result.data.id_kategori || result.data.kategori,
+          });
+          onRefresh?.();
+          closeSlideOver();
+          return;
+        }
+
         const compRes = await complimentaryApi.syncForParent(
           selectedItem.id,
           complimentaryItems.map((r) => ({
@@ -331,7 +409,7 @@ export function useInventoryTableState({
     editForm,
     complimentaryItems,
     initialComplimentaryKey,
-    complimentaryParentRefs.length,
+    complimentaryParentRefs,
     canEdit,
     onUpdate,
     onRefresh,
@@ -505,6 +583,7 @@ export function useInventoryTableState({
     setComplimentaryItems,
     complimentaryParentRefs,
     loadingComplimentary,
+    isCheckingParentRefs,
     isSaving,
     isAdminUser,
     canViewHPP,

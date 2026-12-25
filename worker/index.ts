@@ -28,40 +28,68 @@ const STALE_DYNAMIC_CACHE_NAMES = new Set([
   'pages',
   'pages-rsc',
   'pages-rsc-prefetch',
+  'apis',
+  'cross-origin',
 ]);
 
-const filteredDefaultCache: RuntimeCaching[] = defaultCache.filter((entry) => {
-  const handler = entry.handler;
-  if (handler && typeof handler === 'object' && 'cacheName' in handler) {
-    return !STALE_DYNAMIC_CACHE_NAMES.has(
-      String((handler as { cacheName?: unknown }).cacheName),
-    );
+function isBypassedRequest(url: URL, request: Request, sameOrigin: boolean): boolean {
+  if (url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in')) {
+    return true;
   }
-  return true;
-});
+  if (sameOrigin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/login'))) {
+    return true;
+  }
+  if (sameOrigin && (request.headers.get('rsc') === '1' || url.searchParams.has('_rsc'))) {
+    return true;
+  }
+  return false;
+}
 
-const authAndSupabaseBypassRules: RuntimeCaching[] = [
-  {
-    matcher: ({ url }) =>
-      url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in'),
-    handler: new NetworkOnly(),
-  },
-  {
-    matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/api/'),
-    handler: new NetworkOnly(),
-  },
-  {
-    matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/login'),
-    handler: new NetworkOnly(),
-  },
+const filteredDefaultCache: RuntimeCaching[] = defaultCache
+  .filter((entry) => {
+    const handler = entry.handler;
+    if (handler && typeof handler === 'object' && 'cacheName' in handler) {
+      return !STALE_DYNAMIC_CACHE_NAMES.has(
+        String((handler as { cacheName?: unknown }).cacheName),
+      );
+    }
+    // Drop catch-all NetworkOnly rules (/api/auth/.* and /.*/) so unmatched
+    // requests go straight to the browser network without Serwist no-response rejections.
+    if (entry.matcher instanceof RegExp) {
+      const src = entry.matcher.source;
+      if (src === '.*' || src.includes('/api/auth/')) {
+        return false;
+      }
+    }
+    return true;
+  })
+  .map((entry) => {
+    const originalMatcher = entry.matcher;
+    return {
+      ...entry,
+      matcher: (options) => {
+        if (isBypassedRequest(options.url, options.request, options.sameOrigin)) {
+          return false;
+        }
+        if (typeof originalMatcher === 'function') {
+          return originalMatcher(options);
+        }
+        if (originalMatcher instanceof RegExp) {
+          return originalMatcher.test(options.url.href);
+        }
+        return options.url.href.startsWith(originalMatcher);
+      },
+    };
+  });
+
+// Keep NetworkOnly strictly for same-origin HTML/document navigations so the
+// /offline fallback still works. Supabase, /api/, /login, and RSC requests are
+// left unmatched so the browser handles them natively (no SW `no-response` errors).
+const navigationFallbackRules: RuntimeCaching[] = [
   {
     matcher: ({ sameOrigin, request, url }) =>
-      sameOrigin && (request.headers.get('rsc') === '1' || url.searchParams.has('_rsc')),
-    handler: new NetworkOnly(),
-  },
-  {
-    matcher: ({ sameOrigin, request }) =>
       sameOrigin &&
+      !isBypassedRequest(url, request, sameOrigin) &&
       (request.mode === 'navigate' ||
         request.destination === 'document' ||
         (request.method === 'GET' &&
@@ -75,7 +103,7 @@ const serwist = new Serwist({
   skipWaiting: false, // We will handle this manually via postMessage
   clientsClaim: true,
   navigationPreload: false,
-  runtimeCaching: [...authAndSupabaseBypassRules, ...filteredDefaultCache],
+  runtimeCaching: [...navigationFallbackRules, ...filteredDefaultCache],
   fallbacks: {
     entries: [
       {

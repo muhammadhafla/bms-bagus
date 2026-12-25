@@ -626,3 +626,20 @@ input[type='number'] {
   overflow: visible !important;
 }
 
+/* Ensure portal-based printable reports (e.g. Z-Report) are never clipped by useBodyScrollLock */
+@media print {
+  html,
+  body {
+    overflow: visible !important;
+    height: auto !important;
+    background: #fff !important;
+    color: #000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  @page {
+    margin: 12mm;
+  }
+}
+

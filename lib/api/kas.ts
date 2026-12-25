@@ -45,6 +45,7 @@ export const kasApi = {
     type?: string;
     userId?: string;
     gudangId?: string;
+    shiftId?: string;
     sortBy?: string;
     sortDir?: 'asc' | 'desc';
   }) {
@@ -82,6 +83,9 @@ export const kasApi = {
       }
       if (options.gudangId) {
         query = query.eq('gudang_id', options.gudangId);
+      }
+      if (options.shiftId) {
+        query = query.eq('shift_id', options.shiftId);
       }
 
       const result = await safeQuery(async () => {

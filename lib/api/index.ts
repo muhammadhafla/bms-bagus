@@ -62,6 +62,12 @@ export {
   type DashboardSummary,
 } from './analytics';
 export { kasApi, type KasLogItem } from './kas';
+export {
+  shiftsApi,
+  type ShiftHistoryFilterOptions,
+  type ShiftDetailResult,
+  type KasirOption,
+} from './shifts';
 export { promoApi, type Promo, type PromoItem } from './promo';
 export * from './payroll';
 export { ledgerApi, type BukuBesar, type PengeluaranOperasional } from './ledger';

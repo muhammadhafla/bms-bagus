@@ -2625,44 +2625,86 @@ export type Database = {
       }
       shift_sessions: {
         Row: {
+          actual_cash: number | null
+          cash_difference: number | null
+          close_reason: string | null
           closing_cash: number | null
           created_at: string | null
+          device_name: string | null
           end_time: string | null
+          expected_cash: number | null
           gudang_id: string | null
           gudang_name: string | null
           id: string
           kasir_id: string
           kasir_name: string
           opening_cash: number
+          platform: string | null
+          report_snapshot: Json | null
+          retained_cash: number | null
           start_time: string
           status: string
+          total_cash_in: number | null
+          total_cash_out: number | null
+          total_cash_sales: number | null
+          total_non_cash_sales: number | null
+          total_returns: number | null
+          total_transactions: number | null
         }
         ComputedFields: never
         Insert: {
+          actual_cash?: number | null
+          cash_difference?: number | null
+          close_reason?: string | null
           closing_cash?: number | null
           created_at?: string | null
+          device_name?: string | null
           end_time?: string | null
+          expected_cash?: number | null
           gudang_id?: string | null
           gudang_name?: string | null
           id: string
           kasir_id: string
           kasir_name: string
           opening_cash?: number
+          platform?: string | null
+          report_snapshot?: Json | null
+          retained_cash?: number | null
           start_time: string
           status?: string
+          total_cash_in?: number | null
+          total_cash_out?: number | null
+          total_cash_sales?: number | null
+          total_non_cash_sales?: number | null
+          total_returns?: number | null
+          total_transactions?: number | null
         }
         Update: {
+          actual_cash?: number | null
+          cash_difference?: number | null
+          close_reason?: string | null
           closing_cash?: number | null
           created_at?: string | null
+          device_name?: string | null
           end_time?: string | null
+          expected_cash?: number | null
           gudang_id?: string | null
           gudang_name?: string | null
           id?: string
           kasir_id?: string
           kasir_name?: string
           opening_cash?: number
+          platform?: string | null
+          report_snapshot?: Json | null
+          retained_cash?: number | null
           start_time?: string
           status?: string
+          total_cash_in?: number | null
+          total_cash_out?: number | null
+          total_cash_sales?: number | null
+          total_non_cash_sales?: number | null
+          total_returns?: number | null
+          total_transactions?: number | null
         }
         Relationships: [
           {
@@ -4598,6 +4640,19 @@ export type Database = {
           total_sales: number
           transaction_count: number
         }[]
+      }
+      get_shift_history_summary: {
+        Args: {
+          p_close_reason?: string
+          p_discrepancy?: string
+          p_end_date?: string
+          p_gudang_id?: string
+          p_kasir_id?: string
+          p_platform?: string
+          p_start_date?: string
+          p_status?: string
+        }
+        Returns: Json
       }
       get_stock_mutations_paginated: {
         Args: {

@@ -219,6 +219,19 @@ export const queryKeys = {
     operasional: ['pengeluaran_operasional'] as const,
   },
 
+  shifts: {
+    all: ['shifts'] as const,
+    list: (filters: Record<string, unknown>) => ['shifts', 'list', filters] as const,
+    summary: (filters: Record<string, unknown>) => ['shifts', 'summary', filters] as const,
+    detail: (shiftId: string | null) => ['shifts', 'detail', shiftId] as const,
+    ledger: (shiftId: string | null) => ['shifts', 'ledger', shiftId] as const,
+    transactions: (shiftId: string | null, page: number) =>
+      ['shifts', 'transactions', shiftId, page] as const,
+    kasLog: (shiftId: string | null, page: number) =>
+      ['shifts', 'kas_log', shiftId, page] as const,
+    kasirOptions: ['shifts', 'kasir_options'] as const,
+  },
+
   // Warehouse Operations
   warehouseOps: {
     masterList: ['warehouse-list-master'] as const,

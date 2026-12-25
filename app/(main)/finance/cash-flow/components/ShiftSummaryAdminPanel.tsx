@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { IconArrowRight } from '@tabler/icons-react';
 import { Badge } from '@/components/ui';
 import { formatDateTimeWIB, formatCurrency } from '@/lib/utils';
 
@@ -16,15 +18,24 @@ export function ShiftSummaryAdminPanel({
 }: ShiftSummaryAdminPanelProps) {
   return (
     <div className="flex w-full flex-col gap-4 xl:w-[400px]">
-      <div>
-        <h2 className="text-lg font-bold text-neutral-800 dark:text-neutral-100">
-          Ringkasan Per Shift ({formatDateTimeWIB(targetDate).split(' ')[0]})
-        </h2>
-        {selectedGudangName && (
-          <p className="text-xs font-medium text-brand-600 dark:text-brand-400 mt-0.5">
-            Outlet: {selectedGudangName}
-          </p>
-        )}
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold text-neutral-800 dark:text-neutral-100">
+            Ringkasan Per Shift ({formatDateTimeWIB(targetDate).split(' ')[0]})
+          </h2>
+          {selectedGudangName && (
+            <p className="mt-0.5 text-xs font-medium text-brand-600 dark:text-brand-400">
+              Outlet: {selectedGudangName}
+            </p>
+          )}
+        </div>
+        <Link
+          href="/finance/shifts"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:text-brand-400 dark:hover:bg-brand-950/40"
+        >
+          Riwayat Tutup Kasir
+          <IconArrowRight size={14} aria-hidden="true" />
+        </Link>
       </div>
       <div className="flex flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
         {isLoading ? (

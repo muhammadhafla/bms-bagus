@@ -60,6 +60,7 @@ export const penjualanApi = {
     sortBy?: string;
     sortDir?: 'asc' | 'desc';
     gudangId?: string;
+    shiftId?: string;
   }) {
     try {
       const sortBy = options?.sortBy || 'created_at';
@@ -88,6 +89,9 @@ export const penjualanApi = {
       }
       if (options?.gudangId) {
         query = query.eq('gudang_id', options.gudangId);
+      }
+      if (options?.shiftId) {
+        query = query.eq('shift_id', options.shiftId);
       }
 
       const result = await safeQuery<{ data: any[]; count: number | null }>(async () => {

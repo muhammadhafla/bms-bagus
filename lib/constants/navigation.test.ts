@@ -78,6 +78,19 @@ describe('Navigation & Sidebar Restructuring', () => {
     expect(allowedCommands).toContain('/warehouse/master');
     expect(allowedCommands).toContain('/inventory/kategori');
     expect(allowedCommands).toContain('/finance/ledger');
+    expect(allowedCommands).toContain('/finance/shifts');
+  });
+
+  it('exposes /finance/shifts inside keuangan module tabs for admin/finance only', () => {
+    const financeTabs = getModuleTabsByPathname('/finance/shifts', financePerms);
+    expect(financeTabs?.tabs.map((t) => t.href)).toContain('/finance/shifts');
+    expect(financeTabs?.activeTabHref).toBe('/finance/shifts');
+
+    const kasirCommands = getFilteredCommands(kasirPerms).map((c) => c.href);
+    expect(kasirCommands).not.toContain('/finance/shifts');
+
+    const gudangCommands = getFilteredCommands(staffGudangPerms).map((c) => c.href);
+    expect(gudangCommands).not.toContain('/finance/shifts');
   });
 
   it('allows finance role to access admin HR & Payroll items and hides staff payroll links in sidebar', () => {

@@ -102,6 +102,28 @@ export interface PosAuthorizationRequest {
   updated_at?: string;
 }
 
+export type ShiftCloseReason = 'MANUAL' | 'AUTO_EXPIRED' | 'ORPHAN_CLOSED';
+export type ShiftPlatform = 'WINDOWS' | 'LINUX' | 'ANDROID';
+
+export interface ShiftReportCounts {
+  cash_tx: number;
+  qris_tx: number;
+  split_tx: number;
+  return_tx: number;
+  kas_in_count: number;
+  kas_out_count: number;
+}
+
+export interface ShiftReportSnapshot {
+  schema_version: 1;
+  counts: ShiftReportCounts;
+  gross_sales: number;
+  total_discount: number;
+  total_complimentary_value: number;
+  total_member_points_redeemed: number;
+  app_version?: string | null;
+}
+
 export interface ShiftSessionContract {
   id: string;
   kasir_id?: string | null;
@@ -112,5 +134,55 @@ export interface ShiftSessionContract {
   end_time?: string | null;
   opening_cash: number;
   closing_cash?: number | null;
-  status: 'OPEN' | 'CLOSED';
+  expected_cash?: number | null;
+  actual_cash?: number | null;
+  cash_difference?: number | null;
+  retained_cash?: number | null;
+  total_cash_sales?: number | null;
+  total_non_cash_sales?: number | null;
+  total_cash_in?: number | null;
+  total_cash_out?: number | null;
+  total_returns?: number | null;
+  total_transactions?: number | null;
+  close_reason?: ShiftCloseReason | string | null;
+  device_name?: string | null;
+  platform?: ShiftPlatform | string | null;
+  report_snapshot?: ShiftReportSnapshot | Record<string, unknown> | null;
+  status: 'OPEN' | 'CLOSED' | string;
+  created_at?: string | null;
+}
+
+export interface ShiftHistorySummary {
+  total_shifts: number;
+  closed_shifts: number;
+  open_shifts: number;
+  auto_closed_shifts: number;
+  legacy_shifts: number;
+  manual_reconciled_shifts: number;
+  total_closing_cash: number;
+  total_cash_sales: number;
+  total_non_cash_sales: number;
+  total_cash_difference: number;
+  balanced_count: number;
+  short_count: number;
+  over_count: number;
+}
+
+export interface ShiftLedgerSourceTotal {
+  nominal: number;
+  rowCount: number;
+}
+
+export interface ShiftLedgerTotals {
+  penjualanShift: ShiftLedgerSourceTotal;
+  biayaOperasional: ShiftLedgerSourceTotal;
+  returPenjualan: ShiftLedgerSourceTotal;
+}
+
+export interface ParsedLegacyTutupShift {
+  expectedCash?: number | null;
+  actualCash?: number | null;
+  closingCash?: number | null;
+  retainedCash?: number | null;
+  rawNote: string;
 }

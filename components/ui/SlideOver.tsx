@@ -16,9 +16,18 @@ interface SlideOverProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  hideOnPrint?: boolean;
 }
 
-export function SlideOver({ isOpen, onClose, title, children, footer, size = 'md' }: SlideOverProps) {
+export function SlideOver({
+  isOpen,
+  onClose,
+  title,
+  children,
+  footer,
+  size = 'md',
+  hideOnPrint = false,
+}: SlideOverProps) {
   const titleId = useId();
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -65,7 +74,7 @@ export function SlideOver({ isOpen, onClose, title, children, footer, size = 'md
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex justify-end">
+    <div className={`fixed inset-0 z-[100] flex justify-end${hideOnPrint ? ' print:hidden' : ''}`}>
       <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
       <div
         ref={focusTrapRef}

@@ -257,9 +257,9 @@ function ShiftDetailContent({
     }
 
     return (
-      <div className="flex items-start justify-between gap-3 py-2 text-xs">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1">
+      <div className="space-y-1 py-2.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1">
             <span className="font-semibold text-neutral-800 dark:text-neutral-200">
               {label}
             </span>
@@ -267,27 +267,27 @@ function ShiftDetailContent({
               <button
                 type="button"
                 aria-label={`Info ${label}`}
-                className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                className="shrink-0 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
               >
                 <IconInfoCircle size={14} />
               </button>
             </Tooltip>
           </div>
-          <p className="mt-0.5 text-[11px] text-neutral-500 tabular-nums dark:text-neutral-400">
-            Snapshot: {expected != null ? formatCurrency(expected) : '-'} · Buku Besar:{' '}
-            {rowCount > 0 ? `${formatCurrency(ledgerAmount)} (${rowCount} baris)` : 'Rp 0'}
-          </p>
+          <div className="shrink-0">{statusBadge}</div>
         </div>
-        <div className="shrink-0">{statusBadge}</div>
+        <p className="text-[11px] leading-relaxed text-neutral-500 tabular-nums dark:text-neutral-400">
+          Snapshot: {expected != null ? formatCurrency(expected) : '-'} · Buku Besar:{' '}
+          {rowCount > 0 ? `${formatCurrency(ledgerAmount)} (${rowCount} baris)` : 'Rp 0'}
+        </p>
       </div>
     );
   };
 
   const infoRow = (label: string, value: React.ReactNode, bold = false) => (
-    <div className="flex items-center justify-between gap-3 py-1.5 text-sm">
-      <span className="text-neutral-500 dark:text-neutral-400">{label}</span>
+    <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+      <span className="min-w-0 text-neutral-500 dark:text-neutral-400">{label}</span>
       <span
-        className={`text-right tabular-nums ${bold ? 'font-bold text-neutral-900 dark:text-white' : 'font-medium text-neutral-800 dark:text-neutral-200'}`}
+        className={`shrink-0 text-right tabular-nums ${bold ? 'font-bold text-neutral-900 dark:text-white' : 'font-medium text-neutral-800 dark:text-neutral-200'}`}
       >
         {value}
       </span>
@@ -303,7 +303,7 @@ function ShiftDetailContent({
       />
 
       {/* Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900/60">
+      <div className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-neutral-50 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800 dark:bg-neutral-900/60">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-sm font-bold text-neutral-900 dark:text-white">
@@ -318,7 +318,27 @@ function ShiftDetailContent({
             {snapshot?.app_version ? ` · v${snapshot.app_version}` : ''}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Mobile: Salin WA jadi aksi utama (50/50) */}
+        <div className="grid grid-cols-2 gap-2 sm:hidden">
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={handleCopyWa}
+            leftIcon={<IconCopy size={15} />}
+          >
+            Salin WA
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handlePrint}
+            leftIcon={<IconPrinter size={15} />}
+          >
+            Cetak
+          </Button>
+        </div>
+        {/* Desktop: Cetak Z-Report jadi aksi utama */}
+        <div className="hidden shrink-0 items-center gap-2 sm:flex">
           <Button
             variant="secondary"
             size="sm"
@@ -347,18 +367,20 @@ function ShiftDetailContent({
         items={[
           {
             id: 'summary',
-            label: 'Ringkasan Z-Report',
+            label: 'Ringkasan',
             icon: <IconReportAnalytics size={16} />,
           },
           {
             id: 'transactions',
-            label: 'Daftar Transaksi',
+            label: 'Transaksi',
             icon: <IconReceipt size={16} />,
+            count: txRes?.total,
           },
           {
             id: 'kas',
             label: 'Mutasi Kas',
             icon: <IconWallet size={16} />,
+            count: kasRes?.total,
           },
         ]}
       />
@@ -369,8 +391,8 @@ function ShiftDetailContent({
           {legacy && (
             <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/30 dark:text-indigo-200">
               {legacyParsed
-                ? 'Shift ini ditutup sebelum migrasi snapshot. Nilai Saldo Sistem / Fisik / Setor / Laci direkonstruksi dari catatan kas_log TUTUP_SHIFT.'
-                : 'Shift ini ditutup sebelum migrasi snapshot dan catatan TUTUP_SHIFT tidak ditemukan. Gunakan tab Daftar Transaksi & Mutasi Kas untuk pengecekan detail.'}
+                ? 'Shift ini ditutup sebelum pencatatan ringkasan otomatis. Nilai Saldo Sistem, Fisik, Setoran, dan Laci direkonstruksi dari catatan tutup shift.'
+                : 'Shift ini ditutup sebelum pencatatan ringkasan otomatis dan catatan tutup shift tidak ditemukan. Gunakan tab Transaksi & Mutasi Kas untuk pengecekan detail.'}
             </div>
           )}
 
@@ -432,7 +454,7 @@ function ShiftDetailContent({
                 : '-',
             )}
             {infoRow(
-              'Penjualan Non-Tunai (QRIS/Transfer)',
+              'Penjualan Non-Tunai',
               shift.total_non_cash_sales != null
                 ? formatCurrency(shift.total_non_cash_sales)
                 : '-',
@@ -474,7 +496,7 @@ function ShiftDetailContent({
             {infoRow('Selisih Kas', <DifferenceDisplay shift={shift} />, true)}
             <div className="my-1.5 border-t border-neutral-200 dark:border-neutral-700" />
             {infoRow(
-              'Setor ke Owner (closing_cash)',
+              'Setor ke Owner',
               closingCash != null ? formatCurrency(closingCash) : '-',
               true,
             )}
@@ -492,14 +514,14 @@ function ShiftDetailContent({
           {snapshot && (
             <div className="rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
               <h3 className="mb-2 text-xs font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
-                Rincian Tambahan (Immutable Snapshot v{snapshot.schema_version})
+                Rincian Tambahan
               </h3>
               {infoRow(
-                'Penjualan Kotor (Item Berbayar)',
+                'Penjualan Kotor',
                 formatCurrency(snapshot.gross_sales),
               )}
               {infoRow(
-                'Total Diskon (non-complimentary)',
+                'Total Diskon',
                 formatCurrency(snapshot.total_discount),
               )}
               {infoRow(
@@ -551,22 +573,22 @@ function ShiftDetailContent({
             </div>
             <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
               {renderReconcileRow(
-                'PENJUALAN_SHIFT',
+                'Penjualan Shift',
                 netSalesSnapshot,
                 ledgerTotals?.penjualanShift,
-                'Dibandingkan dengan total penjualan bersih (Tunai + Non-Tunai). record_shift_to_ledger menghitung penjualan berdasarkan created_by + rentang waktu, sehingga clock skew atau transaksi susulan dapat menyebabkan selisih kecil.',
+                'Dibandingkan dengan total penjualan bersih (Tunai + Non-Tunai). Pencatatan otomatis buku besar menghitung berdasarkan kasir dan rentang waktu, sehingga selisih jam perangkat atau transaksi susulan dapat memunculkan perbedaan kecil.',
               )}
               {renderReconcileRow(
-                'BIAYA_OPERASIONAL',
+                'Biaya Operasional',
                 shift.total_cash_out ?? null,
                 ledgerTotals?.biayaOperasional,
-                'Trigger record_shift_to_ledger sengaja mengecualikan TARIK kategori GAJI/KASBON/SETORAN, referensi payroll_mutasi, dan catatan bermuatan gaji/kasbon/payroll.',
+                'Pencatatan otomatis buku besar mengecualikan penarikan gaji, kasbon, atau setoran owner, serta mutasi terkait penggajian.',
               )}
               {renderReconcileRow(
-                'RETUR_PENJUALAN',
+                'Retur Penjualan',
                 shift.total_returns ?? null,
                 ledgerTotals?.returPenjualan,
-                'Perbandingan total retur tunai pada snapshot shift vs entri RETUR_PENJUALAN di buku_besar (berbasis created_by + rentang waktu).',
+                'Perbandingan total retur tunai pada laporan shift dengan entri retur penjualan di Buku Besar (berbasis kasir dan rentang waktu).',
               )}
             </div>
           </div>
@@ -577,7 +599,7 @@ function ShiftDetailContent({
       {activeTab === 'transactions' && (
         <div className="space-y-3">
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Menampilkan data live dari <code>penjualan.shift_id</code> (termasuk status retur/void susulan setelah shift ditutup).
+            Menampilkan transaksi terkini pada shift ini (termasuk perubahan status retur atau void setelah shift ditutup).
           </p>
           {isLoadingTx ? (
             <div className="space-y-2">
@@ -639,7 +661,7 @@ function ShiftDetailContent({
       {activeTab === 'kas' && (
         <div className="space-y-3">
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Menampilkan mutasi live dari <code>kas_log.shift_id</code>.
+            Menampilkan mutasi kas masuk dan keluar pada shift ini.
           </p>
           {isLoadingKas ? (
             <div className="space-y-2">

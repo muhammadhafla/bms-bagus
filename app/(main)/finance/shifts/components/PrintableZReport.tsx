@@ -110,8 +110,8 @@ export function PrintableZReport({
       {legacy && (
         <div className="mb-3 border border-neutral-400 p-2 text-[11px]">
           {legacyParsed
-            ? 'Catatan: Shift legacy — angka laci direkonstruksi dari kas_log TUTUP_SHIFT.'
-            : 'Catatan: Shift legacy — snapshot tutup kasir tidak tersedia.'}
+            ? 'Catatan: Data shift lama — angka laci direkonstruksi dari catatan tutup shift.'
+            : 'Catatan: Data shift lama — ringkasan tutup kasir tidak tersedia.'}
         </div>
       )}
 
@@ -149,15 +149,15 @@ export function PrintableZReport({
                   : `-${formatCurrency(Math.abs(diff))}`,
           true,
         )}
-        {row('Setor ke Owner (closing_cash)', closingCash != null ? formatCurrency(closingCash) : '-', true)}
+        {row('Setor ke Owner', closingCash != null ? formatCurrency(closingCash) : '-', true)}
         {row('Sisa Modal Laci', autoClosed ? '-' : retainedCash != null ? formatCurrency(retainedCash) : '-')}
       </div>
 
       {snapshot && (
         <div className="mb-3 border-b border-dashed border-neutral-500 pb-3">
-          <p className="mb-1 font-bold uppercase">Ringkasan Tambahan (Snapshot v{snapshot.schema_version})</p>
-          {row('Penjualan Kotor (Item Berbayar)', formatCurrency(snapshot.gross_sales))}
-          {row('Total Diskon (non-complimentary)', formatCurrency(snapshot.total_discount))}
+          <p className="mb-1 font-bold uppercase">Rincian Tambahan</p>
+          {row('Penjualan Kotor', formatCurrency(snapshot.gross_sales))}
+          {row('Total Diskon', formatCurrency(snapshot.total_discount))}
           {row('Nilai Complimentary', formatCurrency(snapshot.total_complimentary_value))}
           {row('Poin Member Ditukar', formatCurrency(snapshot.total_member_points_redeemed))}
           {row(
@@ -171,7 +171,7 @@ export function PrintableZReport({
         <div className="mb-3">
           <p className="mb-1 font-bold uppercase">Rekonsiliasi Buku Besar</p>
           {row(
-            'PENJUALAN_SHIFT (Buku Besar)',
+            'Penjualan Shift (Buku Besar)',
             ledgerTotals.penjualanShift.rowCount > 0
               ? formatCurrency(ledgerTotals.penjualanShift.nominal)
               : netSalesSnapshot === 0
@@ -179,7 +179,7 @@ export function PrintableZReport({
                 : 'Belum tercatat',
           )}
           {row(
-            'BIAYA_OPERASIONAL (Buku Besar)',
+            'Biaya Operasional (Buku Besar)',
             ledgerTotals.biayaOperasional.rowCount > 0
               ? formatCurrency(ledgerTotals.biayaOperasional.nominal)
               : (shift.total_cash_out || 0) === 0
@@ -187,7 +187,7 @@ export function PrintableZReport({
                 : 'Belum tercatat',
           )}
           {row(
-            'RETUR_PENJUALAN (Buku Besar)',
+            'Retur Penjualan (Buku Besar)',
             ledgerTotals.returPenjualan.rowCount > 0
               ? formatCurrency(ledgerTotals.returPenjualan.nominal)
               : (shift.total_returns || 0) === 0

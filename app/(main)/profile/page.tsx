@@ -623,6 +623,18 @@ export default function ProfilePage() {
                     <IconChevronRight className="h-4 w-4 text-neutral-400" />
                   </Link>
                   <Link
+                    href="/finance/shifts"
+                    className="flex items-center gap-3 border-b border-neutral-100 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+                  >
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-50 dark:bg-amber-900/30">
+                      <IconHistory className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div className="flex-1 text-sm font-semibold text-neutral-900 dark:text-white">
+                      Riwayat Tutup Kasir
+                    </div>
+                    <IconChevronRight className="h-4 w-4 text-neutral-400" />
+                  </Link>
+                  <Link
                     href="/inventory/reports/difference"
                     className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800"
                   >

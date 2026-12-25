@@ -37,7 +37,21 @@ export function ShiftFilterPanel({
   onReset,
 }: ShiftFilterPanelProps) {
   return (
-    <ResponsivePanel isOpen={isOpen} onClose={onClose} title="Filter Riwayat Tutup Kasir">
+    <ResponsivePanel
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Filter Riwayat Tutup Kasir"
+      footer={
+        <div className="flex gap-3">
+          <Button variant="secondary" className="w-1/2" onClick={onReset}>
+            Reset
+          </Button>
+          <Button variant="primary" className="w-1/2" onClick={onApply}>
+            Terapkan
+          </Button>
+        </div>
+      }
+    >
       <div className="space-y-4">
         <DateRangePicker
           startDate={tempFilters.startDate}
@@ -88,8 +102,8 @@ export function ShiftFilterPanel({
             }
             options={[
               { label: 'Semua Status', value: 'all' },
-              { label: 'Ditutup (CLOSED)', value: 'CLOSED' },
-              { label: 'Masih Aktif (OPEN)', value: 'OPEN' },
+              { label: 'Ditutup', value: 'CLOSED' },
+              { label: 'Masih Aktif', value: 'OPEN' },
             ]}
           />
 
@@ -174,14 +188,7 @@ export function ShiftFilterPanel({
           ]}
         />
 
-        <div className="mt-6 flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <Button variant="secondary" className="w-1/2" onClick={onReset}>
-            Reset
-          </Button>
-          <Button variant="primary" className="w-1/2" onClick={onApply}>
-            Terapkan
-          </Button>
-        </div>
+        <div className="h-1" aria-hidden="true" />
       </div>
     </ResponsivePanel>
   );

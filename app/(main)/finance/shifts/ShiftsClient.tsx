@@ -3,12 +3,14 @@
 import { useState, useMemo, useCallback } from 'react';
 import { subDays } from 'date-fns';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 import {
   IconArrowDown,
+  IconChevronLeft,
   IconHistory,
   IconRefresh,
   IconShieldOff,
@@ -319,6 +321,89 @@ export function ShiftsClient() {
     (isErrorList ? 'Gagal memuat riwayat tutup kasir.' : null);
   const isRefreshing = isFetchingList || isFetchingSummary;
 
+  const quickFilterOptions: {
+    id: string;
+    label: string;
+    isActive: boolean;
+    onClick: () => void;
+  }[] = [
+    {
+      id: 'all',
+      label: 'Semua',
+      isActive:
+        filters.status === 'all' &&
+        filters.closeReason === 'all' &&
+        filters.discrepancy === 'all',
+      onClick: () =>
+        setFilters((prev) => ({
+          ...prev,
+          status: 'all',
+          closeReason: 'all',
+          discrepancy: 'all',
+        })),
+    },
+    {
+      id: 'any_diff',
+      label: 'Ada Selisih',
+      isActive:
+        filters.status === 'all' &&
+        filters.closeReason === 'all' &&
+        filters.discrepancy === 'any_diff',
+      onClick: () =>
+        setFilters((prev) => ({
+          ...prev,
+          status: 'all',
+          closeReason: 'all',
+          discrepancy: 'any_diff',
+        })),
+    },
+    {
+      id: 'short',
+      label: 'Kurang',
+      isActive:
+        filters.status === 'all' &&
+        filters.closeReason === 'all' &&
+        filters.discrepancy === 'short',
+      onClick: () =>
+        setFilters((prev) => ({
+          ...prev,
+          status: 'all',
+          closeReason: 'all',
+          discrepancy: 'short',
+        })),
+    },
+    {
+      id: 'open',
+      label: 'Aktif',
+      isActive:
+        filters.status === 'OPEN' &&
+        filters.closeReason === 'all' &&
+        filters.discrepancy === 'all',
+      onClick: () =>
+        setFilters((prev) => ({
+          ...prev,
+          status: 'OPEN',
+          closeReason: 'all',
+          discrepancy: 'all',
+        })),
+    },
+    {
+      id: 'auto_expired',
+      label: 'Auto >24j',
+      isActive:
+        filters.status === 'all' &&
+        filters.closeReason === 'AUTO_EXPIRED' &&
+        filters.discrepancy === 'all',
+      onClick: () =>
+        setFilters((prev) => ({
+          ...prev,
+          status: 'all',
+          closeReason: 'AUTO_EXPIRED',
+          discrepancy: 'all',
+        })),
+    },
+  ];
+
   return (
     <ErrorBoundary>
       <div className="print:hidden">
@@ -336,15 +421,22 @@ export function ShiftsClient() {
               </div>
             }
           >
-            <div className="mb-4 lg:mb-6">
-              <div className="flex flex-row items-start justify-between gap-4 lg:items-center">
-                <div className="animate-fade-in-up flex items-center gap-3 lg:gap-4">
+            <div className="mb-3 lg:mb-6">
+              <div className="flex flex-row items-center justify-between gap-2 lg:gap-4">
+                <div className="animate-fade-in-up flex min-w-0 items-center gap-2 lg:gap-4">
+                  <Link
+                    href="/profile"
+                    aria-label="Kembali ke menu akun"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 transition-colors hover:bg-neutral-50 active:scale-[0.98] md:hidden dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    <IconChevronLeft size={20} stroke={1.75} aria-hidden="true" />
+                  </Link>
                   <IconHistory
-                    className="text-brand-500 h-6 w-6 shrink-0 lg:h-8 lg:w-8"
+                    className="text-brand-500 hidden h-6 w-6 shrink-0 md:block lg:h-8 lg:w-8"
                     stroke={1.5}
                   />
-                  <div>
-                    <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 lg:text-3xl dark:text-white">
+                  <div className="min-w-0">
+                    <h1 className="truncate text-lg font-extrabold tracking-tight text-neutral-900 sm:text-xl lg:text-3xl dark:text-white">
                       Riwayat Tutup Kasir
                     </h1>
                     <p className="mt-0.5 hidden text-xs font-medium text-neutral-500 md:block lg:mt-1 lg:text-base dark:text-neutral-400">
@@ -358,9 +450,12 @@ export function ShiftsClient() {
                     size="sm"
                     onClick={handleRefresh}
                     disabled={isRefreshing}
+                    aria-label="Muat ulang data"
+                    title="Muat ulang data"
+                    className="h-10 w-10 !min-h-0 rounded-xl !p-0 sm:w-auto sm:!px-3.5"
                     leftIcon={
                       <IconRefresh
-                        size={16}
+                        size={17}
                         className={isRefreshing ? 'animate-spin' : ''}
                       />
                     }
@@ -370,16 +465,17 @@ export function ShiftsClient() {
                   <FilterButton
                     onClick={handleOpenFilter}
                     activeCount={activeFilters.length}
+                    className="!mt-0 !mr-0"
                   />
                 </div>
               </div>
 
               {activeFilters.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <div className="no-scrollbar mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 whitespace-nowrap sm:mt-3 sm:flex-wrap sm:overflow-visible sm:whitespace-normal">
                   {activeFilters.map((badge) => (
                     <div
                       key={badge.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200/60 bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-700 shadow-sm dark:border-neutral-700/60 dark:bg-neutral-800 dark:text-neutral-300"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-neutral-200/60 bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-700 shadow-sm dark:border-neutral-700/60 dark:bg-neutral-800 dark:text-neutral-300"
                     >
                       {badge.label}
                       {badge.onRemove && (
@@ -402,6 +498,29 @@ export function ShiftsClient() {
               summary={summaryRes?.data}
               isLoading={isLoadingSummary}
             />
+
+            {/* Quick filter pills (mobile only, 1-tap) */}
+            <div
+              role="group"
+              aria-label="Filter cepat riwayat shift"
+              className="no-scrollbar mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5 whitespace-nowrap md:hidden"
+            >
+              {quickFilterOptions.map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  aria-pressed={pill.isActive}
+                  onClick={pill.onClick}
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors active:scale-[0.97] ${
+                    pill.isActive
+                      ? 'border-brand-500 bg-brand-500 text-white shadow-sm'
+                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
 
             {summaryRes?.error && (
               <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">

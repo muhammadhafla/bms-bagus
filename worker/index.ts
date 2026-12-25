@@ -23,6 +23,23 @@ const precacheEntries = [
   { url: '/offline', revision: '1' },
 ];
 
+const STALE_DYNAMIC_CACHE_NAMES = new Set([
+  'others',
+  'pages',
+  'pages-rsc',
+  'pages-rsc-prefetch',
+]);
+
+const filteredDefaultCache: RuntimeCaching[] = defaultCache.filter((entry) => {
+  const handler = entry.handler;
+  if (handler && typeof handler === 'object' && 'cacheName' in handler) {
+    return !STALE_DYNAMIC_CACHE_NAMES.has(
+      String((handler as { cacheName?: unknown }).cacheName),
+    );
+  }
+  return true;
+});
+
 const authAndSupabaseBypassRules: RuntimeCaching[] = [
   {
     matcher: ({ url }) =>
@@ -42,14 +59,23 @@ const authAndSupabaseBypassRules: RuntimeCaching[] = [
       sameOrigin && (request.headers.get('rsc') === '1' || url.searchParams.has('_rsc')),
     handler: new NetworkOnly(),
   },
+  {
+    matcher: ({ sameOrigin, request }) =>
+      sameOrigin &&
+      (request.mode === 'navigate' ||
+        request.destination === 'document' ||
+        (request.method === 'GET' &&
+          Boolean(request.headers.get('accept')?.includes('text/html')))),
+    handler: new NetworkOnly(),
+  },
 ];
 
 const serwist = new Serwist({
   precacheEntries,
   skipWaiting: false, // We will handle this manually via postMessage
   clientsClaim: true,
-  navigationPreload: true,
-  runtimeCaching: [...authAndSupabaseBypassRules, ...defaultCache],
+  navigationPreload: false,
+  runtimeCaching: [...authAndSupabaseBypassRules, ...filteredDefaultCache],
   fallbacks: {
     entries: [
       {
@@ -64,26 +90,57 @@ const serwist = new Serwist({
 
 serwist.addEventListeners();
 
+interface SwMessageData {
+  type?: unknown;
+}
+
+interface PushPayload {
+  title?: string;
+  body?: string;
+  tag?: string;
+  url?: string;
+}
+
+interface BmsNotificationOptions extends NotificationOptions {
+  vibrate?: number[];
+  renotify?: boolean;
+}
+
+interface NotificationClickData {
+  url?: string;
+}
+
+// Bersihkan cache HTML/RSC dinamis versi lama & matikan navigationPreload yang mungkin aktif dari SW lama
+self.addEventListener('activate', (event: ExtendableEvent) => {
+  event.waitUntil(
+    Promise.all([
+      Promise.resolve(self.registration.navigationPreload?.disable()).catch(() => undefined),
+      ...Array.from(STALE_DYNAMIC_CACHE_NAMES, (name) => caches.delete(name)),
+    ]),
+  );
+});
+
 // Mendengarkan pesan dari aplikasi (client)
-self.addEventListener('message', (event: any) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+self.addEventListener('message', (event: ExtendableMessageEvent) => {
+  const data = event.data as SwMessageData | null | undefined;
+  if (data && data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
 });
 
 // Push Notification Listener
-self.addEventListener('push', (event: any) => {
+self.addEventListener('push', (event: PushEvent) => {
   if (event.data) {
     try {
-      let data: any = {};
+      let data: PushPayload = {};
       try {
-        data = event.data.json();
+        data = event.data.json() as PushPayload;
       } catch {
         data = { body: event.data.text() };
       }
 
       const title = data.title || 'BMS - Notifikasi';
-      const options: any = {
+      const options: BmsNotificationOptions = {
         body: data.body || 'Ada pemberitahuan baru di BMS.',
         icon: '/icon-192x192.png',
         badge: '/icon-192x192.png',
@@ -96,9 +153,7 @@ self.addEventListener('push', (event: any) => {
         },
       };
 
-      event.waitUntil(
-        self.registration.showNotification(title, options)
-      );
+      event.waitUntil(self.registration.showNotification(title, options));
     } catch (e) {
       console.error('Error in service worker push event:', e);
     }
@@ -106,26 +161,29 @@ self.addEventListener('push', (event: any) => {
 });
 
 // Notification Click Listener
-self.addEventListener('notificationclick', (event: any) => {
+self.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close();
 
-  const targetUrl = event.notification.data?.url || '/dashboard';
+  const notificationData = event.notification.data as NotificationClickData | undefined;
+  const targetUrl = notificationData?.url || '/dashboard';
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList: readonly WindowClient[]) => {
-      // If a window is already open at our domain, focus and navigate
-      for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
-          if ('navigate' in client) {
-            client.navigate(targetUrl);
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientList: readonly WindowClient[]) => {
+        // If a window is already open at our domain, focus and navigate
+        for (const client of clientList) {
+          if (client.url.includes(self.location.origin) && 'focus' in client) {
+            if ('navigate' in client) {
+              client.navigate(targetUrl);
+            }
+            return client.focus();
           }
-          return client.focus();
         }
-      }
-      // Otherwise open a new window
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
+        // Otherwise open a new window
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+      }),
   );
 });

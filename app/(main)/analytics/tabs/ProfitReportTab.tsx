@@ -24,7 +24,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ResponsiveContainer,
 } from 'recharts';
 import { ReportState } from '@/components/analytics/ReportState';
 import { ReportPagination } from '@/components/analytics/ReportPagination';
@@ -33,6 +32,7 @@ import {
   formatDateLabelWIB,
   formatShortDateTickWIB,
 } from '@/components/analytics/AnalyticsTooltip';
+import { AnalyticsResponsiveContainer } from '@/components/analytics/AnalyticsResponsiveContainer';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { AnalyticsThresholds } from '@/lib/analytics/thresholds';
 
@@ -202,7 +202,7 @@ export function ProfitReportTab({
       <p className="absolute top-0 left-4 z-10 rounded-full bg-white/50 px-2 text-xs font-bold text-blue-500 shadow-sm backdrop-blur-sm dark:bg-neutral-800/50">
         Total Penjualan
       </p>
-      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={150}>
+      <AnalyticsResponsiveContainer minWidth={0} minHeight={150}>
         <AreaChart data={chartData} margin={{ top: 20, right: 20, left: 20, bottom: 0 }}>
           <defs>
             <linearGradient id={gradSalesId} x1="0" y1="0" x2="0" y2="1">
@@ -244,7 +244,7 @@ export function ProfitReportTab({
             fill={`url(#${gradSalesId})`}
           />
         </AreaChart>
-      </ResponsiveContainer>
+      </AnalyticsResponsiveContainer>
     </div>
   );
 
@@ -253,7 +253,7 @@ export function ProfitReportTab({
       <p className="absolute top-0 left-4 z-10 rounded-full bg-white/50 px-2 text-xs font-bold text-emerald-500 shadow-sm backdrop-blur-sm dark:bg-neutral-800/50">
         Total Profit Kotor
       </p>
-      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={150}>
+      <AnalyticsResponsiveContainer minWidth={0} minHeight={150}>
         <AreaChart data={chartData} margin={{ top: 20, right: 20, left: 20, bottom: 20 }}>
           <defs>
             <linearGradient id={gradProfitId} x1="0" y1="0" x2="0" y2="1">
@@ -303,7 +303,7 @@ export function ProfitReportTab({
             fill={`url(#${gradProfitId})`}
           />
         </AreaChart>
-      </ResponsiveContainer>
+      </AnalyticsResponsiveContainer>
     </div>
   );
 

@@ -5,7 +5,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip as RechartsTooltip,
-  ResponsiveContainer,
   AreaChart,
   Area,
 } from 'recharts';
@@ -15,6 +14,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { formatCurrency } from '@/lib/utils';
 import { AnalyticsTooltip, formatDateLabelWIB, formatShortDateTickWIB } from './AnalyticsTooltip';
+import { AnalyticsResponsiveContainer } from './AnalyticsResponsiveContainer';
 import { HorizontalScrollArea } from '@/components/ui';
 
 const HEATMAP_DAYS = [
@@ -141,7 +141,7 @@ export function BusiestTimeChart({
       <p className="text-accent-teal-500 absolute top-0 left-4 z-10 rounded-full bg-white/50 px-2 text-xs font-bold shadow-sm backdrop-blur-sm dark:bg-neutral-800/50">
         Pendapatan
       </p>
-      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={150}>
+      <AnalyticsResponsiveContainer minWidth={0} minHeight={150}>
         <AreaChart data={data} margin={{ top: 20, right: 10, left: 20, bottom: 0 }}>
           <defs>
             <linearGradient id={gradRevId} x1="0" y1="0" x2="0" y2="1">
@@ -190,7 +190,7 @@ export function BusiestTimeChart({
             fill={`url(#${gradRevId})`}
           />
         </AreaChart>
-      </ResponsiveContainer>
+      </AnalyticsResponsiveContainer>
     </div>
   );
 
@@ -199,7 +199,7 @@ export function BusiestTimeChart({
       <p className="text-brand-500 absolute top-0 left-4 z-10 rounded-full bg-white/50 px-2 text-xs font-bold shadow-sm backdrop-blur-sm dark:bg-neutral-800/50">
         Transaksi
       </p>
-      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={150}>
+      <AnalyticsResponsiveContainer minWidth={0} minHeight={150}>
         <AreaChart data={data} margin={{ top: 20, right: 10, left: 20, bottom: 20 }}>
           <defs>
             <linearGradient id={gradTxId} x1="0" y1="0" x2="0" y2="1">
@@ -251,7 +251,7 @@ export function BusiestTimeChart({
             fill={`url(#${gradTxId})`}
           />
         </AreaChart>
-      </ResponsiveContainer>
+      </AnalyticsResponsiveContainer>
     </div>
   );
 

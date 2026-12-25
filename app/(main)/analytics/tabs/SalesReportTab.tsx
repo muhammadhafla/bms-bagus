@@ -15,7 +15,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ResponsiveContainer,
   Legend,
 } from 'recharts';
 import { ReportState } from '@/components/analytics/ReportState';
@@ -25,6 +24,7 @@ import {
   formatDateLabelWIB,
   formatShortDateTickWIB,
 } from '@/components/analytics/AnalyticsTooltip';
+import { AnalyticsResponsiveContainer } from '@/components/analytics/AnalyticsResponsiveContainer';
 
 interface SalesReportTabProps {
   startDate: string;
@@ -228,7 +228,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
             Tren Penjualan
           </h3>
           <div className="h-[250px] w-full min-w-0 md:h-[350px]">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
+            <AnalyticsResponsiveContainer minWidth={0} minHeight={200}>
               <AreaChart data={chartData} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
                 <defs>
                   <linearGradient id={gradSalesId} x1="0" y1="0" x2="0" y2="1">
@@ -319,7 +319,7 @@ export function SalesReportTab({ startDate, endDate, categoryId, gudangId }: Sal
                   fill="transparent"
                 />
               </AreaChart>
-            </ResponsiveContainer>
+            </AnalyticsResponsiveContainer>
           </div>
         </div>
 

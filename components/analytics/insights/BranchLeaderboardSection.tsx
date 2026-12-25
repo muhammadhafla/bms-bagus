@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/utils';
 import { Button, HorizontalScrollArea } from '@/components/ui';
 import { ReportState } from '@/components/analytics/ReportState';
 import { AnalyticsTooltip } from '@/components/analytics/AnalyticsTooltip';
+import { AnalyticsResponsiveContainer } from '@/components/analytics/AnalyticsResponsiveContainer';
 import {
   BarChart,
   Bar,
@@ -16,7 +17,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ResponsiveContainer,
   Legend,
 } from 'recharts';
 import { IconBuildingStore, IconFocus2 } from '@tabler/icons-react';
@@ -79,7 +79,7 @@ export function BranchLeaderboardSection({
           </div>
 
           <div className="h-[260px] w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
+            <AnalyticsResponsiveContainer minWidth={0} minHeight={220}>
               <BarChart data={branches} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.2} vertical={false} />
                 <XAxis
@@ -116,7 +116,7 @@ export function BranchLeaderboardSection({
                   radius={[4, 4, 0, 0]}
                 />
               </BarChart>
-            </ResponsiveContainer>
+            </AnalyticsResponsiveContainer>
           </div>
         </div>
 

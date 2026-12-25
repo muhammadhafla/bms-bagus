@@ -23,7 +23,6 @@ import {
   Cell,
   Tooltip,
   Legend,
-  ResponsiveContainer,
   AreaChart,
   Area,
   XAxis,
@@ -36,6 +35,7 @@ import {
   formatDateLabelWIB,
   formatShortDateTickWIB,
 } from '@/components/analytics/AnalyticsTooltip';
+import { AnalyticsResponsiveContainer } from '@/components/analytics/AnalyticsResponsiveContainer';
 import type { AnalyticsThresholds } from '@/lib/analytics/thresholds';
 
 interface ReturnsReportTabProps {
@@ -212,7 +212,7 @@ export function ReturnsReportTab({
                 Tren Nominal Retur Harian
               </h3>
               <div className="h-[220px] w-full min-w-0">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
+                <AnalyticsResponsiveContainer minWidth={0} minHeight={180}>
                   <AreaChart
                     data={returnData.daily_trend}
                     margin={{ top: 10, right: 20, left: 10, bottom: 5 }}
@@ -265,7 +265,7 @@ export function ReturnsReportTab({
                       fill={`url(#${gradRetId})`}
                     />
                   </AreaChart>
-                </ResponsiveContainer>
+                </AnalyticsResponsiveContainer>
               </div>
             </div>
           )}
@@ -347,8 +347,8 @@ export function ReturnsReportTab({
                 <h3 className="font-semibold text-neutral-900 dark:text-white">Alasan Retur</h3>
               </div>
 
-              <div className="h-64 min-w-0 flex-1">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
+              <div className="h-64 w-full min-w-0">
+                <AnalyticsResponsiveContainer minWidth={0} minHeight={200}>
                   <PieChart>
                     <Pie
                       data={returnData.reasons}
@@ -374,7 +374,7 @@ export function ReturnsReportTab({
                     />
                     <Legend verticalAlign="bottom" height={36} />
                   </PieChart>
-                </ResponsiveContainer>
+                </AnalyticsResponsiveContainer>
               </div>
             </div>
           </div>

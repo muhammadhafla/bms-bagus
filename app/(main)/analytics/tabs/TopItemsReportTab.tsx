@@ -21,12 +21,12 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ResponsiveContainer,
   Legend,
 } from 'recharts';
 import { ReportState } from '@/components/analytics/ReportState';
 import { ReportPagination } from '@/components/analytics/ReportPagination';
 import { AnalyticsTooltip } from '@/components/analytics/AnalyticsTooltip';
+import { AnalyticsResponsiveContainer } from '@/components/analytics/AnalyticsResponsiveContainer';
 import type { AnalyticsThresholds } from '@/lib/analytics/thresholds';
 
 interface TopItemsReportTabProps {
@@ -303,7 +303,7 @@ export function TopItemsReportTab({
             Top 10 Produk ({sortBy === 'qty' ? 'Kuantitas' : sortBy === 'profit' ? 'Profit' : 'Omzet'})
           </h3>
           <div className="h-[300px] w-full min-w-0 md:h-[400px]">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={250}>
+            <AnalyticsResponsiveContainer minWidth={0} minHeight={250}>
               <BarChart
                 layout="vertical"
                 data={chartData}
@@ -388,7 +388,7 @@ export function TopItemsReportTab({
                   </>
                 )}
               </BarChart>
-            </ResponsiveContainer>
+            </AnalyticsResponsiveContainer>
           </div>
         </div>
 

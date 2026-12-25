@@ -3,12 +3,12 @@ import {
   PieChart,
   Pie,
   Cell,
-  ResponsiveContainer,
   Tooltip as RechartsTooltip,
 } from 'recharts';
 import { PaymentMethods } from '@/lib/api/analytics';
 import { formatCurrency } from '@/lib/utils';
 import { AnalyticsTooltip } from './AnalyticsTooltip';
+import { AnalyticsResponsiveContainer } from './AnalyticsResponsiveContainer';
 
 export function PaymentMethodChart({
   data,
@@ -56,7 +56,7 @@ export function PaymentMethodChart({
 
       <div className="grid flex-1 grid-cols-1 items-center gap-4 sm:grid-cols-12">
         <div className="h-[190px] w-full min-w-0 sm:col-span-5">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
+          <AnalyticsResponsiveContainer minWidth={0} minHeight={180}>
             <PieChart>
               <Pie
                 data={chartData}
@@ -84,7 +84,7 @@ export function PaymentMethodChart({
                 }
               />
             </PieChart>
-          </ResponsiveContainer>
+          </AnalyticsResponsiveContainer>
         </div>
 
         <div className="space-y-3 sm:col-span-7">

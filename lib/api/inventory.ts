@@ -22,6 +22,117 @@ import {
   BulkDiscontinueResult,
 } from '@/types/inventory';
 
+export type PurchaseHistorySort = 'newest' | 'oldest' | 'cheapest';
+export type PurchaseHistoryRange = '30d' | '90d' | 'all';
+
+export interface PurchaseHistoryEntry {
+  id: string;
+  pembelian_id: string;
+  qty: number;
+  harga_beli: number;
+  diskon: number;
+  diskon_persen: number;
+  harga_final: number;
+  raw_harga_final: number;
+  is_legacy_normalized: boolean;
+  tanggal: string;
+  created_at: string | null;
+  supplier_nama: string | null;
+  nomor_nota: string | null;
+  prev_harga_final: number | null;
+  price_delta: number | null;
+  price_delta_pct: number | null;
+}
+
+export interface PurchaseHistoryChartPoint {
+  id: string;
+  tanggal: string;
+  label: string;
+  harga_final: number;
+  qty: number;
+  supplier_nama: string;
+  nomor_nota: string | null;
+}
+
+export interface PurchaseHistorySummary {
+  total_count: number;
+  filtered_count: number;
+  latest_price: number | null;
+  latest_tanggal: string | null;
+  latest_supplier: string | null;
+  min_price: number | null;
+  min_supplier: string | null;
+  max_price: number | null;
+  max_supplier: string | null;
+  weighted_avg_price: number | null;
+  selling_price: number | null;
+  margin_amount: number | null;
+  margin_pct: number | null;
+  has_price_variation: boolean;
+  legacy_normalized_count: number;
+  available_suppliers: string[];
+  truncated: boolean;
+}
+
+export interface PurchaseHistoryResponse {
+  data: PurchaseHistoryEntry[];
+  chartPoints: PurchaseHistoryChartPoint[];
+  count: number;
+  page: number;
+  totalPages: number;
+  summary: PurchaseHistorySummary;
+}
+
+const PURCHASE_HISTORY_FETCH_LIMIT = 1000;
+const PURCHASE_HISTORY_MAX_CHART_POINTS = 60;
+const MS_PER_DAY = 86_400_000;
+
+function toSortableTimestamp(value?: string | null): number {
+  if (!value) return 0;
+  const trimmed = value.trim();
+  const normalized =
+    /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+      ? `${trimmed}T00:00:00Z`
+      : trimmed.includes(' ') && !trimmed.includes('T')
+        ? trimmed.replace(' ', 'T')
+        : trimmed;
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function getWibTodayUtcMs(): number {
+  const todayIso = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  return toSortableTimestamp(todayIso);
+}
+
+function formatShortChartDate(dateStr: string): string {
+  const ms = toSortableTimestamp(dateStr);
+  if (!ms) return dateStr;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(ms));
+}
+
+function comparePurchaseNewest(
+  a: Pick<PurchaseHistoryEntry, 'id' | 'tanggal' | 'created_at'>,
+  b: Pick<PurchaseHistoryEntry, 'id' | 'tanggal' | 'created_at'>,
+): number {
+  const dateDiff = toSortableTimestamp(b.tanggal) - toSortableTimestamp(a.tanggal);
+  if (dateDiff !== 0) return dateDiff;
+
+  const createdDiff = toSortableTimestamp(b.created_at) - toSortableTimestamp(a.created_at);
+  if (createdDiff !== 0) return createdDiff;
+
+  return b.id.localeCompare(a.id);
+}
+
 interface InventoryFilterQueryOptions {
   search?: string;
   categoryId?: string;
@@ -601,72 +712,255 @@ export const inventoryApi = {
     );
   },
 
-  async getPurchaseHistory(inventory_id: string, options: { page?: number; limit?: number } = {}) {
+  async getPurchaseHistory(
+    inventory_id: string,
+    options: {
+      page?: number;
+      limit?: number;
+      sort?: PurchaseHistorySort;
+      supplier?: string;
+      range?: PurchaseHistoryRange;
+    } = {},
+  ) {
     const page = Math.max(1, options.page || 1);
     const limit = Math.min(100, Math.max(1, options.limit || 10));
-    const offset = (page - 1) * limit;
+    const sort: PurchaseHistorySort = options.sort || 'newest';
+    const range: PurchaseHistoryRange = options.range || 'all';
+    const supplierFilter = options.supplier?.trim() || '';
+    const hasSupplierFilter = supplierFilter !== '' && supplierFilter !== 'all';
 
-    return safeQuery<{ data: any[]; count: number; page: number; totalPages: number }>(async () => {
-      const query = supabase
-        .from('pembelian_items')
-        .select(
-          `
-          id,
-          qty,
-          harga_beli,
-          diskon,
-          diskon_persen,
-          harga_final,
-          pembelian!inner (
+    return safeQuery<PurchaseHistoryResponse>(async () => {
+      // Query from parent table `pembelian` so PostgreSQL sorts headers globally by tanggal DESC,
+      // and fetch current `inventory.harga_jual` in parallel for gross margin KPI calculation.
+      const [result, inventoryResult] = await Promise.all([
+        supabase
+          .from('pembelian')
+          .select(
+            `
+            id,
             tanggal,
-            supplier_nama
+            created_at,
+            supplier_nama,
+            nomor_nota,
+            pembelian_items!inner (
+              id,
+              qty,
+              harga_beli,
+              diskon,
+              diskon_persen,
+              harga_final
+            )
+          `,
           )
-        `,
-          { count: 'exact' },
-        )
-        .eq('inventory_id', inventory_id)
-        .range(offset, offset + limit - 1);
+          .eq('pembelian_items.inventory_id', inventory_id)
+          .order('tanggal', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(PURCHASE_HISTORY_FETCH_LIMIT),
+        Promise.resolve(
+          supabase.from('inventory').select('harga_jual').eq('id', inventory_id).maybeSingle(),
+        ).catch(() => ({ data: null, error: null })),
+      ]);
 
-      // Using foreignTable for ordering if supported, fallback applied if error
-      const result = await (query as any).order('tanggal', {
-        referencedTable: 'pembelian',
-        ascending: false,
-      });
-
-      const totalPages = Math.ceil((result.count || 0) / limit);
-
-      const formattedData = (result.data || []).map((item: any) => {
-        const hargaBeli = Number(item.harga_beli ?? 0);
-        const diskon = Number(item.diskon ?? 0);
-        const diskonPersen = Number(item.diskon_persen ?? 0);
-        const hargaFinal =
-          item.harga_final != null ? Number(item.harga_final) : Math.max(0, hargaBeli - diskon);
-
+      if (result.error) {
         return {
-          id: item.id,
-          qty: item.qty,
-          harga_beli: hargaBeli,
-          diskon,
-          diskon_persen: diskonPersen,
-          harga_final: hargaFinal,
-          tanggal: item.pembelian?.tanggal,
-          supplier_nama: item.pembelian?.supplier_nama,
+          data: null,
+          error: result.error as Error,
         };
-      });
+      }
 
-      // In case ordering by foreign table doesn't work perfectly, we ensure it's sorted here
-      formattedData.sort((a: any, b: any) => {
-        return new Date(b.tanggal).getTime() - new Date(a.tanggal).getTime();
-      });
+      const rawSellingPrice =
+        !inventoryResult?.error && inventoryResult?.data?.harga_jual != null
+          ? Number(inventoryResult.data.harga_jual)
+          : null;
+      const sellingPrice =
+        rawSellingPrice !== null && Number.isFinite(rawSellingPrice) && rawSellingPrice > 0
+          ? rawSellingPrice
+          : null;
+
+      const rawHeaders = Array.isArray(result.data) ? result.data : [];
+      const flattened: PurchaseHistoryEntry[] = [];
+
+      for (const header of rawHeaders as any[]) {
+        const items = Array.isArray(header.pembelian_items)
+          ? header.pembelian_items
+          : header.pembelian_items
+            ? [header.pembelian_items]
+            : [];
+
+        for (const item of items) {
+          const qty = Number(item.qty ?? 0);
+          const hargaBeli = Number(item.harga_beli ?? 0);
+          const diskon = Number(item.diskon ?? 0);
+          const diskonPersen = Number(item.diskon_persen ?? 0);
+          const netUnit = Math.max(0, hargaBeli - diskon);
+          const rawHargaFinal = item.harga_final != null ? Number(item.harga_final) : netUnit;
+
+          // Legacy rows (Apr–Jul 2026) stored line subtotal (netUnit * qty) inside harga_final.
+          const isLegacyNormalized =
+            qty > 1 &&
+            hargaBeli > 0 &&
+            rawHargaFinal > hargaBeli &&
+            Math.abs(rawHargaFinal - netUnit * qty) < 0.01;
+
+          flattened.push({
+            id: item.id,
+            pembelian_id: header.id,
+            qty,
+            harga_beli: hargaBeli,
+            diskon,
+            diskon_persen: diskonPersen,
+            harga_final: isLegacyNormalized ? netUnit : rawHargaFinal,
+            raw_harga_final: rawHargaFinal,
+            is_legacy_normalized: isLegacyNormalized,
+            tanggal: header.tanggal,
+            created_at: header.created_at ?? null,
+            supplier_nama: header.supplier_nama ?? null,
+            nomor_nota: header.nomor_nota ?? null,
+            prev_harga_final: null,
+            price_delta: null,
+            price_delta_pct: null,
+          });
+        }
+      }
+
+      const allChronological = [...flattened].sort(comparePurchaseNewest);
+
+      const supplierSet = new Set<string>();
+      for (const entry of allChronological) {
+        const trimmed = entry.supplier_nama?.trim();
+        if (trimmed) supplierSet.add(trimmed);
+      }
+      const availableSuppliers = Array.from(supplierSet).sort((a, b) => a.localeCompare(b, 'id'));
+
+      const rangeCutoffMs =
+        range === '30d'
+          ? getWibTodayUtcMs() - 30 * MS_PER_DAY
+          : range === '90d'
+            ? getWibTodayUtcMs() - 90 * MS_PER_DAY
+            : null;
+
+      const chronological = allChronological
+        .filter((entry) => {
+          if (rangeCutoffMs !== null && toSortableTimestamp(entry.tanggal) < rangeCutoffMs) {
+            return false;
+          }
+          if (hasSupplierFilter && (entry.supplier_nama?.trim() || '') !== supplierFilter) {
+            return false;
+          }
+          return true;
+        })
+        .map((entry) => ({ ...entry }));
+
+      // Compute delta against the immediately preceding purchase in the filtered chronological list.
+      for (let i = 0; i < chronological.length; i += 1) {
+        const prev = chronological[i + 1];
+        if (!prev) continue;
+        const delta = chronological[i].harga_final - prev.harga_final;
+        chronological[i].prev_harga_final = prev.harga_final;
+        chronological[i].price_delta = delta;
+        chronological[i].price_delta_pct =
+          prev.harga_final > 0 ? Math.round((delta / prev.harga_final) * 1000) / 10 : null;
+      }
+
+      const pricePool = chronological.filter((entry) => entry.harga_final > 0);
+      const summarySource = pricePool.length > 0 ? pricePool : chronological;
+
+      let minEntry: PurchaseHistoryEntry | null = null;
+      let maxEntry: PurchaseHistoryEntry | null = null;
+      let legacyNormalizedCount = 0;
+      let weightedSum = 0;
+      let totalWeightQty = 0;
+      let simpleSum = 0;
+
+      for (const entry of chronological) {
+        if (entry.is_legacy_normalized) legacyNormalizedCount += 1;
+      }
+
+      for (const entry of summarySource) {
+        if (!minEntry || entry.harga_final < minEntry.harga_final) minEntry = entry;
+        if (!maxEntry || entry.harga_final > maxEntry.harga_final) maxEntry = entry;
+        simpleSum += entry.harga_final;
+        if (entry.qty > 0) {
+          weightedSum += entry.harga_final * entry.qty;
+          totalWeightQty += entry.qty;
+        }
+      }
+
+      const weightedAvgPrice =
+        summarySource.length === 0
+          ? null
+          : totalWeightQty > 0
+            ? Math.round(weightedSum / totalWeightQty)
+            : Math.round(simpleSum / summarySource.length);
+
+      const latestEntry = chronological[0] ?? null;
+      const latestPrice = latestEntry ? latestEntry.harga_final : null;
+      const marginAmount =
+        sellingPrice !== null && latestPrice !== null ? sellingPrice - latestPrice : null;
+      const marginPct =
+        sellingPrice !== null && marginAmount !== null
+          ? Math.round((marginAmount / sellingPrice) * 1000) / 10
+          : null;
+
+      const summary: PurchaseHistorySummary = {
+        total_count: allChronological.length,
+        filtered_count: chronological.length,
+        latest_price: latestPrice,
+        latest_tanggal: latestEntry ? latestEntry.tanggal : null,
+        latest_supplier: latestEntry ? latestEntry.supplier_nama : null,
+        min_price: minEntry ? minEntry.harga_final : null,
+        min_supplier: minEntry ? minEntry.supplier_nama : null,
+        max_price: maxEntry ? maxEntry.harga_final : null,
+        max_supplier: maxEntry ? maxEntry.supplier_nama : null,
+        weighted_avg_price: weightedAvgPrice,
+        selling_price: sellingPrice,
+        margin_amount: marginAmount,
+        margin_pct: marginPct,
+        has_price_variation:
+          minEntry !== null && maxEntry !== null && minEntry.harga_final !== maxEntry.harga_final,
+        legacy_normalized_count: legacyNormalizedCount,
+        available_suppliers: availableSuppliers,
+        truncated: rawHeaders.length >= PURCHASE_HISTORY_FETCH_LIMIT,
+      };
+
+      const chartPoints: PurchaseHistoryChartPoint[] = chronological
+        .slice(0, PURCHASE_HISTORY_MAX_CHART_POINTS)
+        .reverse()
+        .map((entry) => ({
+          id: entry.id,
+          tanggal: entry.tanggal,
+          label: formatShortChartDate(entry.tanggal),
+          harga_final: entry.harga_final,
+          qty: entry.qty,
+          supplier_nama: entry.supplier_nama || 'Tanpa Supplier',
+          nomor_nota: entry.nomor_nota,
+        }));
+
+      const sorted =
+        sort === 'oldest'
+          ? [...chronological].reverse()
+          : sort === 'cheapest'
+            ? [...chronological].sort((a, b) => {
+                const priceDiff = a.harga_final - b.harga_final;
+                return priceDiff !== 0 ? priceDiff : comparePurchaseNewest(a, b);
+              })
+            : chronological;
+
+      const count = sorted.length;
+      const totalPages = Math.max(1, Math.ceil(count / limit));
+      const safePage = Math.min(page, totalPages);
+      const offset = (safePage - 1) * limit;
 
       return {
         data: {
-          data: formattedData,
-          count: result.count || 0,
-          page,
+          data: sorted.slice(offset, offset + limit),
+          chartPoints,
+          count,
+          page: safePage,
           totalPages,
+          summary,
         },
-        error: result.error as Error | null,
+        error: null,
       };
     });
   },

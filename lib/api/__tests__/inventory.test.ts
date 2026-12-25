@@ -369,4 +369,216 @@ describe('inventoryApi', () => {
     expect(upsertPayload[1].kode_barcode).toMatch(/^UM-[0-9A-HJ-NP-Z]{8}$/);
     expect(new Set(upsertPayload.map((r) => r.kode_barcode)).size).toBe(2);
   });
+
+  it('getPurchaseHistory sorts globally across pages, normalizes legacy subtotals, computes margin/filters/chartPoints', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T03:00:00Z'));
+
+    try {
+      const mockHeaders = [
+        {
+          id: 'pb-apr',
+          tanggal: '2026-04-30',
+          created_at: '2026-04-30 09:52:02.089555',
+          supplier_nama: 'BERLIN',
+          nomor_nota: null,
+          pembelian_items: [
+            {
+              id: 'pi-apr',
+              qty: 12,
+              harga_beli: 9916,
+              diskon: null,
+              diskon_persen: 0,
+              harga_final: 118992,
+            },
+          ],
+        },
+        {
+          id: 'pb-dec-23',
+          tanggal: '2026-12-23',
+          created_at: '2026-12-23 10:40:43.740174',
+          supplier_nama: 'TAN Pekalongan',
+          nomor_nota: '011-012',
+          pembelian_items: [
+            {
+              id: 'pi-dec-23',
+              qty: 12,
+              harga_beli: 11250,
+              diskon: 0,
+              diskon_persen: 0,
+              harga_final: 11250,
+            },
+          ],
+        },
+        {
+          id: 'pb-aug-dup',
+          tanggal: '2026-08-23',
+          created_at: '2026-08-29 08:40:05.427506',
+          supplier_nama: 'BERLIN',
+          nomor_nota: '2591',
+          pembelian_items: [
+            {
+              id: 'pi-aug-a',
+              qty: 12,
+              harga_beli: 10750,
+              diskon: 0,
+              diskon_persen: 0,
+              harga_final: 10750,
+            },
+            {
+              id: 'pi-aug-b',
+              qty: 6,
+              harga_beli: 10800,
+              diskon: 0,
+              diskon_persen: 0,
+              harga_final: 10800,
+            },
+          ],
+        },
+      ];
+
+      const pembelianChain: any = {
+        select: vi.fn(() => pembelianChain),
+        eq: vi.fn(() => pembelianChain),
+        order: vi.fn(() => pembelianChain),
+        limit: vi.fn().mockResolvedValue({ data: mockHeaders, error: null }),
+      };
+
+      const inventoryChain: any = {
+        select: vi.fn(() => inventoryChain),
+        eq: vi.fn(() => inventoryChain),
+        maybeSingle: vi.fn().mockResolvedValue({ data: { harga_jual: 15000 }, error: null }),
+      };
+
+      fromMock.mockImplementation((table: string) =>
+        table === 'inventory' ? inventoryChain : pembelianChain,
+      );
+
+      const page1 = await inventoryApi.getPurchaseHistory('inv-swallow', { page: 1, limit: 2 });
+      expect(fromMock).toHaveBeenCalledWith('pembelian');
+      expect(fromMock).toHaveBeenCalledWith('inventory');
+      expect(pembelianChain.eq).toHaveBeenCalledWith('pembelian_items.inventory_id', 'inv-swallow');
+      expect(pembelianChain.order).toHaveBeenNthCalledWith(1, 'tanggal', { ascending: false });
+      expect(pembelianChain.order).toHaveBeenNthCalledWith(2, 'created_at', { ascending: false });
+
+      expect(page1.error).toBeNull();
+      expect(page1.data?.count).toBe(4);
+      expect(page1.data?.totalPages).toBe(2);
+      expect(page1.data?.data.map((r) => r.id)).toEqual(['pi-dec-23', 'pi-aug-b']);
+      expect(page1.data?.data[0].price_delta).toBe(450); // 11250 - 10800 across entries
+      expect(page1.data?.data[0].nomor_nota).toBe('011-012');
+      // Weighted avg = (11250*12 + 10800*6 + 10750*12 + 9916*12) / 42 = 447792 / 42 = 10662
+      expect(page1.data?.summary).toMatchObject({
+        total_count: 4,
+        filtered_count: 4,
+        latest_price: 11250,
+        latest_supplier: 'TAN Pekalongan',
+        min_price: 9916,
+        min_supplier: 'BERLIN',
+        max_price: 11250,
+        weighted_avg_price: 10662,
+        selling_price: 15000,
+        margin_amount: 3750,
+        margin_pct: 25,
+        has_price_variation: true,
+        legacy_normalized_count: 1,
+        available_suppliers: ['BERLIN', 'TAN Pekalongan'],
+        truncated: false,
+      });
+      // Chart points are chronological ascending (oldest -> newest)
+      expect(page1.data?.chartPoints.map((p) => p.id)).toEqual([
+        'pi-apr',
+        'pi-aug-a',
+        'pi-aug-b',
+        'pi-dec-23',
+      ]);
+
+      const page2 = await inventoryApi.getPurchaseHistory('inv-swallow', { page: 2, limit: 2 });
+      expect(page2.data?.data.map((r) => r.id)).toEqual(['pi-aug-a', 'pi-apr']);
+      expect(page2.data?.data[1].is_legacy_normalized).toBe(true);
+      expect(page2.data?.data[1].harga_final).toBe(9916);
+      expect(page2.data?.data[1].raw_harga_final).toBe(118992);
+      expect(page2.data?.data[0].price_delta).toBe(834); // 10750 - 9916
+
+      const supplierOnly = await inventoryApi.getPurchaseHistory('inv-swallow', {
+        supplier: 'BERLIN',
+      });
+      expect(supplierOnly.data?.count).toBe(3);
+      expect(supplierOnly.data?.summary.total_count).toBe(4);
+      expect(supplierOnly.data?.summary.filtered_count).toBe(3);
+      expect(supplierOnly.data?.summary.available_suppliers).toEqual(['BERLIN', 'TAN Pekalongan']);
+      expect(supplierOnly.data?.summary.latest_price).toBe(10800);
+      expect(supplierOnly.data?.data[0].price_delta).toBe(50); // 10800 - 10750 within BERLIN
+
+      const last30d = await inventoryApi.getPurchaseHistory('inv-swallow', { range: '30d' });
+      expect(last30d.data?.count).toBe(1);
+      expect(last30d.data?.data[0].id).toBe('pi-dec-23');
+
+      const cheapest = await inventoryApi.getPurchaseHistory('inv-swallow', {
+        page: 1,
+        limit: 2,
+        sort: 'cheapest',
+      });
+      expect(cheapest.data?.data.map((r) => r.id)).toEqual(['pi-apr', 'pi-aug-a']);
+
+      const oldest = await inventoryApi.getPurchaseHistory('inv-swallow', {
+        page: 1,
+        limit: 2,
+        sort: 'oldest',
+      });
+      expect(oldest.data?.data.map((r) => r.id)).toEqual(['pi-apr', 'pi-aug-a']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('getPurchaseHistory degrades gracefully when inventory harga_jual lookup fails and returns error when pembelian fails', async () => {
+    const pembelianOk: any = {
+      select: vi.fn(() => pembelianOk),
+      eq: vi.fn(() => pembelianOk),
+      order: vi.fn(() => pembelianOk),
+      limit: vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: 'pb-1',
+            tanggal: '2026-12-23',
+            created_at: '2026-12-23 10:00:00',
+            supplier_nama: 'BERLIN',
+            nomor_nota: null,
+            pembelian_items: [
+              { id: 'pi-1', qty: 2, harga_beli: 10000, diskon: 0, diskon_persen: 0, harga_final: 10000 },
+            ],
+          },
+        ],
+        error: null,
+      }),
+    };
+    const inventoryErr: any = {
+      select: vi.fn(() => inventoryErr),
+      eq: vi.fn(() => inventoryErr),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: 'missing' } }),
+    };
+    fromMock.mockImplementation((table: string) =>
+      table === 'inventory' ? inventoryErr : pembelianOk,
+    );
+
+    const okRes = await inventoryApi.getPurchaseHistory('inv-no-margin');
+    expect(okRes.error).toBeNull();
+    expect(okRes.data?.summary.selling_price).toBeNull();
+    expect(okRes.data?.summary.margin_pct).toBeNull();
+
+    const pembelianFail: any = {
+      select: vi.fn(() => pembelianFail),
+      eq: vi.fn(() => pembelianFail),
+      order: vi.fn(() => pembelianFail),
+      limit: vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } }),
+    };
+    fromMock.mockImplementation((table: string) =>
+      table === 'inventory' ? inventoryErr : pembelianFail,
+    );
+
+    const errRes = await inventoryApi.getPurchaseHistory('inv-err');
+    expect(errRes.data).toBeNull();
+    expect(errRes.error?.message).toBe('boom');
+  });
 });

@@ -69,6 +69,7 @@ export interface OcrImportedItem {
 export interface ImportOCRWizardProps {
   open: boolean;
   initialFiles?: File[];
+  lockTanggal?: boolean;
   currentHeader: {
     tanggal: string;
     nomorNota: string;
@@ -259,6 +260,7 @@ interface RunScanOptions {
 export default function ImportOCRWizard({
   open,
   initialFiles,
+  lockTanggal = false,
   currentHeader,
   suppliers,
   onClose,
@@ -790,8 +792,10 @@ export default function ImportOCRWizard({
         let nextHeader: OcrHeaderState;
         if (scanMode === 'full') {
           nextHeader = {
-            tanggal: extracted.tanggal || currentHeader.tanggal,
-            applyTanggal: Boolean(extracted.tanggal && !currentHeader.tanggal),
+            tanggal: lockTanggal ? currentHeader.tanggal : extracted.tanggal || currentHeader.tanggal,
+            applyTanggal: lockTanggal
+              ? false
+              : Boolean(extracted.tanggal && !currentHeader.tanggal),
             nomorNota: extracted.nomor_nota || '',
             applyNomorNota: Boolean(extracted.nomor_nota && !currentHeader.nomorNota.trim()),
             supplierId: matchedSupplier?.id || currentHeader.supplierId || '',
@@ -809,12 +813,14 @@ export default function ImportOCRWizard({
         } else {
           // Smart Merge: fill-if-empty for identity fields, latest-wins (unless manually edited) for totals
           nextHeader = {
-            tanggal:
-              prevHeader.tanggal || manualFields.has('tanggal')
+            tanggal: lockTanggal
+              ? prevHeader.tanggal
+              : prevHeader.tanggal || manualFields.has('tanggal')
                 ? prevHeader.tanggal
                 : extracted.tanggal || prevHeader.tanggal,
-            applyTanggal:
-              prevHeader.applyTanggal || Boolean(!prevHeader.tanggal && extracted.tanggal),
+            applyTanggal: lockTanggal
+              ? false
+              : prevHeader.applyTanggal || Boolean(!prevHeader.tanggal && extracted.tanggal),
             nomorNota:
               prevHeader.nomorNota || manualFields.has('nomorNota')
                 ? prevHeader.nomorNota
@@ -932,6 +938,7 @@ export default function ImportOCRWizard({
     },
     [
       currentHeader,
+      lockTanggal,
       rememberCustomNote,
       customNote,
       selectedSupplier,
@@ -1203,21 +1210,25 @@ export default function ImportOCRWizard({
 
   const handleHeaderChange = useCallback(
     (patch: Partial<OcrHeaderState>) => {
-      (Object.keys(patch) as Array<keyof OcrHeaderState>).forEach((k) => {
+      const sanitizedPatch = lockTanggal
+        ? { ...patch, tanggal: headerRef.current.tanggal, applyTanggal: false }
+        : patch;
+      (Object.keys(sanitizedPatch) as Array<keyof OcrHeaderState>).forEach((k) => {
+        if (lockTanggal && (k === 'tanggal' || k === 'applyTanggal')) return;
         manualHeaderFieldsRef.current.add(k);
       });
       setHeader((prev) => {
-        const next = { ...prev, ...patch };
+        const next = { ...prev, ...sanitizedPatch };
         headerRef.current = next;
         return next;
       });
-      if (patch.supplierId && patch.supplierId !== loadedAliasSupplierIdRef.current) {
-        void loadAndRematchSupplierAliases(patch.supplierId, {
+      if (sanitizedPatch.supplierId && sanitizedPatch.supplierId !== loadedAliasSupplierIdRef.current) {
+        void loadAndRematchSupplierAliases(sanitizedPatch.supplierId, {
           rematchExistingRows: true,
         });
       }
     },
-    [loadAndRematchSupplierAliases],
+    [lockTanggal, loadAndRematchSupplierAliases],
   );
 
   const handleUpdateRow = useCallback(
@@ -1512,7 +1523,7 @@ export default function ImportOCRWizard({
       }
 
       const headerUpdates: OcrHeaderUpdates = {};
-      if (header.applyTanggal && header.tanggal) {
+      if (!lockTanggal && header.applyTanggal && header.tanggal) {
         headerUpdates.tanggal = header.tanggal;
       }
       if (header.applyNomorNota && header.nomorNota.trim()) {
@@ -1546,6 +1557,7 @@ export default function ImportOCRWizard({
     handleFocusPinnedNewRow,
     catalog,
     header,
+    lockTanggal,
     currentHeader.supplierId,
     suppliers,
     onComplete,
@@ -1559,7 +1571,7 @@ export default function ImportOCRWizard({
 
       const hasOpenPortal = Boolean(
         document.querySelector(
-          '[data-vaul-drawer]:not([data-ocr-root-drawer="true"]), [data-ocr-lightbox="true"], [role="listbox"]',
+          '[data-vaul-drawer]:not([data-ocr-root-drawer="true"]), [data-ocr-lightbox="true"], [role="listbox"], [data-date-input-popover="true"]',
         ),
       );
 
@@ -1781,6 +1793,7 @@ export default function ImportOCRWizard({
           highlightDiscountPerUnit={highlightDiscountPerUnit}
           header={header}
           onHeaderChange={handleHeaderChange}
+          lockTanggal={lockTanggal}
           rows={rows}
           onUpdateRow={handleUpdateRow}
           onUpdateRowNewDraft={handleUpdateRowNewDraft}

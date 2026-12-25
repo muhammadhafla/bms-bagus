@@ -463,7 +463,14 @@ export function CheckoutPanel({
           </div>
 
           <div className="flex flex-col gap-4">
-            <DateInput label="Tanggal" value={tanggal} onChange={setTanggal} inputSize="md" />
+            <DateInput
+              label="Tanggal"
+              value={tanggal}
+              onChange={setTanggal}
+              disabled={Boolean(editId)}
+              helperText={editId ? 'Tanggal nota tetap sama saat revisi.' : undefined}
+              inputSize="md"
+            />
 
             <div>
               <TextInput

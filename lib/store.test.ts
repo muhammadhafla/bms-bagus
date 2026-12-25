@@ -440,6 +440,101 @@ describe('usePembelianStore', () => {
       expect(store.items[0].diskon_persen).toBe(5);
       expect(store.items[0].barcode).toBe('BC001');
       expect(store.items[1].barcode).toBe('BC002');
+      expect(store.originalTanggal).toBe('2026-08-29');
+    });
+  });
+
+  describe('tanggal auto-sync and revision isolation', () => {
+    it('updates stale tanggal to today when cart is empty or tanggal is not manual', () => {
+      const today = getLocalDateString();
+
+      usePembelianStore.setState({ tanggal: '2020-01-15', tanggalIsManual: false });
+      getStore().syncTanggalHariIni();
+      expect(getStore().tanggal).toBe(today);
+
+      getStore().addItem(createMockItem());
+      usePembelianStore.setState({ tanggal: '2020-01-15', tanggalIsManual: false });
+      getStore().syncTanggalHariIni();
+      expect(getStore().tanggal).toBe(today);
+    });
+
+    it('preserves manual tanggal when cart already has items', () => {
+      getStore().addItem(createMockItem());
+      getStore().setTanggal('2026-12-23');
+      expect(getStore().tanggalIsManual).toBe(true);
+
+      getStore().syncTanggalHariIni();
+      expect(getStore().tanggal).toBe('2026-12-23');
+    });
+
+    it('syncs stale tanggal to today on first addItem when not manual', () => {
+      const today = getLocalDateString();
+      usePembelianStore.setState({ items: [], tanggal: '2020-01-15', tanggalIsManual: false });
+      getStore().addItem(createMockItem());
+      expect(getStore().tanggal).toBe(today);
+
+      getStore().reset();
+      getStore().setTanggal('2026-12-23');
+      getStore().addItem(createMockItem());
+      expect(getStore().tanggal).toBe('2026-12-23');
+    });
+
+    it('locks tanggal and originalTanggal in revision mode and skips localStorage writes', () => {
+      localStorage.removeItem('pembelian-draft-storage');
+      getStore().reset();
+      const beforeRevisionStorage = localStorage.getItem('pembelian-draft-storage');
+
+      getStore().loadPembelian({
+        id: 'rev-1',
+        supplier_id: null,
+        gudang_id: 'g-pusat',
+        tanggal: '2026-12-10',
+        nomor_nota: 'REV-001',
+        total_supplier: 0,
+        items: [{ inventory_id: 'inv-1', nama_barang: 'Item Rev', qty: 1, harga_beli: 1000, harga_jual: 2000 }],
+      });
+
+      getStore().setTanggal('2026-12-25');
+      getStore().syncTanggalHariIni();
+      getStore().addItem(createMockItem({ id: 'inv-2' }));
+
+      expect(getStore().tanggal).toBe('2026-12-10');
+      expect(getStore().originalTanggal).toBe('2026-12-10');
+      expect(localStorage.getItem('pembelian-draft-storage')).toBe(beforeRevisionStorage);
+
+      getStore().reset();
+      expect(getStore().editId).toBeNull();
+      expect(getStore().originalTanggal).toBeNull();
+      expect(getStore().tanggal).toBe(getLocalDateString());
+      expect(getStore().tanggalIsManual).toBe(false);
+    });
+
+    it('migrates legacy v0 storage by stripping leaked editId and refreshing stale tanggal', async () => {
+      const today = getLocalDateString();
+      localStorage.setItem(
+        'pembelian-draft-storage',
+        JSON.stringify({
+          state: {
+            items: [],
+            supplierId: 'sup-old',
+            gudangId: null,
+            tanggal: '2026-12-23',
+            nomorNota: 'OLD-1',
+            totalSupplier: 0,
+            diskonGlobalMode: 'rp',
+            diskonGlobalValue: 0,
+            editId: 'stale-edit-id',
+          },
+          version: 0,
+        }),
+      );
+
+      await usePembelianStore.persist.rehydrate();
+      const store = getStore();
+      expect(store.editId).toBeNull();
+      expect(store.originalTanggal).toBeNull();
+      expect(store.tanggalIsManual).toBe(false);
+      expect(store.tanggal).toBe(today);
     });
   });
 });

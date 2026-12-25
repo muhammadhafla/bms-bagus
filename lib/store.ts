@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { InventoryItem } from '@/types/inventory';
 import { getLocalDateString } from '@/lib/utils';
 import type { InquiryPrefillPayload } from '@/types/inquiry';
@@ -34,11 +34,30 @@ function isTargetCartItem(items: CartItem[], item: CartItem, targetId: string): 
   return hasLineIdMatch ? item.lineId === targetId : item.id === targetId;
 }
 
+let isRevisionStoreActive = false;
+
+const pembelianDraftStorage = createJSONStorage(() => ({
+  getItem: (name: string) => {
+    if (typeof window === 'undefined') return null;
+    return window.localStorage.getItem(name);
+  },
+  setItem: (name: string, value: string) => {
+    if (typeof window === 'undefined' || isRevisionStoreActive) return;
+    window.localStorage.setItem(name, value);
+  },
+  removeItem: (name: string) => {
+    if (typeof window === 'undefined') return;
+    window.localStorage.removeItem(name);
+  },
+}));
+
 interface PembelianStore {
   items: CartItem[];
   supplierId: string | null;
   gudangId: string | null;
   tanggal: string;
+  originalTanggal: string | null;
+  tanggalIsManual: boolean;
   nomorNota: string;
   totalSupplier: number;
   diskonGlobalMode: DiscountMode;
@@ -76,7 +95,8 @@ interface PembelianStore {
   removeItem: (id: string) => void;
   setSupplier: (id: string | null) => void;
   setGudangId: (id: string | null) => void;
-  setTanggal: (tanggal: string) => void;
+  setTanggal: (tanggal: string, options?: { manual?: boolean }) => void;
+  syncTanggalHariIni: () => void;
   setNomorNota: (nota: string) => void;
   setTotalSupplier: (total: number) => void;
   setDiskonGlobal: (value: number, mode?: DiscountMode) => void;
@@ -97,6 +117,8 @@ export const usePembelianStore = create<PembelianStore>()(
       supplierId: null,
       gudangId: null,
       tanggal: getLocalDateString(),
+      originalTanggal: null,
+      tanggalIsManual: false,
       nomorNota: '',
       totalSupplier: 0,
       diskonGlobalMode: 'rp',
@@ -104,7 +126,8 @@ export const usePembelianStore = create<PembelianStore>()(
       editId: null,
       sourceInquiry: null,
 
-      loadFromInquiry: (payload) =>
+      loadFromInquiry: (payload) => {
+        isRevisionStoreActive = false;
         set({
           items: payload.items.map((item) => {
             const hargaBeli = Math.max(0, Number(item.harga_beli || 0));
@@ -131,6 +154,8 @@ export const usePembelianStore = create<PembelianStore>()(
           supplierId: payload.supplierId,
           gudangId: payload.gudangId,
           tanggal: getLocalDateString(),
+          originalTanggal: null,
+          tanggalIsManual: false,
           nomorNota: '',
           totalSupplier: 0,
           diskonGlobalMode: 'rp',
@@ -141,7 +166,8 @@ export const usePembelianStore = create<PembelianStore>()(
             inquiryItemIds: payload.inquiryItemIds,
             nomorInquiry: payload.nomorInquiry,
           },
-        }),
+        });
+      },
 
       clearSourceInquiry: () => set({ sourceInquiry: null }),
 
@@ -155,6 +181,7 @@ export const usePembelianStore = create<PembelianStore>()(
             ? Number(pembelian.diskon_persen || 0)
             : Number(pembelian.diskon_nominal || 0);
 
+        isRevisionStoreActive = true;
         set({
           items: (pembelian.items || []).map((item: any) => {
             const id = item.inventory_id || item.id;
@@ -190,6 +217,8 @@ export const usePembelianStore = create<PembelianStore>()(
           supplierId: pembelian.supplier_id,
           gudangId: pembelian.gudang_id ?? null,
           tanggal: pembelian.tanggal,
+          originalTanggal: pembelian.tanggal,
+          tanggalIsManual: false,
           nomorNota: pembelian.nomor_nota || '',
           totalSupplier: pembelian.total_supplier || 0,
           diskonGlobalMode: globalMode,
@@ -242,7 +271,12 @@ export const usePembelianStore = create<PembelianStore>()(
             subtotal: harga_final * initialQty,
           };
 
-          return { items: [...state.items, newItem] };
+          const nextDatePatch =
+            state.items.length === 0 && !state.editId && !state.tanggalIsManual
+              ? { tanggal: getLocalDateString() }
+              : {};
+
+          return { items: [...state.items, newItem], ...nextDatePatch };
         }),
 
       updateQty: (id, qty) =>
@@ -364,7 +398,29 @@ export const usePembelianStore = create<PembelianStore>()(
 
       setSupplier: (id) => set({ supplierId: id }),
       setGudangId: (id) => set({ gudangId: id }),
-      setTanggal: (tanggal) => set({ tanggal }),
+      setTanggal: (tanggal, options) =>
+        set((state) => {
+          if (state.editId !== null) return state;
+          const isManual = options?.manual ?? true;
+          return {
+            tanggal,
+            tanggalIsManual: isManual ? true : state.tanggalIsManual,
+          };
+        }),
+      syncTanggalHariIni: () =>
+        set((state) => {
+          if (state.editId !== null) return state;
+          if (state.items.length > 0 && state.tanggalIsManual) return state;
+          const today = getLocalDateString();
+          const nextIsManual = state.items.length === 0 ? false : state.tanggalIsManual;
+          if (state.tanggal === today && state.tanggalIsManual === nextIsManual) {
+            return state;
+          }
+          return {
+            tanggal: today,
+            tanggalIsManual: nextIsManual,
+          };
+        }),
       setNomorNota: (nota) => set({ nomorNota: nota }),
       setTotalSupplier: (total) => set({ totalSupplier: total }),
       setDiskonGlobal: (value, mode) =>
@@ -380,19 +436,23 @@ export const usePembelianStore = create<PembelianStore>()(
           };
         }),
 
-      reset: () =>
+      reset: () => {
+        isRevisionStoreActive = false;
         set({
           items: [],
           supplierId: null,
           gudangId: null,
           tanggal: getLocalDateString(),
+          originalTanggal: null,
+          tanggalIsManual: false,
           nomorNota: '',
           totalSupplier: 0,
           diskonGlobalMode: 'rp',
           diskonGlobalValue: 0,
           editId: null,
           sourceInquiry: null,
-        }),
+        });
+      },
 
       getTotalBruto: () => {
         return get().items.reduce((sum, item) => sum + (item.harga_beli || 0) * item.qty, 0);
@@ -425,6 +485,63 @@ export const usePembelianStore = create<PembelianStore>()(
     }),
     {
       name: 'pembelian-draft-storage',
+      version: 1,
+      storage: pembelianDraftStorage,
+      partialize: (state) => ({
+        items: state.items,
+        supplierId: state.supplierId,
+        gudangId: state.gudangId,
+        tanggal: state.tanggal,
+        tanggalIsManual: state.tanggalIsManual,
+        nomorNota: state.nomorNota,
+        totalSupplier: state.totalSupplier,
+        diskonGlobalMode: state.diskonGlobalMode,
+        diskonGlobalValue: state.diskonGlobalValue,
+        sourceInquiry: state.sourceInquiry,
+      }),
+      migrate: (persistedState) => {
+        isRevisionStoreActive = false;
+        if (!persistedState || typeof persistedState !== 'object') {
+          return {
+            items: [],
+            supplierId: null,
+            gudangId: null,
+            tanggal: getLocalDateString(),
+            originalTanggal: null,
+            tanggalIsManual: false,
+            nomorNota: '',
+            totalSupplier: 0,
+            diskonGlobalMode: 'rp' as DiscountMode,
+            diskonGlobalValue: 0,
+            editId: null,
+            sourceInquiry: null,
+          };
+        }
+        const state = persistedState as Partial<PembelianStore>;
+        return {
+          ...state,
+          editId: null,
+          originalTanggal: null,
+          tanggalIsManual: false,
+        };
+      },
+      merge: (persistedState, currentState) => {
+        isRevisionStoreActive = false;
+        const incoming =
+          persistedState && typeof persistedState === 'object'
+            ? (persistedState as Partial<PembelianStore>)
+            : {};
+        return {
+          ...currentState,
+          ...incoming,
+          editId: null,
+          originalTanggal: null,
+        };
+      },
+      onRehydrateStorage: () => (state) => {
+        isRevisionStoreActive = false;
+        state?.syncTanggalHariIni();
+      },
     },
   ),
 );

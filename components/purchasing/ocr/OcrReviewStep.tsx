@@ -108,6 +108,7 @@ interface OcrReviewStepProps {
   highlightDiscountPerUnit: number | null;
   header: OcrHeaderState;
   onHeaderChange: (patch: Partial<OcrHeaderState>) => void;
+  lockTanggal?: boolean;
   rows: OcrReviewRow[];
   onUpdateRow: (rowId: string, patch: Partial<OcrReviewRow>, isManualEdit?: boolean) => void;
   onUpdateRowNewDraft: (rowId: string, patch: Partial<OcrNewItemDraft>) => void;
@@ -180,6 +181,7 @@ export function OcrReviewStep({
   highlightDiscountPerUnit,
   header,
   onHeaderChange,
+  lockTanggal = false,
   rows,
   onUpdateRow,
   onUpdateRowNewDraft,
@@ -961,16 +963,29 @@ export function OcrReviewStep({
                       <div className="space-y-1">
                         <label
                           htmlFor="ocr-header-apply-tanggal"
-                          className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300"
+                          className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                            lockTanggal
+                              ? 'cursor-not-allowed text-neutral-400 dark:text-neutral-500'
+                              : 'text-neutral-600 dark:text-neutral-300'
+                          }`}
                         >
                           <input
                             id="ocr-header-apply-tanggal"
                             type="checkbox"
-                            checked={header.applyTanggal}
-                            onChange={(e) => onHeaderChange({ applyTanggal: e.target.checked })}
-                            className="h-3.5 w-3.5 rounded accent-brand-600"
+                            disabled={lockTanggal}
+                            checked={lockTanggal ? false : header.applyTanggal}
+                            onChange={(e) => {
+                              if (lockTanggal) return;
+                              onHeaderChange({ applyTanggal: e.target.checked });
+                            }}
+                            className="h-3.5 w-3.5 rounded accent-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
                           />
                           Timpa Tanggal
+                          {lockTanggal && (
+                            <span className="font-normal text-neutral-400 dark:text-neutral-500">
+                              (Terkunci saat revisi)
+                            </span>
+                          )}
                         </label>
                         <label htmlFor="ocr-header-tanggal" className="sr-only">
                           Tanggal Nota
@@ -978,12 +993,14 @@ export function OcrReviewStep({
                         <DateInput
                           id="ocr-header-tanggal"
                           value={header.tanggal}
-                          onChange={(val) =>
+                          disabled={lockTanggal}
+                          onChange={(val) => {
+                            if (lockTanggal) return;
                             onHeaderChange({
                               tanggal: val,
                               ...(val ? { applyTanggal: true } : {}),
-                            })
-                          }
+                            });
+                          }}
                           inputSize="sm"
                         />
                       </div>

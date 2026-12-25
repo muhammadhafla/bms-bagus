@@ -103,11 +103,15 @@ export function Modal({
           e.clientY > r.bottom
         );
       };
+      const isInsidePopover = (e: PointerEvent) => {
+        const target = e.target as Element | null;
+        return Boolean(target?.closest?.('[popover], [data-date-input-popover="true"]'));
+      };
       const handlePointerDown = (e: PointerEvent) => {
-        pressedOutside = isOutside(e);
+        pressedOutside = !isInsidePopover(e) && isOutside(e);
       };
       const handlePointerUp = (e: PointerEvent) => {
-        if (pressedOutside && isOutside(e)) {
+        if (pressedOutside && !isInsidePopover(e) && isOutside(e)) {
           if (typeof dialog.close === 'function' && dialog.open) {
             dialog.close();
           } else {

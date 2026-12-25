@@ -130,8 +130,10 @@ function PembelianPageContent() {
     diskonGlobalMode,
     diskonGlobalValue,
     setTanggal,
+    syncTanggalHariIni,
     totalSupplier,
     tanggal,
+    originalTanggal,
     nomorNota,
     setNomorNota,
     gudangId,
@@ -141,6 +143,14 @@ function PembelianPageContent() {
     sourceInquiry,
     clearSourceInquiry,
   } = usePembelianStore();
+  const isRevisionMode = Boolean(editIdParam || editId);
+  const handleChangeTanggal = useCallback(
+    (val: string) => {
+      if (isRevisionMode) return;
+      setTanggal(val);
+    },
+    [isRevisionMode, setTanggal],
+  );
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [lastPurchaseItems, setLastPurchaseItems] = useState<typeof items>([]);
   const [lastSavedPurchase, setLastSavedPurchase] = useState<{
@@ -160,6 +170,9 @@ function PembelianPageContent() {
     if (editIdParam) {
       if (loadedEditIdRef.current === editIdParam) {
         return;
+      }
+      if (editId !== null && editId !== editIdParam) {
+        reset();
       }
       let cancelled = false;
       setLoading(true);
@@ -184,15 +197,33 @@ function PembelianPageContent() {
         cancelled = true;
       };
     } else {
-      if (loadedEditIdRef.current !== null) {
+      if (loadedEditIdRef.current !== null || editId !== null) {
         loadedEditIdRef.current = null;
         reset();
         setSelectedSupplierId(null);
         setSelectedReturnIds([]);
         setSupplier('');
+      } else {
+        syncTanggalHariIni();
       }
     }
-  }, [editIdParam, loadPembelian, reset]);
+  }, [editIdParam, editId, loadPembelian, reset, syncTanggalHariIni]);
+
+  // Keep new purchase date synced to today (WIB) when returning to an idle tab past midnight
+  useEffect(() => {
+    if (isRevisionMode) return;
+    const handleRefreshDate = () => {
+      if (document.visibilityState === 'visible') {
+        syncTanggalHariIni();
+      }
+    };
+    document.addEventListener('visibilitychange', handleRefreshDate);
+    window.addEventListener('focus', handleRefreshDate);
+    return () => {
+      document.removeEventListener('visibilitychange', handleRefreshDate);
+      window.removeEventListener('focus', handleRefreshDate);
+    };
+  }, [isRevisionMode, syncTanggalHariIni]);
 
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [initialImportFile, setInitialImportFile] = useState<File | null>(null);
@@ -524,7 +555,7 @@ function PembelianPageContent() {
           const result = await purchaseApi.updateBatch({
             pembelian_id: editId,
             supplier_id: selectedSupplierId,
-            tanggal,
+            tanggal: originalTanggal || tanggal,
             nomor_nota: nomorNota,
             diskon_nominal: diskonGlobalNominal,
             diskon_persen: diskonGlobalPersenPayload,
@@ -1050,8 +1081,14 @@ function PembelianPageContent() {
                   <div className="min-w-[140px] flex-1">
                     <DateInput
                       value={tanggal}
-                      onChange={setTanggal}
-                      label="Tanggal:"
+                      onChange={handleChangeTanggal}
+                      label={isRevisionMode ? 'Tanggal (Terkunci)' : 'Tanggal:'}
+                      title={
+                        isRevisionMode
+                          ? 'Tanggal nota tidak dapat diubah saat revisi'
+                          : undefined
+                      }
+                      disabled={isRevisionMode}
                       inputSize="md"
                     />
                   </div>
@@ -1222,11 +1259,11 @@ function PembelianPageContent() {
               itemsCount={items.length}
               itemsNaikCount={itemsNaikCount}
               itemsTurunCount={itemsTurunCount}
-              editId={editId}
+              editId={editId || editIdParam}
               isBottomSheetOpen={isBottomSheetOpen}
               setIsBottomSheetOpen={setIsBottomSheetOpen}
               tanggal={tanggal}
-              setTanggal={setTanggal}
+              setTanggal={handleChangeTanggal}
               nomorNota={nomorNota}
               setNomorNota={setNomorNota}
               selectedSupplierId={selectedSupplierId}
@@ -1295,6 +1332,7 @@ function PembelianPageContent() {
           <ImportOCRWizard
             open={showOcrWizard}
             initialFiles={initialOcrFiles}
+            lockTanggal={isRevisionMode}
             currentHeader={{
               tanggal,
               nomorNota,
@@ -1331,7 +1369,7 @@ function PembelianPageContent() {
                 );
               });
 
-              if (headerUpdates.tanggal) setTanggal(headerUpdates.tanggal);
+              if (!isRevisionMode && headerUpdates.tanggal) setTanggal(headerUpdates.tanggal);
               if (headerUpdates.nomorNota !== undefined) setNomorNota(headerUpdates.nomorNota);
               if (headerUpdates.supplierId) {
                 handleSelectSupplierChange(headerUpdates.supplierId);

@@ -70,4 +70,19 @@ describe('CheckoutPanel', () => {
     expect(screen.getByText(/Penerimaan masuk ke/)).toBeInTheDocument();
     expect(screen.getByText('Gudang Pusat')).toBeInTheDocument();
   });
+
+  it('disables date input with helper text during revision mode', () => {
+    render(
+      <CheckoutPanel
+        {...baseProps}
+        editId="pemb-123"
+        isBottomSheetOpen={true}
+        tanggal="2026-12-10"
+      />,
+    );
+
+    const dateButton = screen.getByRole('button', { name: /Tanggal.*10\/12\/2026/i });
+    expect(dateButton).toBeDisabled();
+    expect(screen.getByText('Tanggal nota tetap sama saat revisi.')).toBeInTheDocument();
+  });
 });

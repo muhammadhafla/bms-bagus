@@ -938,6 +938,19 @@ export const ItemCart = React.memo(function ItemCart({
         onClose={() => setHistoryItem(null)}
         inventoryId={historyItem?.id || null}
         itemName={historyItem?.name}
+        queueItems={Array.from(
+          safeItems
+            .reduce((map, row) => {
+              const uuidRe =
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+              if (row.id && uuidRe.test(row.id) && !map.has(row.id)) {
+                map.set(row.id, { id: row.id, name: row.nama_barang });
+              }
+              return map;
+            }, new Map<string, { id: string; name: string }>())
+            .values(),
+        )}
+        onSelectQueueItem={setHistoryItem}
       />
     </div>
   );

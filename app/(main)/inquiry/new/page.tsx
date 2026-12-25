@@ -1576,6 +1576,17 @@ function InquiryNewContent() {
         inventoryId={historyTarget?.id ?? null}
         itemName={historyTarget?.name}
         nested
+        queueItems={Array.from(
+          rows
+            .reduce((map, row) => {
+              if (row.inventory_id && !map.has(row.inventory_id)) {
+                map.set(row.inventory_id, { id: row.inventory_id, name: row.nama_barang });
+              }
+              return map;
+            }, new Map<string, { id: string; name: string }>())
+            .values(),
+        )}
+        onSelectQueueItem={setHistoryTarget}
       />
     </AmbientLayout>
   );

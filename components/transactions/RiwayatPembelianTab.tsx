@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { purchasesApi, PembelianItem } from '@/lib/api/pembelian';
 import { gudangApi, transferStokApi } from '@/lib/api/warehouse';
 import { inventoryApi } from '@/lib/api';
+import type { PreviousPurchasePriceSummary } from '@/lib/api/inventory';
 import { useBulkPrintStore } from '@/lib/store';
 import { useTransferStore } from '@/lib/store/useTransferStore';
 import { useAuthStore } from '@/lib/auth';
@@ -22,6 +23,9 @@ import {
   IconX,
   IconTruckDelivery,
   IconArrowRight,
+  IconArrowUp,
+  IconArrowDown,
+  IconHistory,
 } from '@tabler/icons-react';
 import {
   Button,
@@ -34,6 +38,10 @@ import {
   shouldIgnoreRowActivation,
 } from '@/components/ui';
 import { SlideOver } from '@/components/ui/SlideOver';
+import {
+  PurchaseHistoryModal,
+  type PurchaseHistoryQueueItem,
+} from '@/components/inventory/PurchaseHistoryModal';
 import { renderTransferStatusBadge } from '@/app/(main)/warehouse/transfers/_components/TransferStatusBadge';
 import {
   aggregatePurchaseItems,
@@ -98,6 +106,52 @@ interface PembelianDetail extends PembelianRecord {
   items: PembelianItem[];
 }
 
+type PriceFilter = 'all' | 'up' | 'down' | 'same' | 'new';
+type PriceCompareStatus = 'up' | 'down' | 'same' | 'new' | 'free' | 'unknown';
+type PriceRecordBadge = 'lowest' | 'highest' | null;
+
+interface PriceComparison {
+  status: PriceCompareStatus;
+  recordBadge: PriceRecordBadge;
+  delta: number | null;
+  deltaPct: number | null;
+  prev: PreviousPurchasePriceSummary | null;
+}
+
+function comparePurchaseLinePrice(
+  inventoryId: string | null | undefined,
+  hargaNetto: number,
+  prevMap: Record<string, PreviousPurchasePriceSummary> | undefined,
+  isReady: boolean,
+): PriceComparison {
+  if (!inventoryId || hargaNetto <= 0) {
+    return { status: 'free', recordBadge: null, delta: null, deltaPct: null, prev: null };
+  }
+  if (!isReady) {
+    return { status: 'unknown', recordBadge: null, delta: null, deltaPct: null, prev: null };
+  }
+  const prev = prevMap?.[inventoryId] ?? null;
+  if (!prev) {
+    return { status: 'new', recordBadge: null, delta: null, deltaPct: null, prev: null };
+  }
+
+  const delta = hargaNetto - prev.last_harga_final;
+  const deltaPct =
+    prev.last_harga_final > 0 ? Math.round((delta / prev.last_harga_final) * 1000) / 10 : null;
+  const status: PriceCompareStatus = delta > 0 ? 'up' : delta < 0 ? 'down' : 'same';
+
+  let recordBadge: PriceRecordBadge = null;
+  if (prev.purchase_count >= 2 && hargaNetto > 0) {
+    if (hargaNetto <= prev.min_harga_final && hargaNetto < prev.max_harga_final) {
+      recordBadge = 'lowest';
+    } else if (hargaNetto >= prev.max_harga_final && hargaNetto > prev.min_harga_final) {
+      recordBadge = 'highest';
+    }
+  }
+
+  return { status, recordBadge, delta, deltaPct, prev };
+}
+
 interface RiwayatPembelianTabProps {
   search: string;
   startDate: string;
@@ -119,6 +173,8 @@ export function RiwayatPembelianTab({
   const [selectedRecord, setSelectedRecord] = useState<PembelianRecord | null>(null);
   const [slideOverOpen, setSlideOverOpen] = useState(false);
   const [itemSearch, setItemSearch] = useState('');
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
+  const [historyItem, setHistoryItem] = useState<PurchaseHistoryQueueItem | null>(null);
   const [showFullTransferConfirm, setShowFullTransferConfirm] = useState(false);
   const [showOverwriteDraftConfirm, setShowOverwriteDraftConfirm] = useState(false);
   const [pendingForceFull, setPendingForceFull] = useState(false);
@@ -224,14 +280,103 @@ export function RiwayatPembelianTab({
   }, [detail, isAdmin, hasAnyRole, profile?.default_gudang_id, defaultGudang?.id, gudangList.length]);
 
   const detailItems = detail?.items;
-  const filteredItems = useMemo(() => {
+  const uniqueInventoryIds = useMemo(() => {
     if (!detailItems) return [];
-    if (!itemSearch.trim()) return detailItems;
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const item of detailItems) {
+      const invId = item.inventory_id;
+      if (invId && !seen.has(invId)) {
+        seen.add(invId);
+        ids.push(invId);
+      }
+    }
+    return ids;
+  }, [detailItems]);
+
+  const {
+    data: prevPricesMap,
+    isLoading: prevPricesLoading,
+    isError: prevPricesError,
+  } = useQuery({
+    queryKey: queryKeys.transactions.purchasePrevPrices(selectedId),
+    queryFn: async () => {
+      if (!detail?.tanggal || uniqueInventoryIds.length === 0) return {};
+      const res = await inventoryApi.getPreviousPurchasePrices(uniqueInventoryIds, {
+        beforeTanggal: detail.tanggal,
+        beforeCreatedAt: detail.created_at ?? null,
+        excludePembelianId: detail.id,
+      });
+      if (res.error) throw res.error;
+      return res.data || {};
+    },
+    enabled: Boolean(slideOverOpen && selectedId && detail?.tanggal && uniqueInventoryIds.length > 0),
+    staleTime: 30_000,
+  });
+
+  const prevPricesReady = Boolean(prevPricesMap && !prevPricesLoading && !prevPricesError);
+
+  const itemComparisons = useMemo(() => {
+    if (!detailItems) return [];
+    return detailItems.map((item) => {
+      const hargaAwal = Number(item.harga_beli || 0);
+      const diskonItem = Number(item.diskon || 0);
+      const hargaNetto = Number(item.harga_final ?? Math.max(0, hargaAwal - diskonItem));
+      return comparePurchaseLinePrice(item.inventory_id, hargaNetto, prevPricesMap, prevPricesReady);
+    });
+  }, [detailItems, prevPricesMap, prevPricesReady]);
+
+  // Stable summary counts across the entire invoice (unaffected by itemSearch text).
+  const priceCounts = useMemo(() => {
+    const counts = { all: 0, up: 0, down: 0, same: 0, new: 0 };
+    if (!detailItems) return counts;
+    counts.all = detailItems.length;
+    for (const cmp of itemComparisons) {
+      if (cmp.status === 'up' || cmp.status === 'down' || cmp.status === 'same' || cmp.status === 'new') {
+        counts[cmp.status] += 1;
+      }
+    }
+    return counts;
+  }, [detailItems, itemComparisons]);
+
+  const displayedEntries = useMemo(() => {
+    if (!detailItems) return [];
     const query = itemSearch.toLowerCase().trim();
-    return detailItems.filter((item) =>
-      item.nama_barang?.toLowerCase().includes(query),
-    );
-  }, [detailItems, itemSearch]);
+    const entries: Array<{ item: PembelianItem; comparison: PriceComparison }> = [];
+    for (let i = 0; i < detailItems.length; i += 1) {
+      const item = detailItems[i];
+      const comparison = itemComparisons[i];
+      if (query && !item.nama_barang?.toLowerCase().includes(query)) continue;
+      if (priceFilter !== 'all' && comparison.status !== priceFilter) continue;
+      entries.push({ item, comparison });
+    }
+    return entries;
+  }, [detailItems, itemComparisons, itemSearch, priceFilter]);
+
+  const historyQueueItems = useMemo<PurchaseHistoryQueueItem[]>(() => {
+    const seen = new Set<string>();
+    const list: PurchaseHistoryQueueItem[] = [];
+    for (const entry of displayedEntries) {
+      const id = entry.item.inventory_id;
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        list.push({ id, name: entry.item.nama_barang });
+      }
+    }
+    return list;
+  }, [displayedEntries]);
+
+  const handleOpenQuickHistory = () => {
+    if (displayedEntries.length === 0) return;
+    const preferred =
+      priceFilter === 'all'
+        ? displayedEntries.find((e) => e.comparison.status === 'up' && e.item.inventory_id) ||
+          displayedEntries.find((e) => Boolean(e.item.inventory_id))
+        : displayedEntries.find((e) => Boolean(e.item.inventory_id));
+    if (preferred?.item.inventory_id) {
+      setHistoryItem({ id: preferred.item.inventory_id, name: preferred.item.nama_barang });
+    }
+  };
 
   const handleViewDetail = (record: PembelianRecord) => {
     if (closeTimerRef.current !== null) {
@@ -239,6 +384,8 @@ export function RiwayatPembelianTab({
       closeTimerRef.current = null;
     }
     setItemSearch('');
+    setPriceFilter('all');
+    setHistoryItem(null);
     setSelectedId(record.id);
     setSelectedRecord(record);
     setSlideOverOpen(true);
@@ -249,6 +396,8 @@ export function RiwayatPembelianTab({
       clearTimeout(closeTimerRef.current);
     }
     setItemSearch('');
+    setPriceFilter('all');
+    setHistoryItem(null);
     setSlideOverOpen(false);
     // Tunggu animasi penutupan SlideOver selesai sebelum mengosongkan state
     closeTimerRef.current = setTimeout(() => {
@@ -851,36 +1000,95 @@ export function RiwayatPembelianTab({
                       </h3>
                       {detail?.items && detail.items.length > 0 && (
                         <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                          {itemSearch.trim()
-                            ? `${filteredItems.length} dari ${detail.items.length}`
+                          {itemSearch.trim() || priceFilter !== 'all'
+                            ? `${displayedEntries.length} dari ${detail.items.length}`
                             : `${detail.items.length}`}
                         </span>
                       )}
                     </div>
 
                     {detail?.items && detail.items.length > 0 && (
-                      <div className="relative w-full sm:w-64">
-                        <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-                        <input
-                          type="text"
-                          value={itemSearch}
-                          onChange={(e) => setItemSearch(e.target.value)}
-                          placeholder="Cari nama barang..."
-                          className="w-full rounded-xl border border-neutral-200 bg-neutral-50 py-1.5 pl-9 pr-8 text-sm text-neutral-900 transition-colors placeholder:text-neutral-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:bg-neutral-950"
-                        />
-                        {itemSearch && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {historyQueueItems.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setItemSearch('')}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
-                            title="Hapus pencarian"
+                            onClick={handleOpenQuickHistory}
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] dark:border-brand-800/70 dark:bg-brand-950/50 dark:text-brand-300 dark:hover:bg-brand-950"
                           >
-                            <IconX className="h-4 w-4" />
+                            <IconHistory size={14} stroke={2} aria-hidden="true" />
+                            Cek Riwayat
                           </button>
                         )}
+                        <div className="relative w-full sm:w-56">
+                          <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                          <input
+                            type="text"
+                            value={itemSearch}
+                            onChange={(e) => setItemSearch(e.target.value)}
+                            placeholder="Cari nama barang..."
+                            className="w-full rounded-xl border border-neutral-200 bg-neutral-50 py-1.5 pl-9 pr-8 text-sm text-neutral-900 transition-colors placeholder:text-neutral-400 focus:border-brand-500 focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:bg-neutral-950"
+                          />
+                          {itemSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setItemSearch('')}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                              title="Hapus pencarian"
+                            >
+                              <IconX className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
+
+                  {detail?.items && detail.items.length > 0 && prevPricesReady && (
+                    <div
+                      role="group"
+                      aria-label="Filter perubahan harga"
+                      className="mb-3 flex flex-wrap items-center gap-1.5"
+                    >
+                      {(
+                        [
+                          { id: 'all', label: 'Semua', count: priceCounts.all, tone: 'neutral' },
+                          { id: 'up', label: 'Naik', count: priceCounts.up, tone: 'rose' },
+                          { id: 'down', label: 'Turun', count: priceCounts.down, tone: 'emerald' },
+                          { id: 'same', label: 'Tetap', count: priceCounts.same, tone: 'neutral' },
+                          { id: 'new', label: 'Baru', count: priceCounts.new, tone: 'blue' },
+                        ] as const
+                      )
+                        .filter((pill) => pill.id === 'all' || pill.count > 0 || priceFilter === pill.id)
+                        .map((pill) => {
+                          const active = priceFilter === pill.id;
+                          const activeClass =
+                            pill.tone === 'rose'
+                              ? 'border-accent-rose-300 bg-accent-rose-50 text-accent-rose-700 dark:border-accent-rose-800 dark:bg-accent-rose-950/60 dark:text-accent-rose-300'
+                              : pill.tone === 'emerald'
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : pill.tone === 'blue'
+                                  ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300'
+                                  : 'border-neutral-400 bg-neutral-900 text-white dark:border-neutral-500 dark:bg-neutral-100 dark:text-neutral-900';
+
+                          return (
+                            <button
+                              key={pill.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setPriceFilter(pill.id)}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-all focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] ${
+                                active
+                                  ? activeClass
+                                  : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'
+                              }`}
+                            >
+                              {pill.label}
+                              <span className="opacity-75">({pill.count})</span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
 
                   {detailLoading && !detail ? (
                     <div
@@ -903,7 +1111,7 @@ export function RiwayatPembelianTab({
                       {detailError}
                     </div>
                   ) : detail?.items && detail.items.length > 0 ? (
-                    filteredItems.length > 0 ? (
+                    displayedEntries.length > 0 ? (
                       <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
                         <table className="w-full text-sm">
                           <thead className="bg-neutral-50 dark:bg-neutral-900">
@@ -929,7 +1137,7 @@ export function RiwayatPembelianTab({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                            {filteredItems.map((item: any, idx: number) => {
+                            {displayedEntries.map(({ item, comparison }, idx) => {
                               const hargaAwal = Number(item.harga_beli || 0);
                               const diskonItem = Number(item.diskon || 0);
                               const diskonPersen = Number(item.diskon_persen || 0);
@@ -938,13 +1146,42 @@ export function RiwayatPembelianTab({
                               const subtotalBruto = hargaAwal * qty;
                               const subtotalNetto = hargaNetto * qty;
 
+                              const prevSupplierSuffix =
+                                comparison.prev?.last_supplier_nama &&
+                                detail?.supplier_nama &&
+                                comparison.prev.last_supplier_nama.trim().toLowerCase() !==
+                                  detail.supplier_nama.trim().toLowerCase()
+                                  ? ` · dari ${comparison.prev.last_supplier_nama}`
+                                  : '';
+                              const compareTooltip = comparison.prev
+                                ? `Sebelumnya ${formatCurrency(comparison.prev.last_harga_final)} · ${formatDateWIB(comparison.prev.last_tanggal, { day: '2-digit', month: 'short', year: 'numeric' })}${prevSupplierSuffix}`
+                                : undefined;
+
                               return (
                                 <tr
-                                  key={idx}
+                                  key={item.id || idx}
                                   className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
                                 >
                                   <td className="px-3.5 py-3 font-medium text-neutral-900 dark:text-neutral-100">
-                                    {item.nama_barang}
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span>{item.nama_barang}</span>
+                                      {item.inventory_id && (
+                                        <button
+                                          type="button"
+                                          aria-label={`Riwayat harga ${item.nama_barang}`}
+                                          title="Lihat riwayat harga beli"
+                                          onClick={() =>
+                                            setHistoryItem({
+                                              id: item.inventory_id!,
+                                              name: item.nama_barang,
+                                            })
+                                          }
+                                          className="shrink-0 rounded-lg p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:hover:bg-neutral-800 dark:hover:text-brand-400"
+                                        >
+                                          <IconHistory size={15} stroke={1.8} aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className="px-3.5 py-3 text-right tabular-nums">{item.qty}</td>
                                   <td className="px-3.5 py-3 text-right whitespace-nowrap tabular-nums">
@@ -961,8 +1198,68 @@ export function RiwayatPembelianTab({
                                       <span className="text-neutral-400">-</span>
                                     )}
                                   </td>
-                                  <td className="px-3.5 py-3 text-right font-medium whitespace-nowrap text-neutral-800 tabular-nums dark:text-neutral-200">
-                                    {formatCurrency(hargaNetto)}
+                                  <td className="px-3.5 py-3 text-right font-medium text-neutral-800 tabular-nums dark:text-neutral-200">
+                                    <div className="whitespace-nowrap">
+                                      {formatCurrency(hargaNetto)}
+                                    </div>
+                                    {prevPricesLoading &&
+                                      item.inventory_id &&
+                                      hargaNetto > 0 && (
+                                        <div className="mt-1 flex justify-end">
+                                          <div className="skeleton-shimmer h-4 w-20 rounded" />
+                                        </div>
+                                      )}
+                                    {prevPricesReady && comparison.status !== 'free' && comparison.status !== 'unknown' && (
+                                      <div className="mt-1 flex flex-wrap justify-end gap-1">
+                                        {comparison.status === 'up' && comparison.delta !== null && (
+                                          <span
+                                            title={compareTooltip}
+                                            className="inline-flex items-center gap-0.5 rounded bg-accent-rose-50 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-accent-rose-700 dark:bg-accent-rose-950/60 dark:text-accent-rose-300"
+                                          >
+                                            <IconArrowUp size={10} stroke={2.5} aria-hidden="true" />
+                                            +{formatCurrency(comparison.delta)}
+                                            {comparison.deltaPct !== null
+                                              ? ` (+${Math.abs(comparison.deltaPct).toFixed(1).replace('.', ',')}%)`
+                                              : ''}
+                                          </span>
+                                        )}
+                                        {comparison.status === 'down' && comparison.delta !== null && (
+                                          <span
+                                            title={compareTooltip}
+                                            className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                          >
+                                            <IconArrowDown size={10} stroke={2.5} aria-hidden="true" />
+                                            -{formatCurrency(Math.abs(comparison.delta))}
+                                            {comparison.deltaPct !== null
+                                              ? ` (-${Math.abs(comparison.deltaPct).toFixed(1).replace('.', ',')}%)`
+                                              : ''}
+                                          </span>
+                                        )}
+                                        {comparison.status === 'same' && (
+                                          <span
+                                            title={compareTooltip}
+                                            className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"
+                                          >
+                                            = Sama
+                                          </span>
+                                        )}
+                                        {comparison.status === 'new' && (
+                                          <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+                                            Baru
+                                          </span>
+                                        )}
+                                        {comparison.recordBadge === 'lowest' && (
+                                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
+                                            Termurah
+                                          </span>
+                                        )}
+                                        {comparison.recordBadge === 'highest' && (
+                                          <span className="rounded bg-accent-rose-100 px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-accent-rose-800 dark:bg-accent-rose-900/60 dark:text-accent-rose-200">
+                                            Tertinggi
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
                                   </td>
                                   <td className="px-3.5 py-3 text-right font-semibold whitespace-nowrap text-neutral-900 tabular-nums dark:text-neutral-100">
                                     {diskonItem > 0 && subtotalBruto > subtotalNetto && (
@@ -985,14 +1282,19 @@ export function RiwayatPembelianTab({
                           Tidak ada barang yang cocok
                         </p>
                         <p className="mt-1 text-xs text-neutral-500">
-                          Tidak ditemukan barang dengan kata kunci &quot;{itemSearch}&quot;
+                          {itemSearch.trim()
+                            ? `Tidak ditemukan barang dengan kata kunci "${itemSearch}"`
+                            : 'Tidak ada barang pada filter perubahan harga ini.'}
                         </p>
                         <button
                           type="button"
-                          onClick={() => setItemSearch('')}
+                          onClick={() => {
+                            setItemSearch('');
+                            setPriceFilter('all');
+                          }}
                           className="text-brand-600 hover:underline dark:text-brand-400 mt-3 text-xs font-semibold"
                         >
-                          Reset Pencarian
+                          Reset Filter
                         </button>
                       </div>
                     )
@@ -1040,6 +1342,16 @@ export function RiwayatPembelianTab({
           setShowOverwriteDraftConfirm(false);
           setPendingForceFull(false);
         }}
+      />
+
+      <PurchaseHistoryModal
+        nested
+        isOpen={Boolean(historyItem)}
+        onClose={() => setHistoryItem(null)}
+        inventoryId={historyItem?.id ?? null}
+        itemName={historyItem?.name}
+        queueItems={historyQueueItems}
+        onSelectQueueItem={setHistoryItem}
       />
     </>
   );

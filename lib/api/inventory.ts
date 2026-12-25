@@ -83,6 +83,20 @@ export interface PurchaseHistoryResponse {
   summary: PurchaseHistorySummary;
 }
 
+export interface PreviousPurchasePriceSummary {
+  inventory_id: string;
+  last_pembelian_id: string;
+  last_tanggal: string;
+  last_created_at: string | null;
+  last_supplier_nama: string | null;
+  last_nomor_nota: string | null;
+  last_harga_final: number;
+  last_qty: number;
+  min_harga_final: number;
+  max_harga_final: number;
+  purchase_count: number;
+}
+
 const PURCHASE_HISTORY_FETCH_LIMIT = 1000;
 const PURCHASE_HISTORY_MAX_CHART_POINTS = 60;
 const MS_PER_DAY = 86_400_000;
@@ -962,6 +976,58 @@ export const inventoryApi = {
         },
         error: null,
       };
+    });
+  },
+
+  /**
+   * Mengambil harga beli terakhir sebelumnya beserta min/max/count historis (1 round-trip RPC)
+   * secara point-in-time sebelum nota target (mengikuti RLS admin & finance).
+   */
+  async getPreviousPurchasePrices(
+    inventoryIds: string[],
+    options: {
+      beforeTanggal: string;
+      beforeCreatedAt?: string | null;
+      excludePembelianId?: string | null;
+    },
+  ) {
+    const uniqueIds = Array.from(
+      new Set(inventoryIds.map((id) => id?.trim()).filter((id): id is string => Boolean(id))),
+    );
+    if (uniqueIds.length === 0) {
+      return { data: {} as Record<string, PreviousPurchasePriceSummary>, error: null };
+    }
+
+    return safeQuery<Record<string, PreviousPurchasePriceSummary>>(async () => {
+      const { data, error } = await supabase.rpc('get_previous_purchase_prices', {
+        p_inventory_ids: uniqueIds,
+        p_before_tanggal: options.beforeTanggal,
+        p_before_created_at: options.beforeCreatedAt ?? undefined,
+        p_exclude_pembelian_id: options.excludePembelianId ?? undefined,
+      });
+
+      if (error) {
+        return { data: null, error: error as Error };
+      }
+
+      const map: Record<string, PreviousPurchasePriceSummary> = {};
+      for (const row of Array.isArray(data) ? data : []) {
+        map[row.inventory_id] = {
+          inventory_id: row.inventory_id,
+          last_pembelian_id: row.last_pembelian_id,
+          last_tanggal: row.last_tanggal,
+          last_created_at: row.last_created_at ?? null,
+          last_supplier_nama: row.last_supplier_nama ?? null,
+          last_nomor_nota: row.last_nomor_nota ?? null,
+          last_harga_final: Number(row.last_harga_final ?? 0),
+          last_qty: Number(row.last_qty ?? 0),
+          min_harga_final: Number(row.min_harga_final ?? 0),
+          max_harga_final: Number(row.max_harga_final ?? 0),
+          purchase_count: Number(row.purchase_count ?? 0),
+        };
+      }
+
+      return { data: map, error: null };
     });
   },
 

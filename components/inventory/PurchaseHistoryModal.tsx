@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/components/ui/Modal';
 import { ModernPagination } from '@/components/ui';
+import { SelectInput } from '@/components/ui/SelectInput';
 import { formatCurrency, formatDateWIB } from '@/lib/utils';
 import { inventoryApi } from '@/lib/api';
 import type {
@@ -16,6 +17,8 @@ import { PurchaseHistoryTrendChart } from './PurchaseHistoryTrendChart';
 import {
   IconHistory,
   IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconArrowUp,
   IconArrowDown,
   IconRefresh,
@@ -25,13 +28,23 @@ import {
   IconFilterOff,
 } from '@tabler/icons-react';
 
+export interface PurchaseHistoryQueueItem {
+  id: string;
+  name: string;
+}
+
 interface PurchaseHistoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   inventoryId: string | null;
   itemName?: string;
   nested?: boolean;
+  /** Opsional: daftar barang untuk navigasi berurutan di dalam modal */
+  queueItems?: PurchaseHistoryQueueItem[];
+  onSelectQueueItem?: (item: PurchaseHistoryQueueItem) => void;
 }
+
+const PURCHASE_HISTORY_STALE_TIME = 30_000;
 
 const SORT_OPTIONS: { value: PurchaseHistorySort; label: string }[] = [
   { value: 'newest', label: 'Terbaru' },
@@ -198,7 +211,10 @@ export function PurchaseHistoryModal({
   inventoryId,
   itemName,
   nested = false,
+  queueItems,
+  onSelectQueueItem,
 }: PurchaseHistoryModalProps) {
+  const queryClient = useQueryClient();
   const scopeKey = `${isOpen ? '1' : '0'}:${inventoryId ?? ''}`;
   const [viewState, setViewState] = useState<ModalViewState>(() => createInitialViewState(scopeKey));
 
@@ -212,6 +228,78 @@ export function PurchaseHistoryModal({
     [isSameScope, viewState.collapsedMonths],
   );
   const limit = 10;
+
+  const hasQueue = Boolean(queueItems && queueItems.length > 1 && onSelectQueueItem);
+  const currentQueueIndex = useMemo(() => {
+    if (!hasQueue || !queueItems || !inventoryId) return -1;
+    return queueItems.findIndex((item) => item.id === inventoryId);
+  }, [hasQueue, queueItems, inventoryId]);
+
+  const queueSelectOptions = useMemo(() => {
+    if (!hasQueue || !queueItems) return [];
+    const total = queueItems.length;
+    return queueItems.map((item, idx) => ({
+      value: item.id,
+      label: `${idx + 1} / ${total} · ${item.name}`,
+    }));
+  }, [hasQueue, queueItems]);
+
+  const navigateQueueBy = useCallback(
+    (delta: -1 | 1) => {
+      if (!hasQueue || !queueItems || !onSelectQueueItem || currentQueueIndex < 0) return;
+      const target = queueItems[currentQueueIndex + delta];
+      if (target) onSelectQueueItem(target);
+    },
+    [hasQueue, queueItems, onSelectQueueItem, currentQueueIndex],
+  );
+
+  // Prefetch adjacent queue items so stepping through invoices feels instant.
+  useEffect(() => {
+    if (!isOpen || !hasQueue || !queueItems || currentQueueIndex < 0) return;
+    const neighborIndices = [currentQueueIndex + 1, currentQueueIndex - 1];
+    for (const idx of neighborIndices) {
+      const target = queueItems[idx];
+      if (!target) continue;
+      void queryClient.prefetchQuery({
+        queryKey: ['purchaseHistory', target.id, 1, 'newest', 'all', 'all'],
+        queryFn: () =>
+          inventoryApi.getPurchaseHistory(target.id, {
+            page: 1,
+            limit,
+            sort: 'newest',
+            supplier: undefined,
+            range: 'all',
+          }),
+        staleTime: PURCHASE_HISTORY_STALE_TIME,
+      });
+    }
+  }, [isOpen, hasQueue, queueItems, currentQueueIndex, queryClient, limit]);
+
+  // Safe `[` / `]` keyboard shortcuts (avoids colliding with browser Alt+Arrow Back/Forward).
+  useEffect(() => {
+    if (!isOpen || !hasQueue || currentQueueIndex < 0) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== '[' && e.key !== ']') return;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+          return;
+        }
+      }
+      if (document.querySelector('[role="listbox"]')) return;
+      if (e.key === '[') {
+        e.preventDefault();
+        navigateQueueBy(-1);
+      } else {
+        e.preventDefault();
+        navigateQueueBy(1);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, hasQueue, currentQueueIndex, navigateQueueBy]);
 
   const updateViewState = (updater: (base: ModalViewState) => ModalViewState) => {
     setViewState((prev) => {
@@ -237,7 +325,7 @@ export function PurchaseHistoryModal({
       });
     },
     enabled: !!inventoryId && isOpen,
-    staleTime: 0,
+    staleTime: PURCHASE_HISTORY_STALE_TIME,
     placeholderData: (previousData, previousQuery) =>
       previousQuery?.queryKey[1] === inventoryId ? previousData : undefined,
   });
@@ -252,6 +340,13 @@ export function PurchaseHistoryModal({
 
   const hasActiveFilter = supplier !== 'all' || range !== 'all';
   const showSupplierFilter = (summary?.available_suppliers?.length || 0) > 1;
+  const supplierOptions = useMemo(
+    () => [
+      { value: 'all', label: `Semua supplier (${summary?.available_suppliers?.length || 0})` },
+      ...(summary?.available_suppliers || []).map((sup) => ({ value: sup, label: sup })),
+    ],
+    [summary?.available_suppliers],
+  );
 
   const formatDate = (dateString: string) =>
     formatDateWIB(dateString, { day: '2-digit', month: 'short', year: 'numeric' });
@@ -405,6 +500,55 @@ export function PurchaseHistoryModal({
       nested={nested}
     >
       <div className="space-y-3">
+        {hasQueue && queueItems && onSelectQueueItem && currentQueueIndex >= 0 && (
+          <div
+            role="navigation"
+            aria-label="Navigasi antar barang"
+            className="flex items-center gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50/80 p-1.5 dark:border-neutral-800 dark:bg-neutral-900/60"
+          >
+            <button
+              type="button"
+              onClick={() => navigateQueueBy(-1)}
+              disabled={currentQueueIndex <= 0}
+              aria-label="Barang sebelumnya"
+              title="Barang sebelumnya ([)"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-700 shadow-2xs transition-all hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            >
+              <IconChevronLeft size={14} stroke={2} aria-hidden="true" />
+              <span className="hidden sm:inline">Sebelumnya</span>
+            </button>
+
+            <div className="min-w-0 flex-1">
+              <SelectInput
+                inputSize="sm"
+                ariaLabel="Pilih barang dari daftar"
+                value={inventoryId || ''}
+                onChange={(nextId) => {
+                  const found = queueItems.find((item) => item.id === nextId);
+                  if (found) onSelectQueueItem(found);
+                }}
+                options={queueSelectOptions}
+                searchable={queueItems.length > 6}
+                clearable={false}
+                usePortal={false}
+                triggerClassName="!min-h-[32px] !py-1 bg-white dark:bg-neutral-900"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigateQueueBy(1)}
+              disabled={currentQueueIndex >= queueItems.length - 1}
+              aria-label="Barang berikutnya"
+              title="Barang berikutnya (])"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-700 shadow-2xs transition-all hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            >
+              <span className="hidden sm:inline">Berikutnya</span>
+              <IconChevronRight size={14} stroke={2} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {isLoading ? (
           <div
             className="min-h-[380px] space-y-3"
@@ -534,19 +678,19 @@ export function PurchaseHistoryModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 {showSupplierFilter && (
-                  <select
-                    aria-label="Filter supplier"
-                    value={supplier}
-                    onChange={(e) => handleSupplierChange(e.target.value)}
-                    className="h-8 max-w-[200px] rounded-xl border border-neutral-200/80 bg-white px-2.5 text-xs font-medium text-neutral-700 shadow-2xs transition-colors hover:border-neutral-300 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-neutral-700"
-                  >
-                    <option value="all">Semua supplier ({summary.available_suppliers.length})</option>
-                    {summary.available_suppliers.map((sup) => (
-                      <option key={sup} value={sup}>
-                        {sup}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="min-w-[185px] sm:min-w-[215px]">
+                    <SelectInput
+                      inputSize="sm"
+                      ariaLabel="Filter supplier"
+                      value={supplier}
+                      onChange={handleSupplierChange}
+                      options={supplierOptions}
+                      searchable={supplierOptions.length > 6}
+                      clearable={false}
+                      usePortal={false}
+                      triggerClassName="!min-h-[34px] !py-1 bg-white dark:bg-neutral-900"
+                    />
+                  </div>
                 )}
 
                 <div

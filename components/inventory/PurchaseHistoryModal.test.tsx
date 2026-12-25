@@ -21,6 +21,33 @@ vi.mock('./PurchaseHistoryTrendChart', () => ({
     ) : null,
 }));
 
+vi.mock('@/components/ui/SelectInput', () => ({
+  SelectInput: ({
+    value,
+    onChange,
+    options,
+    ariaLabel,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    options: Array<{ value: string; label: string }>;
+    ariaLabel?: string;
+  }) => (
+    <select
+      aria-label={ariaLabel}
+      data-testid="select-input"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+  ),
+}));
+
 vi.mock('@/components/ui/Modal', () => ({
   Modal: ({
     isOpen,
@@ -147,7 +174,7 @@ const sampleResponse = {
 
 describe('PurchaseHistoryModal', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    getPurchaseHistoryMock.mockReset();
     getPurchaseHistoryMock.mockResolvedValue(sampleResponse);
   });
 
@@ -163,6 +190,7 @@ describe('PurchaseHistoryModal', () => {
     expect(screen.getByText('25,0%')).toBeInTheDocument();
     expect(screen.getByText('Sehat')).toBeInTheDocument();
     expect(screen.getByRole('figure', { name: 'Grafik tren harga beli' })).toBeInTheDocument();
+    expect(screen.getByTestId('select-input')).toBeInTheDocument();
     expect(screen.getByLabelText('Filter supplier')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Perubahan' })).toBeInTheDocument();
     expect(screen.getAllByText(/\+Rp\s*1\.334/).length).toBeGreaterThan(0);
@@ -362,5 +390,80 @@ describe('PurchaseHistoryModal', () => {
     expect(
       await screen.findByText(/Belum ada riwayat pembelian untuk barang ini/i),
     ).toBeInTheDocument();
+  });
+
+  it('hides Queue Navigator when queueItems is omitted or has only 1 item', async () => {
+    renderModal({
+      queueItems: [{ id: 'inv-1', name: 'SWALLOW BLACK' }],
+      onSelectQueueItem: vi.fn(),
+    });
+
+    await screen.findByText('Nota #011-012');
+    expect(screen.queryByRole('navigation', { name: 'Navigasi antar barang' })).not.toBeInTheDocument();
+  });
+
+  it('supports Queue Navigator buttons, SelectInput jump, [ / ] shortcuts, and adjacent prefetch', async () => {
+    const onSelectQueueItem = vi.fn();
+    const queueItems = [
+      { id: 'inv-1', name: 'SWALLOW BLACK' },
+      { id: 'inv-2', name: 'CARVIL HITAM' },
+      { id: 'inv-3', name: 'HOMYPAD BIRU' },
+    ];
+
+    renderModal({
+      inventoryId: 'inv-2',
+      itemName: 'CARVIL HITAM',
+      queueItems,
+      onSelectQueueItem,
+    });
+
+    await screen.findByText('Nota #011-012');
+    expect(screen.getByRole('navigation', { name: 'Navigasi antar barang' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Pilih barang dari daftar')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(getPurchaseHistoryMock).toHaveBeenCalledWith('inv-3', {
+        page: 1,
+        limit: 10,
+        sort: 'newest',
+        supplier: undefined,
+        range: 'all',
+      });
+      expect(getPurchaseHistoryMock).toHaveBeenCalledWith('inv-1', {
+        page: 1,
+        limit: 10,
+        sort: 'newest',
+        supplier: undefined,
+        range: 'all',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Barang berikutnya' }));
+    expect(onSelectQueueItem).toHaveBeenCalledWith(queueItems[2]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Barang sebelumnya' }));
+    expect(onSelectQueueItem).toHaveBeenCalledWith(queueItems[0]);
+
+    fireEvent.change(screen.getByLabelText('Pilih barang dari daftar'), {
+      target: { value: 'inv-3' },
+    });
+    expect(onSelectQueueItem).toHaveBeenCalledWith(queueItems[2]);
+
+    onSelectQueueItem.mockClear();
+    fireEvent.keyDown(window, { key: ']' });
+    expect(onSelectQueueItem).toHaveBeenCalledWith(queueItems[2]);
+
+    onSelectQueueItem.mockClear();
+    fireEvent.keyDown(window, { key: '[' });
+    expect(onSelectQueueItem).toHaveBeenCalledWith(queueItems[0]);
+
+    // Ignore shortcut while typing in an input
+    onSelectQueueItem.mockClear();
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: ']' });
+    expect(onSelectQueueItem).not.toHaveBeenCalled();
+    input.remove();
   });
 });

@@ -3053,6 +3053,7 @@ export type Database = {
           is_active: boolean
           kontak: string | null
           nama: string
+          ocr_custom_note: string | null
         }
         ComputedFields: never
         Insert: {
@@ -3062,6 +3063,7 @@ export type Database = {
           is_active?: boolean
           kontak?: string | null
           nama: string
+          ocr_custom_note?: string | null
         }
         Update: {
           alamat?: string | null
@@ -3070,6 +3072,7 @@ export type Database = {
           is_active?: boolean
           kontak?: string | null
           nama?: string
+          ocr_custom_note?: string | null
         }
         Relationships: []
       }
@@ -3223,6 +3226,65 @@ export type Database = {
             columns: ["inventory_id"]
             isOneToOne: false
             referencedRelation: "vw_katalog_publik"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      supplier_ocr_aliases: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          inventory_id: string
+          normalized_alias: string
+          raw_alias: string
+          supplier_id: string
+          updated_at: string
+          usage_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          inventory_id: string
+          normalized_alias: string
+          raw_alias: string
+          supplier_id: string
+          updated_at?: string
+          usage_count?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          inventory_id?: string
+          normalized_alias?: string
+          raw_alias?: string
+          supplier_id?: string
+          updated_at?: string
+          usage_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_ocr_aliases_inventory_id_fkey"
+            columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_ocr_aliases_inventory_id_fkey"
+            columns: ["inventory_id"]
+            isOneToOne: false
+            referencedRelation: "vw_katalog_publik"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_ocr_aliases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "supplier"
             referencedColumns: ["id"]
           },
         ]
@@ -4444,6 +4506,27 @@ export type Database = {
           returned_qty: number
         }[]
       }
+      get_previous_purchase_prices: {
+        Args: {
+          p_before_created_at?: string
+          p_before_tanggal: string
+          p_exclude_pembelian_id?: string
+          p_inventory_ids: string[]
+        }
+        Returns: {
+          inventory_id: string
+          last_created_at: string
+          last_harga_final: number
+          last_nomor_nota: string
+          last_pembelian_id: string
+          last_qty: number
+          last_supplier_nama: string
+          last_tanggal: string
+          max_harga_final: number
+          min_harga_final: number
+          purchase_count: number
+        }[]
+      }
       get_profit_reconciliation_v1: {
         Args: {
           p_category_id?: string
@@ -5245,6 +5328,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      update_supplier_ocr_custom_note: {
+        Args: { p_custom_note: string; p_supplier_id: string }
+        Returns: undefined
+      }
+      upsert_supplier_ocr_aliases: {
+        Args: { p_entries: Json; p_supplier_id: string }
+        Returns: number
       }
       verify_member_otp: {
         Args: { p_name?: string; p_otp: string; p_phone: string }

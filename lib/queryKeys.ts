@@ -81,6 +81,8 @@ export const queryKeys = {
     returnDetail: (type: 'penjualan_return' | 'pembelian_return' | null, id: string | null) =>
       ['returnDetail', type, id] as const,
     purchaseHistoryAll: ['purchaseHistory'] as const,
+    purchasePrevPricesAll: ['purchasePrevPrices'] as const,
+    purchasePrevPrices: (pembelianId: string | null) => ['purchasePrevPrices', pembelianId] as const,
     returPenjualanAll: ['retur_penjualan'] as const,
     returPembelianAll: ['retur_pembelian'] as const,
     availableReturnCreditsAll: ['available_return_credits'] as const,
@@ -290,6 +292,7 @@ export async function invalidatePurchasingMutation(client: QueryInvalidator) {
     client.invalidateQueries({ queryKey: queryKeys.transactions.returPembelianAll }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.availableReturnCreditsAll }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseHistoryAll }),
+    client.invalidateQueries({ queryKey: queryKeys.transactions.purchasePrevPricesAll }),
     client.invalidateQueries({ queryKey: queryKeys.ledger.all }),
     client.invalidateQueries({ queryKey: queryKeys.cashFlow.kasLog }),
     client.invalidateQueries({ queryKey: queryKeys.cashFlow.cashFlowSummary }),

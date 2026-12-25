@@ -581,4 +581,59 @@ describe('inventoryApi', () => {
     expect(errRes.data).toBeNull();
     expect(errRes.error?.message).toBe('boom');
   });
+
+  it('getPreviousPurchasePrices deduplicates ids, calls RPC, coerces numbers, and guards empty input', async () => {
+    const emptyRes = await inventoryApi.getPreviousPurchasePrices(['  ', ''], {
+      beforeTanggal: '2026-12-23',
+    });
+    expect(emptyRes).toEqual({ data: {}, error: null });
+    expect(rpcMock).not.toHaveBeenCalled();
+
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          inventory_id: 'inv-1',
+          last_pembelian_id: 'pb-prev',
+          last_tanggal: '2026-12-09',
+          last_created_at: '2026-12-10 03:29:53',
+          last_supplier_nama: 'BERLIN',
+          last_nomor_nota: null,
+          last_harga_final: '10834',
+          last_qty: '12',
+          min_harga_final: '9916',
+          max_harga_final: '10834',
+          purchase_count: '10',
+        },
+      ],
+      error: null,
+    });
+
+    const okRes = await inventoryApi.getPreviousPurchasePrices(['inv-1', 'inv-1', ' '], {
+      beforeTanggal: '2026-12-23',
+      beforeCreatedAt: '2026-12-23 10:40:43',
+      excludePembelianId: 'pb-curr',
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith('get_previous_purchase_prices', {
+      p_inventory_ids: ['inv-1'],
+      p_before_tanggal: '2026-12-23',
+      p_before_created_at: '2026-12-23 10:40:43',
+      p_exclude_pembelian_id: 'pb-curr',
+    });
+    expect(okRes.error).toBeNull();
+    expect(okRes.data?.['inv-1']).toMatchObject({
+      last_harga_final: 10834,
+      min_harga_final: 9916,
+      max_harga_final: 10834,
+      purchase_count: 10,
+      last_supplier_nama: 'BERLIN',
+    });
+
+    rpcMock.mockResolvedValueOnce({ data: null, error: { message: 'rpc fail' } });
+    const failRes = await inventoryApi.getPreviousPurchasePrices(['inv-1'], {
+      beforeTanggal: '2026-12-23',
+    });
+    expect(failRes.data).toBeNull();
+    expect(failRes.error?.message).toBe('rpc fail');
+  });
 });

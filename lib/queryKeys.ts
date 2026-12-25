@@ -123,6 +123,9 @@ export const queryKeys = {
     adminSaldo: ['admin_payroll_saldo'] as const,
     adminMutasi: ['admin_payroll_mutasi'] as const,
     adminMutasiMonth: ['admin_payroll_mutasi_month'] as const,
+    adminSlipStats: (periode: string) => ['admin_payroll_slip_stats', periode] as const,
+    adminTutupBukuPreview: (periode: string) =>
+      ['admin_payroll_tutup_buku_preview', periode] as const,
     adminKasbon: ['admin_payroll_kasbon'] as const,
     adminPendingKasbonCount: ['admin_payroll_kasbon', 'pending_count'] as const,
     adminLokasiKerja: ['admin_lokasi_kerja'] as const,

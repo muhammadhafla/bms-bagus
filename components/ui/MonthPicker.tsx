@@ -43,6 +43,8 @@ export function MonthPicker({
 
   const rawId = useId();
   const popoverId = rawId;
+  const labelId = `${rawId}-label`;
+  const valueId = `${rawId}-value`;
   const anchorName = `--anchor-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const supportsPopover = useSyncExternalStore(
@@ -285,6 +287,17 @@ export function MonthPicker({
   // Popover Variant (Dropdown Button)
   return (
     <div className={`relative w-full ${className}`} ref={containerRef}>
+      {label && (
+        <span
+          id={labelId}
+          className={`pointer-events-none absolute left-4 z-10 max-w-[calc(100%-3rem)] truncate tracking-wide uppercase transition-all
+            ${!value && !effectiveOpen ? 'top-1/2 -translate-y-1/2 text-base font-normal text-neutral-400' : 'top-2 -translate-y-0 text-[11px] font-semibold'}
+            ${effectiveOpen ? 'text-brand-500' : 'text-neutral-500 dark:text-neutral-400'}
+          `}
+        >
+          {label}
+        </span>
+      )}
       <button
         ref={triggerRef}
         type="button"
@@ -294,6 +307,7 @@ export function MonthPicker({
         style={
           supportsPopover && supportsAnchor ? ({ anchorName } as React.CSSProperties) : undefined
         }
+        aria-labelledby={label ? `${labelId} ${valueId}` : undefined}
         aria-expanded={effectiveOpen}
         aria-haspopup="dialog"
         aria-controls={effectiveOpen || supportsPopover ? popoverId : undefined}
@@ -304,19 +318,13 @@ export function MonthPicker({
           ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
         `}
       >
-        <span className={`block truncate ${!value && !label ? 'text-neutral-400' : 'text-neutral-900 dark:text-neutral-100'}`}>
+        <span
+          id={valueId}
+          className={`block truncate ${!value && !label ? 'text-neutral-400' : 'text-neutral-900 dark:text-neutral-100'}`}
+        >
           {getDisplayValue()}
         </span>
-        <IconCalendarEvent className={`h-5 w-5 flex-shrink-0 transition-colors ${effectiveOpen ? 'text-brand-500' : 'text-neutral-400'}`} />
-        
-        {label && (
-          <span className={`absolute left-4 z-10 transition-all pointer-events-none max-w-[calc(100%-3rem)] truncate uppercase tracking-wide
-            ${!value && !effectiveOpen ? 'top-1/2 -translate-y-1/2 text-base font-normal text-neutral-400' : 'top-2 -translate-y-0 text-[11px] font-semibold'}
-            ${effectiveOpen ? 'text-brand-500' : 'text-neutral-500 dark:text-neutral-400'}
-          `}>
-            {label}
-          </span>
-        )}
+        <IconCalendarEvent className={`h-5 w-5 flex-shrink-0 transition-colors ${effectiveOpen ? 'text-brand-500' : 'text-neutral-400'}`} aria-hidden="true" />
       </button>
 
       {(supportsPopover || effectiveOpen) && (

@@ -10,6 +10,8 @@ const {
   authState,
   getAllBalancesMock,
   prosesKalkulasiMock,
+  getPeriodeSlipStatsMock,
+  getTutupBukuPreviewMock,
 } = vi.hoisted(() => ({
   replaceMock: vi.fn(),
   pushMock: vi.fn(),
@@ -20,6 +22,8 @@ const {
   },
   getAllBalancesMock: vi.fn(),
   prosesKalkulasiMock: vi.fn(),
+  getPeriodeSlipStatsMock: vi.fn(),
+  getTutupBukuPreviewMock: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -93,6 +97,8 @@ vi.mock('@/lib/api/payroll', () => ({
   },
   gajiApi: {
     prosesKalkulasi: prosesKalkulasiMock,
+    getPeriodeSlipStats: getPeriodeSlipStatsMock,
+    getTutupBukuPreview: getTutupBukuPreviewMock,
   },
 }));
 
@@ -108,7 +114,7 @@ function renderWithQuery(ui: React.ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-describe('AdminGajiDashboard (Dashboard Keuangan)', () => {
+describe('AdminGajiDashboard (Penggajian & Saldo)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     searchParamsState.current = new URLSearchParams();
@@ -136,45 +142,105 @@ describe('AdminGajiDashboard (Dashboard Keuangan)', () => {
           total_saldo: -100000,
           pending_count: 0,
         },
+        {
+          id: 'emp-3',
+          nama: 'Andi Wijaya',
+          jabatan: 'Staff',
+          avatar_url: null,
+          status_karyawan: 'aktif',
+          is_karyawan: true,
+          total_saldo: 0,
+          pending_count: 0,
+        },
       ],
-      total: 2,
+      total: 3,
       globalTotalDompet: 2500000,
       globalTotalKasbon: 350000,
       globalPendingCount: 2,
     });
+    getPeriodeSlipStatsMock.mockResolvedValue({
+      periode: '2026-11',
+      totalSlips: 5,
+      draftCount: 2,
+      dibayarCount: 3,
+      totalGajiBersih: 12000000,
+    });
+    getTutupBukuPreviewMock.mockResolvedValue({
+      periode: '2026-12',
+      totalKaryawanAktif: 3,
+      akanDiprosesCount: 2,
+      sudahDibayarAktifCount: 1,
+      slipDibayarTotalCount: 1,
+      draftExistingCount: 1,
+      bulananAkanDiprosesCount: 1,
+      harianAkanDiprosesCount: 1,
+      estimasiTotalGajiBersih: 4500000,
+      estimasiKreditGajiBulanan: 3000000,
+      blockers: [],
+    });
   });
 
-  it('blocks unauthorized roles with Akses Ditolak without querying balances', () => {
+  it('blocks unauthorized roles with Akses Ditolak without querying balances or slip stats', () => {
     authState.roles = ['kasir'];
     renderWithQuery(<AdminGajiDashboard />);
 
     expect(screen.getByText('Akses Ditolak')).toBeInTheDocument();
     expect(getAllBalancesMock).not.toHaveBeenCalled();
+    expect(getPeriodeSlipStatsMock).not.toHaveBeenCalled();
   });
 
-  it('renders global KPI totals, pending banner, accessible links, and safe avatar fallback', async () => {
+  it('renders Net Kewajiban, global KPIs, slip strip, dual-action pending banner, 3-state saldo, and smart KPI toggle', async () => {
     renderWithQuery(<AdminGajiDashboard />);
 
+    expect(screen.getByRole('heading', { name: /Penggajian & Saldo/i })).toBeInTheDocument();
+
     await waitFor(() => {
-      expect(screen.getByText('Rp 2.500.000')).toBeInTheDocument();
-      expect(screen.getByText('Rp 350.000')).toBeInTheDocument();
+      // Net: 2.500.000 - 350.000 = 2.150.000
+      expect(screen.getAllByText('Rp 2.150.000').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Rp 2.500.000').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Rp 350.000').length).toBeGreaterThan(0);
     });
 
+    // Slip status strip
+    expect(screen.getByText('3 Dibayar')).toBeInTheDocument();
+    expect(screen.getByText('2 Draft')).toBeInTheDocument();
+
+    // Dual action pending banner
     expect(screen.getByText(/menunggu persetujuan/i)).toBeInTheDocument();
-    expect(screen.getByText('2 pending')).toBeInTheDocument();
-    expect(screen.getByText('Nonaktif')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Approval Kasbon/i })).toHaveAttribute(
+      'href',
+      '/admin/payroll/kasbon?status=pending',
+    );
+    expect(screen.getByRole('button', { name: /Saring di sini/i })).toBeInTheDocument();
 
-    const sitiLink = screen.getByRole('link', { name: /Siti Aminah/i });
-    expect(sitiLink).toHaveAttribute('href', '/admin/payroll/gaji/emp-1');
+    // 3-status saldo labels (Dompet / Kasbon / Lunas)
+    expect(screen.getAllByText('Lunas').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2 pending').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Nonaktif').length).toBeGreaterThan(0);
 
-    // External avatar host must fall back to initial letter instead of rendering <img>
+    // Accessible link & safe avatar fallback
+    const sitiLinks = screen.getAllByRole('link', { name: /Siti Aminah/i });
+    expect(sitiLinks[0]).toHaveAttribute('href', '/admin/payroll/gaji/emp-1');
     expect(screen.queryByRole('img', { name: 'Siti Aminah' })).not.toBeInTheDocument();
 
-    // Clicking KPI card toggles filter in URL
-    fireEvent.click(screen.getByRole('button', { name: /Total Dompet/i }));
-    expect(replaceMock).toHaveBeenCalledWith('/admin/payroll/gaji?filter=dompet&page=1', {
-      scroll: false,
-    });
+    // Result count aria-live status
+    expect(screen.getByText(/Menampilkan/i)).toHaveTextContent(/3.*dari.*3.*karyawan/i);
+
+    // Clicking Total Dompet KPI toggles both filter and smart sort
+    const dompetBtns = screen.getAllByRole('button', { name: /Total Dompet/i });
+    fireEvent.click(dompetBtns[0]);
+    expect(replaceMock).toHaveBeenCalledWith(
+      '/admin/payroll/gaji?filter=dompet&sort=saldo_desc&page=1',
+      { scroll: false },
+    );
+
+    // Clicking Total Kasbon KPI toggles filter=kasbon & sort=saldo_asc
+    const kasbonBtns = screen.getAllByRole('button', { name: /Total Kasbon/i });
+    fireEvent.click(kasbonBtns[0]);
+    expect(replaceMock).toHaveBeenCalledWith(
+      '/admin/payroll/gaji?filter=kasbon&sort=saldo_asc&page=1',
+      { scroll: false },
+    );
   });
 
   it('renders error state with retry button when query fails', async () => {
@@ -182,7 +248,7 @@ describe('AdminGajiDashboard (Dashboard Keuangan)', () => {
     renderWithQuery(<AdminGajiDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText('Gagal memuat data Dashboard Keuangan')).toBeInTheDocument();
+      expect(screen.getByText('Gagal memuat data Penggajian & Saldo')).toBeInTheDocument();
       expect(screen.getByText('Network down')).toBeInTheDocument();
     });
 
@@ -212,16 +278,53 @@ describe('AdminGajiDashboard (Dashboard Keuangan)', () => {
     expect(replaceMock).toHaveBeenCalledWith('/admin/payroll/gaji?page=1', { scroll: false });
   });
 
-  it('warns in Tutup Buku Gaji modal when selecting ongoing/current month', async () => {
+  it('shows Indonesian warning, live impact preview, and disables confirm when blocker exists in Tutup Buku Gaji modal', async () => {
+    getTutupBukuPreviewMock.mockResolvedValue({
+      periode: '2026-12',
+      totalKaryawanAktif: 3,
+      akanDiprosesCount: 2,
+      sudahDibayarAktifCount: 1,
+      slipDibayarTotalCount: 1,
+      draftExistingCount: 0,
+      bulananAkanDiprosesCount: 1,
+      harianAkanDiprosesCount: 1,
+      estimasiTotalGajiBersih: 2500000,
+      estimasiKreditGajiBulanan: 1800000,
+      blockers: [
+        {
+          userId: 'emp-2',
+          nama: 'Budi Santoso',
+          reason: 'gaji_bersih_negatif',
+          amount: -150000,
+        },
+      ],
+    });
+
     renderWithQuery(<AdminGajiDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText('Siti Aminah')).toBeInTheDocument();
+      expect(screen.getAllByText('Siti Aminah').length).toBeGreaterThan(0);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Tutup Buku Gaji/i }));
 
-    // Open MonthPicker popover and pick current month (in case day <= 10 defaults to previous month)
+    await waitFor(() => {
+      expect(getTutupBukuPreviewMock).toHaveBeenCalled();
+      expect(screen.getByText(/Akan Diproses/i)).toBeInTheDocument();
+      expect(screen.getByText(/kendala data/i)).toBeInTheDocument();
+    });
+
+    const initialAlerts = screen.getAllByRole('alert');
+    expect(
+      initialAlerts.some(
+        (el) =>
+          el.textContent?.includes('Budi Santoso') &&
+          /gaji bersih minus/i.test(el.textContent || ''),
+      ),
+    ).toBe(true);
+    expect(screen.getByRole('button', { name: /Ya, Proses Gaji/i })).toBeDisabled();
+
+    // Open MonthPicker popover and pick current month to confirm Indonesian alert
     fireEvent.click(screen.getByRole('button', { name: /Pilih Periode Bulan/i }));
     const now = new Date();
     const fullMonths = [
@@ -231,6 +334,42 @@ describe('AdminGajiDashboard (Dashboard Keuangan)', () => {
     const currentMonthLabel = `${fullMonths[now.getMonth()]} ${now.getFullYear()}`;
     fireEvent.click(screen.getByRole('button', { name: currentMonthLabel }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/bulan berjalan atau mendatang/i);
+    const alerts = screen.getAllByRole('alert');
+    expect(
+      alerts.some(
+        (el) =>
+          el.textContent?.includes(currentMonthLabel) &&
+          /bulan berjalan atau mendatang/i.test(el.textContent),
+      ),
+    ).toBe(true);
+  });
+
+  it('disables confirm when all active employees are already paid', async () => {
+    getTutupBukuPreviewMock.mockResolvedValue({
+      periode: '2026-12',
+      totalKaryawanAktif: 3,
+      akanDiprosesCount: 0,
+      sudahDibayarAktifCount: 3,
+      slipDibayarTotalCount: 3,
+      draftExistingCount: 0,
+      bulananAkanDiprosesCount: 0,
+      harianAkanDiprosesCount: 0,
+      estimasiTotalGajiBersih: 0,
+      estimasiKreditGajiBulanan: 0,
+      blockers: [],
+    });
+
+    renderWithQuery(<AdminGajiDashboard />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Siti Aminah').length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tutup Buku Gaji/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/sudah berstatus dibayar/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Ya, Proses Gaji/i })).toBeDisabled();
   });
 });

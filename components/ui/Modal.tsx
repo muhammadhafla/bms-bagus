@@ -24,6 +24,7 @@ interface ModalProps {
   nested?: boolean;
   repositionInputs?: boolean;
   showCloseButton?: boolean;
+  preventClose?: boolean;
 }
 
 export function Modal({
@@ -40,10 +41,12 @@ export function Modal({
   nested = false,
   repositionInputs = false,
   showCloseButton = true,
+  preventClose = false,
 }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
+  const preventCloseRef = useRef(preventClose);
   const closingFromPropRef = useRef(false);
 
   const isDesktop = useMediaQuery('(min-width: 640px)');
@@ -59,6 +62,10 @@ export function Modal({
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    preventCloseRef.current = preventClose;
+  }, [preventClose]);
 
   useBackButtonGuard(isOpen, {
     onBack: () => {
@@ -85,10 +92,18 @@ export function Modal({
         closingFromPropRef.current = false;
         return;
       }
+      if (preventCloseRef.current) return;
       onCloseRef.current();
     };
 
+    const handleCancel = (e: Event) => {
+      if (preventCloseRef.current) {
+        e.preventDefault();
+      }
+    };
+
     dialog.addEventListener('close', handleClose);
+    dialog.addEventListener('cancel', handleCancel);
 
     let cleanupPointerFallback: (() => void) | undefined;
     if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -108,9 +123,17 @@ export function Modal({
         return Boolean(target?.closest?.('[popover], [data-date-input-popover="true"]'));
       };
       const handlePointerDown = (e: PointerEvent) => {
+        if (preventCloseRef.current) {
+          pressedOutside = false;
+          return;
+        }
         pressedOutside = !isInsidePopover(e) && isOutside(e);
       };
       const handlePointerUp = (e: PointerEvent) => {
+        if (preventCloseRef.current) {
+          pressedOutside = false;
+          return;
+        }
         if (pressedOutside && !isInsidePopover(e) && isOutside(e)) {
           if (typeof dialog.close === 'function' && dialog.open) {
             dialog.close();
@@ -130,6 +153,7 @@ export function Modal({
 
     return () => {
       dialog.removeEventListener('close', handleClose);
+      dialog.removeEventListener('cancel', handleCancel);
       cleanupPointerFallback?.();
     };
   }, [isOpen, useVaulDrawer]);
@@ -176,8 +200,9 @@ export function Modal({
       <Drawer.Root
         nested={nested}
         open={isOpen}
+        dismissible={!preventClose}
         onOpenChange={(open) => {
-          if (!open) onClose();
+          if (!open && !preventCloseRef.current) onClose();
         }}
         repositionInputs={repositionInputs}
       >
@@ -209,10 +234,13 @@ export function Modal({
                 {showCloseButton && (
                   <button
                     type="button"
-                    onClick={() => onCloseRef.current()}
+                    disabled={preventClose}
+                    onClick={() => {
+                      if (!preventCloseRef.current) onCloseRef.current();
+                    }}
                     aria-label="Tutup modal"
                     title="Tutup"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.96] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
                   >
                     <IconX size={18} stroke={2} aria-hidden="true" />
                   </button>
@@ -239,7 +267,7 @@ export function Modal({
     <dialog
       ref={dialogRef}
       aria-labelledby={title ? titleId : undefined}
-      {...({ closedby: 'any' } as Record<string, string>)}
+      {...({ closedby: preventClose ? 'none' : 'any' } as Record<string, string>)}
       className={`mwg-dialog flex-col overflow-hidden border border-neutral-200/80 bg-white p-0 shadow-xl open:flex dark:border-neutral-800 dark:bg-neutral-950 ${
         isFullScreenOnMobile
           ? `m-0 h-[100dvh] max-h-none w-screen max-w-none rounded-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:w-full ${smSizeClasses[size]} sm:rounded-2xl sm:pt-0 sm:pb-0`
@@ -267,10 +295,13 @@ export function Modal({
           {showCloseButton && (
             <button
               type="button"
-              onClick={() => onCloseRef.current()}
+              disabled={preventClose}
+              onClick={() => {
+                if (!preventCloseRef.current) onCloseRef.current();
+              }}
               aria-label="Tutup modal"
-              title="Tutup (Esc)"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.96] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+              title={preventClose ? 'Proses sedang berjalan' : 'Tutup (Esc)'}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
             >
               <IconX size={18} stroke={2} aria-hidden="true" />
             </button>

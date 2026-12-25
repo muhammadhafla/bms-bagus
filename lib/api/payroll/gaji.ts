@@ -45,6 +45,35 @@ export interface GajiPaginatedResponse {
   isPreview?: boolean;
 }
 
+export interface PeriodeSlipStats {
+  periode: string;
+  totalSlips: number;
+  draftCount: number;
+  dibayarCount: number;
+  totalGajiBersih: number;
+}
+
+export interface TutupBukuBlockerEmployee {
+  userId: string;
+  nama: string;
+  reason: 'gaji_bersih_negatif' | 'kredit_bulanan_negatif';
+  amount: number;
+}
+
+export interface TutupBukuPreviewSummary {
+  periode: string;
+  totalKaryawanAktif: number;
+  akanDiprosesCount: number;
+  sudahDibayarAktifCount: number;
+  slipDibayarTotalCount: number;
+  draftExistingCount: number;
+  bulananAkanDiprosesCount: number;
+  harianAkanDiprosesCount: number;
+  estimasiTotalGajiBersih: number;
+  estimasiKreditGajiBulanan: number;
+  blockers: TutupBukuBlockerEmployee[];
+}
+
 export const gajiApi = {
   /**
    * Ambil slip gaji saya (Untuk Karyawan)
@@ -130,12 +159,14 @@ export const gajiApi = {
            let previewData = previewRes.data as any[];
            
            if (search) {
-              previewData = previewData.filter(d => d.nama?.toLowerCase().includes(search.toLowerCase()));
+              previewData = previewData.filter((d) =>
+                (d.nama_karyawan || d.nama || '').toLowerCase().includes(search.toLowerCase()),
+              );
            }
            
-           previewData = previewData.map(d => ({
+           previewData = previewData.map((d) => ({
               ...d,
-              profiles: { nama: d.nama }
+              profiles: { nama: d.nama_karyawan || d.nama || 'Tanpa Nama' },
            }));
 
            previewData.sort((a, b) => {
@@ -290,5 +321,139 @@ export const gajiApi = {
     } catch (err: any) {
       return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
     }
-  }
+  },
+
+  /**
+   * Ringkasan status slip gaji untuk satu periode (strip status di halaman Penggajian & Saldo)
+   */
+  async getPeriodeSlipStats(periode: string): Promise<PeriodeSlipStats> {
+    const { data, error } = await supabase
+      .from('slip_gaji')
+      .select('status_pembayaran, gaji_bersih')
+      .eq('periode_bulan', periode);
+
+    if (error) throw error;
+
+    const rows = data || [];
+    let draftCount = 0;
+    let dibayarCount = 0;
+    let totalGajiBersih = 0;
+
+    for (const row of rows) {
+      if (row.status_pembayaran === 'dibayar') {
+        dibayarCount += 1;
+      } else {
+        draftCount += 1;
+      }
+      totalGajiBersih += Number(row.gaji_bersih ?? 0) || 0;
+    }
+
+    return {
+      periode,
+      totalSlips: rows.length,
+      draftCount,
+      dibayarCount,
+      totalGajiBersih,
+    };
+  },
+
+  /**
+   * Preview dampak Tutup Buku Gaji: gabungkan RPC preview_gaji + status aktual tabel slip_gaji
+   * serta deteksi blocker constraint DB (gaji_bersih < 0 / kredit pokok bulanan < 0).
+   */
+  async getTutupBukuPreview(periode: string): Promise<TutupBukuPreviewSummary> {
+    const [previewRes, slipRes] = await Promise.all([
+      supabase.rpc('preview_gaji', { p_periode: periode }),
+      supabase
+        .from('slip_gaji')
+        .select('user_id, status_pembayaran')
+        .eq('periode_bulan', periode),
+    ]);
+
+    if (previewRes.error) {
+      throw new Error(previewRes.error.message || 'Gagal menghitung preview gaji');
+    }
+    if (slipRes.error) {
+      throw new Error(slipRes.error.message || 'Gagal memeriksa status slip gaji');
+    }
+
+    const existingSlips = slipRes.data || [];
+    const statusByUser = new Map<string, string>();
+    let slipDibayarTotalCount = 0;
+
+    for (const slip of existingSlips) {
+      statusByUser.set(slip.user_id, slip.status_pembayaran);
+      if (slip.status_pembayaran === 'dibayar') {
+        slipDibayarTotalCount += 1;
+      }
+    }
+
+    const previewRows = Array.isArray(previewRes.data) ? previewRes.data : [];
+    let akanDiprosesCount = 0;
+    let sudahDibayarAktifCount = 0;
+    let draftExistingCount = 0;
+    let bulananAkanDiprosesCount = 0;
+    let harianAkanDiprosesCount = 0;
+    let estimasiTotalGajiBersih = 0;
+    let estimasiKreditGajiBulanan = 0;
+    const blockers: TutupBukuBlockerEmployee[] = [];
+
+    for (const row of previewRows) {
+      const existingStatus = statusByUser.get(row.user_id);
+      if (existingStatus === 'dibayar') {
+        sudahDibayarAktifCount += 1;
+        continue;
+      }
+      if (existingStatus === 'draft') {
+        draftExistingCount += 1;
+      }
+
+      akanDiprosesCount += 1;
+      const nama = row.nama_karyawan || 'Tanpa Nama';
+      const gajiBersih = Number(row.gaji_bersih ?? 0) || 0;
+      const totalGajiHarian = Number(row.total_gaji_harian ?? 0) || 0;
+      const totalPotonganLibur = Number(row.total_potongan_libur ?? 0) || 0;
+
+      estimasiTotalGajiBersih += gajiBersih;
+
+      if (row.tipe_gaji === 'bulanan') {
+        bulananAkanDiprosesCount += 1;
+        const kreditBulanan = totalGajiHarian - totalPotonganLibur;
+        estimasiKreditGajiBulanan += kreditBulanan;
+        if (kreditBulanan < 0) {
+          blockers.push({
+            userId: row.user_id,
+            nama,
+            reason: 'kredit_bulanan_negatif',
+            amount: kreditBulanan,
+          });
+        }
+      } else {
+        harianAkanDiprosesCount += 1;
+      }
+
+      if (gajiBersih < 0) {
+        blockers.push({
+          userId: row.user_id,
+          nama,
+          reason: 'gaji_bersih_negatif',
+          amount: gajiBersih,
+        });
+      }
+    }
+
+    return {
+      periode,
+      totalKaryawanAktif: previewRows.length,
+      akanDiprosesCount,
+      sudahDibayarAktifCount,
+      slipDibayarTotalCount,
+      draftExistingCount,
+      bulananAkanDiprosesCount,
+      harianAkanDiprosesCount,
+      estimasiTotalGajiBersih,
+      estimasiKreditGajiBulanan,
+      blockers,
+    };
+  },
 };

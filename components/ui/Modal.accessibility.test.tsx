@@ -82,6 +82,26 @@ describe('Modal Accessibility (Native <dialog>)', () => {
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 
+  it('renders close button by default, invokes onClose, and respects showCloseButton={false}', () => {
+    const handleClose = vi.fn();
+    const { rerender } = render(
+      <Modal isOpen={true} onClose={handleClose} title="Test Modal Title">
+        <div>Modal Content</div>
+      </Modal>,
+    );
+
+    const closeBtn = screen.getByRole('button', { name: 'Tutup modal' });
+    fireEvent.click(closeBtn);
+    expect(handleClose).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Modal isOpen={true} onClose={handleClose} title="Test Modal Title" showCloseButton={false}>
+        <div>Modal Content</div>
+      </Modal>,
+    );
+    expect(screen.queryByRole('button', { name: 'Tutup modal' })).not.toBeInTheDocument();
+  });
+
   it('dismisses only when both pointerdown and pointerup occur outside dialog bounds (closedby fallback)', () => {
     const handleClose = vi.fn();
     render(

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { Drawer } from 'vaul';
+import { IconX } from '@tabler/icons-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
@@ -22,6 +23,7 @@ interface ModalProps {
   isFullScreenOnMobile?: boolean;
   nested?: boolean;
   repositionInputs?: boolean;
+  showCloseButton?: boolean;
 }
 
 export function Modal({
@@ -37,6 +39,7 @@ export function Modal({
   isFullScreenOnMobile = false,
   nested = false,
   repositionInputs = false,
+  showCloseButton = true,
 }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -189,7 +192,7 @@ export function Modal({
           >
             <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
             {title && (
-              <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
                 <div className="flex min-w-0 items-center gap-2">
                   <Drawer.Title
                     id={titleId}
@@ -199,6 +202,17 @@ export function Modal({
                   </Drawer.Title>
                   {headerExtra}
                 </div>
+                {showCloseButton && (
+                  <button
+                    type="button"
+                    onClick={() => onCloseRef.current()}
+                    aria-label="Tutup modal"
+                    title="Tutup"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.96] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+                  >
+                    <IconX size={18} stroke={2} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             )}
             <div className="flex-1 overflow-y-auto overscroll-contain p-3 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] sm:p-5">
@@ -236,8 +250,8 @@ export function Modal({
         </div>
       )}
       {title && (
-        <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 px-4 py-2.5 sm:px-5 sm:py-3.5 dark:border-neutral-800">
-          <div className="mr-2 flex min-w-0 items-center gap-2">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-200 px-4 py-2.5 sm:px-5 sm:py-3.5 dark:border-neutral-800">
+          <div className="mr-1 flex min-w-0 items-center gap-2">
             <h2
               id={titleId}
               className="truncate text-base font-bold text-neutral-900 sm:text-xl dark:text-white"
@@ -246,6 +260,17 @@ export function Modal({
             </h2>
             {headerExtra}
           </div>
+          {showCloseButton && (
+            <button
+              type="button"
+              onClick={() => onCloseRef.current()}
+              aria-label="Tutup modal"
+              title="Tutup (Esc)"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.96] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+            >
+              <IconX size={18} stroke={2} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
       <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">{children}</div>

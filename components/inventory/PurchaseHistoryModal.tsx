@@ -177,12 +177,12 @@ function MarginKpiCard({ summary }: { summary: PurchaseHistorySummary }) {
   const statusLabel = isLoss ? 'Rugi' : isThin ? 'Tipis' : 'Sehat';
 
   return (
-    <div className={`rounded-xl border px-2.5 py-2 sm:px-3 sm:py-2.5 ${containerClass}`}>
+    <div className={`flex flex-col justify-between rounded-xl border px-2.5 py-2 sm:px-3 sm:py-2.5 ${containerClass}`}>
       <div className="flex items-center justify-between gap-1">
-        <p className={`text-[10px] font-semibold tracking-wide uppercase ${labelClass}`}>
+        <p className={`text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase ${labelClass}`}>
           Margin Kotor
         </p>
-        <span className={`inline-flex items-center gap-0.5 text-[10px] font-semibold ${labelClass}`}>
+        <span className={`inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold whitespace-nowrap ${labelClass}`}>
           {isLoss || isThin ? (
             <IconAlertTriangle size={11} stroke={2.2} aria-hidden="true" />
           ) : (
@@ -196,7 +196,7 @@ function MarginKpiCard({ summary }: { summary: PurchaseHistorySummary }) {
       </p>
       <p
         className={`truncate text-[10px] tabular-nums opacity-85 ${labelClass}`}
-        title={`Harga jual saat ini: ${formatCurrency(sellingPrice)}`}
+        title={`Selisih ${marginAmount >= 0 ? '+' : '-'}${formatCurrency(Math.abs(marginAmount))} · Harga jual saat ini: ${formatCurrency(sellingPrice)}`}
       >
         {marginAmount >= 0 ? '+' : '-'}
         {formatCurrency(Math.abs(marginAmount))} · Jual {formatCurrency(sellingPrice)}

@@ -10,6 +10,9 @@ interface ResponsivePanelProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
+  headerExtra?: React.ReactNode;
+  footer?: React.ReactNode;
+  footerClassName?: string;
   children: React.ReactNode;
   snapPoints?: (number | string)[];
   defaultSnap?: number | string;
@@ -20,6 +23,9 @@ export function ResponsivePanel({
   isOpen,
   onClose,
   title,
+  headerExtra,
+  footer,
+  footerClassName,
   children,
   snapPoints,
   defaultSnap,
@@ -101,14 +107,25 @@ export function ResponsivePanel({
           )}
 
           {/* Header */}
-          <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 px-4 py-2.5 sm:px-5 sm:py-3.5 dark:border-neutral-800">
-            <Drawer.Title className="text-base font-semibold text-neutral-900 sm:text-lg dark:text-white truncate">
-              {title}
-            </Drawer.Title>
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-200 px-4 py-2.5 sm:px-5 sm:py-3.5 dark:border-neutral-800">
+            <div className="flex min-w-0 items-center gap-2">
+              <Drawer.Title className="truncate text-base font-semibold text-neutral-900 sm:text-lg dark:text-white">
+                {title}
+              </Drawer.Title>
+              {headerExtra}
+            </div>
           </div>
 
           {/* Konten scrollable */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
+
+          {footer && (
+            <div
+              className={`shrink-0 border-t border-neutral-200 bg-neutral-50/70 px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:px-5 dark:border-neutral-800 dark:bg-neutral-900/60 ${footerClassName || ''}`}
+            >
+              {footer}
+            </div>
+          )}
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>

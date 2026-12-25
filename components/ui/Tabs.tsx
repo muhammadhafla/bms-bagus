@@ -7,6 +7,7 @@ export interface TabItem {
   id: string;
   label: string;
   icon?: React.ReactNode;
+  count?: number;
 }
 
 export interface TabsProps {
@@ -60,7 +61,18 @@ export function Tabs({ items, activeId, onChange, className = '' }: TabsProps) {
               } `}
             >
               {tab.icon}
-              {tab.label}
+              <span>{tab.label}</span>
+              {tab.count !== undefined && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                    isActive
+                      ? 'bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300'
+                      : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
             </button>
           );
         })}

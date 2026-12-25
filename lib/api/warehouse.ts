@@ -692,6 +692,7 @@ export const pengeluaranGudangApi = {
     gudangId?: string;
     tipe?: TipePengeluaranGudang;
     status?: string;
+    search?: string;
     startDate?: string;
     endDate?: string;
     page?: number;
@@ -745,6 +746,11 @@ export const pengeluaranGudangApi = {
 
       if (options?.endDate) {
         query = query.lte('tanggal', options.endDate);
+      }
+
+      if (options?.search?.trim()) {
+        const safeSearch = options.search.trim().replace(/%/g, '');
+        query = query.ilike('nomor_dokumen', `%${safeSearch}%`);
       }
 
       query = query.range(offset, offset + limit - 1);
@@ -855,5 +861,119 @@ export const pengeluaranGudangApi = {
       },
       { isMutation: true },
     );
+  },
+
+  async getSummary(options?: {
+    gudangId?: string;
+    tipe?: TipePengeluaranGudang;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
+  }) {
+    return safeQuery<{
+      counts: { ALL: number; DRAFT: number; APPROVED: number; REJECTED: number };
+      totalQty: number;
+      totalNominal: number;
+      isCapped: boolean;
+    }>(async () => {
+      const SUMMARY_ROW_LIMIT = 500;
+      const safeSearch = options?.search?.trim().replace(/%/g, '') || '';
+
+      const applyCommonFilters = <T,>(q: T): T => {
+        let query = q as any;
+        if (options?.gudangId) query = query.eq('gudang_id', options.gudangId);
+        if (options?.tipe) query = query.eq('tipe', options.tipe);
+        if (options?.startDate) query = query.gte('tanggal', options.startDate);
+        if (options?.endDate) query = query.lte('tanggal', options.endDate);
+        if (safeSearch) query = query.ilike('nomor_dokumen', `%${safeSearch}%`);
+        return query as T;
+      };
+
+      const countFor = (status?: 'DRAFT' | 'APPROVED' | 'REJECTED') => {
+        let q = supabase.from('pengeluaran_gudang').select('id', { count: 'exact', head: true });
+        if (status) q = q.eq('status', status);
+        return applyCommonFilters(q);
+      };
+
+      const approvedItemsQuery = applyCommonFilters(
+        supabase
+          .from('pengeluaran_gudang')
+          .select('id, items:pengeluaran_gudang_items(qty, harga_pokok)')
+          .eq('status', 'APPROVED')
+          .limit(SUMMARY_ROW_LIMIT),
+      );
+
+      const [allRes, draftRes, approvedRes, rejectedRes, itemsRes] = await Promise.all([
+        countFor(),
+        countFor('DRAFT'),
+        countFor('APPROVED'),
+        countFor('REJECTED'),
+        approvedItemsQuery,
+      ]);
+
+      const firstError =
+        allRes.error || draftRes.error || approvedRes.error || rejectedRes.error || itemsRes.error;
+      if (firstError) {
+        return { data: null, error: firstError as Error };
+      }
+
+      const approvedCount = approvedRes.count || 0;
+      let totalQty = 0;
+      let totalNominal = 0;
+
+      for (const doc of (itemsRes.data || []) as Array<{
+        items?: Array<{ qty?: number | null; harga_pokok?: number | null }>;
+      }>) {
+        for (const it of doc.items || []) {
+          const qty = Number(it.qty || 0);
+          const hpp = Number(it.harga_pokok || 0);
+          totalQty += qty;
+          totalNominal += qty * hpp;
+        }
+      }
+
+      return {
+        data: {
+          counts: {
+            ALL: allRes.count || 0,
+            DRAFT: draftRes.count || 0,
+            APPROVED: approvedCount,
+            REJECTED: rejectedRes.count || 0,
+          },
+          totalQty,
+          totalNominal,
+          isCapped: approvedCount > SUMMARY_ROW_LIMIT,
+        },
+        error: null,
+      };
+    });
+  },
+
+  async getCurrentStocksForItems(gudangId: string, inventoryIds: string[]) {
+    return safeQuery<Record<string, number>>(async () => {
+      if (!gudangId || inventoryIds.length === 0) {
+        return { data: {}, error: null };
+      }
+
+      const { data, error } = await supabase
+        .from('inventory_stocks')
+        .select('inventory_id, stok')
+        .eq('gudang_id', gudangId)
+        .in('inventory_id', inventoryIds);
+
+      if (error) {
+        return { data: null, error: error as Error };
+      }
+
+      const stockMap: Record<string, number> = {};
+      for (const id of inventoryIds) {
+        stockMap[id] = 0;
+      }
+      for (const row of data || []) {
+        stockMap[row.inventory_id] = Number(row.stok ?? 0);
+      }
+
+      return { data: stockMap, error: null };
+    });
   },
 };

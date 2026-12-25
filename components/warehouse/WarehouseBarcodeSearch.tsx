@@ -34,6 +34,7 @@ export interface WarehouseSearchResultItem {
   kode_barcode: string;
   unit: string;
   stok_tersedia: number;
+  harga_beli_terakhir?: number | null;
   rak_lokasi?: string | null;
   similarity?: number;
 }
@@ -44,7 +45,9 @@ export interface WarehouseBarcodeSearchProps {
     item: WarehouseSearchResultItem,
     meta?: { source: 'manual' | 'camera'; mode?: ScannerMode },
   ) => Promise<ScanResultFeedback | void> | ScanResultFeedback | void;
+  onOutOfStock?: (item: WarehouseSearchResultItem) => void;
   disabled?: boolean;
+  autoFocus?: boolean;
   placeholder?: string;
   mobileCameraScan?: WarehouseMobileCameraScanConfig;
 }
@@ -58,7 +61,7 @@ export interface WarehouseBarcodeSearchRef {
 export const WarehouseBarcodeSearch = React.forwardRef<
   WarehouseBarcodeSearchRef,
   WarehouseBarcodeSearchProps
->(({ gudangAsalId, onItemSelected, disabled = false, placeholder = 'Scan barcode atau cari nama barang di gudang asal...', mobileCameraScan }, ref) => {
+>(({ gudangAsalId, onItemSelected, onOutOfStock, disabled = false, autoFocus = true, placeholder = 'Scan barcode atau cari nama barang di gudang asal...', mobileCameraScan }, ref) => {
   const [barcodeInput, setBarcodeInput] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [searchSelectedIndex, setSearchSelectedIndex] = useState<number>(-1);
@@ -95,8 +98,10 @@ export const WarehouseBarcodeSearch = React.forwardRef<
   }));
 
   useEffect(() => {
-    focusInput();
-  }, [focusInput]);
+    if (autoFocus) {
+      focusInput();
+    }
+  }, [autoFocus, focusInput]);
 
   useEffect(() => {
     if (searchSelectedIndex >= 0) {
@@ -117,6 +122,7 @@ export const WarehouseBarcodeSearch = React.forwardRef<
           kode_barcode: it.kode_barcode || '',
           unit: it.unit || 'pcs',
           stok_tersedia: 0,
+          harga_beli_terakhir: it.harga_beli_terakhir ?? 0,
           rak_lokasi: null,
           similarity: it.similarity,
         }));
@@ -145,6 +151,7 @@ export const WarehouseBarcodeSearch = React.forwardRef<
           kode_barcode: it.kode_barcode || '',
           unit: it.unit || 'pcs',
           stok_tersedia: stockInfo ? stockInfo.stok : 0,
+          harga_beli_terakhir: it.harga_beli_terakhir ?? 0,
           rak_lokasi: stockInfo?.rak_lokasi || null,
           similarity: it.similarity,
         };
@@ -176,7 +183,7 @@ export const WarehouseBarcodeSearch = React.forwardRef<
           if (seq !== searchSeqRef.current) return;
 
           setSearchResults(enriched);
-          setShowDropdown(enriched.length > 0);
+          setShowDropdown(cleanQuery.length >= 2);
         }
       } catch (err) {
         console.error('Error during warehouse fuzzy search:', err);
@@ -210,7 +217,12 @@ export const WarehouseBarcodeSearch = React.forwardRef<
         if (exactResult.data && !exactResult.data.is_discontinued) {
           const enriched = await enrichWithWarehouseStock([exactResult.data]);
           if (enriched.length > 0) {
-            onItemSelected(enriched[0]);
+            const target = enriched[0];
+            if (target.stok_tersedia <= 0) {
+              onOutOfStock?.(target);
+              return;
+            }
+            await onItemSelected(target, { source: 'manual' });
             setBarcodeInput('');
             setShowDropdown(false);
             return;
@@ -224,7 +236,12 @@ export const WarehouseBarcodeSearch = React.forwardRef<
           if (exactMatch) {
             const enriched = await enrichWithWarehouseStock([exactMatch]);
             if (enriched.length > 0) {
-              onItemSelected(enriched[0]);
+              const target = enriched[0];
+              if (target.stok_tersedia <= 0) {
+                onOutOfStock?.(target);
+                return;
+              }
+              await onItemSelected(target, { source: 'manual' });
               setBarcodeInput('');
               setShowDropdown(false);
               return;
@@ -239,7 +256,7 @@ export const WarehouseBarcodeSearch = React.forwardRef<
         focusInput();
       }
     },
-    [loading, disabled, enrichWithWarehouseStock, onItemSelected, focusInput],
+    [loading, disabled, enrichWithWarehouseStock, onItemSelected, onOutOfStock, focusInput],
   );
 
   const handleCameraScan = useCallback(
@@ -348,6 +365,13 @@ export const WarehouseBarcodeSearch = React.forwardRef<
           setTimeout(() => setShowDropdown(false), 250);
         }}
         onKeyDown={(e) => {
+          if (e.key === 'Escape' && showDropdown) {
+            e.preventDefault();
+            e.stopPropagation();
+            setShowDropdown(false);
+            return;
+          }
+
           if (!showDropdown || searchResults.length === 0) return;
 
           if (e.key === 'ArrowDown') {
@@ -361,22 +385,22 @@ export const WarehouseBarcodeSearch = React.forwardRef<
             if (searchSelectedIndex >= 0 && searchSelectedIndex < searchResults.length) {
               const selected = searchResults[searchSelectedIndex];
               if (selected.stok_tersedia > 0) {
-                onItemSelected(selected, { source: 'manual' });
+                void onItemSelected(selected, { source: 'manual' });
                 setBarcodeInput('');
                 setShowDropdown(false);
+              } else {
+                onOutOfStock?.(selected);
               }
             } else {
-              handleBarcodeSubmit(barcodeInput);
+              void handleBarcodeSubmit(barcodeInput);
             }
-          } else if (e.key === 'Escape') {
-            setShowDropdown(false);
           }
         }}
         disabled={loading || disabled}
         className={`focus:ring-brand-500 w-full rounded-2xl border border-neutral-200 bg-white py-3.5 pl-12 text-base shadow-sm backdrop-blur-md transition-all focus:ring-2 focus:outline-none focus:ring-inset lg:text-lg dark:border-neutral-700 dark:bg-neutral-900 ${
           showCameraButton ? 'pr-14' : 'pr-10'
         }`}
-        autoFocus
+        autoFocus={autoFocus}
       />
 
       {showCameraButton && (

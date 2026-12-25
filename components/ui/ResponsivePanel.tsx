@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
@@ -27,6 +28,8 @@ export function ResponsivePanel({
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const direction = isDesktop ? 'right' : 'bottom';
   const { keyboardInset, viewportHeight } = useKeyboardInset(!isDesktop && isOpen);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useBackButtonGuard(isOpen, {
     onBack: () => {
@@ -47,6 +50,30 @@ export function ResponsivePanel({
         <Drawer.Overlay className="fixed inset-0 z-[100] bg-black/50" />
 
         <Drawer.Content
+          ref={contentRef}
+          tabIndex={-1}
+          onOpenAutoFocus={(e) => {
+            // Move focus off the opener synchronously before Radix's hideOthers sets aria-hidden on the page wrapper,
+            // without auto-focusing child inputs (which would pop up the soft keyboard on mobile).
+            e.preventDefault();
+            previousFocusRef.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            contentRef.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(e) => {
+            const prev = previousFocusRef.current;
+            previousFocusRef.current = null;
+            const active = document.activeElement;
+            if (
+              prev &&
+              prev !== document.body &&
+              prev.isConnected &&
+              (!active || active === document.body || contentRef.current?.contains(active))
+            ) {
+              e.preventDefault();
+              prev.focus({ preventScroll: true });
+            }
+          }}
           style={
             !isDesktop && keyboardInset > 0 && viewportHeight > 0
               ? {

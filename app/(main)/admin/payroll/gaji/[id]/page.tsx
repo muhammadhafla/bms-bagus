@@ -704,74 +704,24 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
               </div>
             </div>
             
-            <div className="flex flex-col gap-2 p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl border border-neutral-200 dark:border-neutral-700">
-              <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                Metode Pembayaran ke Karyawan:
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setApproveMetode('TRANSFER')}
-                  className={`p-2 text-xs font-medium rounded-lg border text-left transition-all ${
-                    approveMetode === 'TRANSFER'
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                      : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700'
-                  }`}
-                >
-                  🏦 Transfer / Rekening
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setApproveMetode('CASH_KASIR')}
-                  className={`p-2 text-xs font-medium rounded-lg border text-left transition-all ${
-                    approveMetode === 'CASH_KASIR'
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                      : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700'
-                  }`}
-                >
-                  💵 Tunai Laci Kasir
-                </button>
-              </div>
-
-              {approveMetode === 'CASH_KASIR' && (
-                <div className="mt-2 space-y-2 pt-2 border-t border-neutral-200 dark:border-neutral-700">
-                  <SelectInput
-                    label="Pilih Lokasi Kasir Toko"
-                    value={approveGudangId}
-                    onChange={(val) => {
-                      setApproveGudangId(val);
-                      setApproveShiftId('');
-                    }}
-                    options={gudangList.map((g) => ({
-                      label: `${g.nama} (${g.kode_gudang})`,
-                      value: g.id,
-                    }))}
-                    required
-                  />
-
-                  {approveShifts.length > 0 ? (
-                    <SelectInput
-                      label="Pilih Kasir / Shift Aktif"
-                      value={approveShiftId}
-                      onChange={(val) => setApproveShiftId(val)}
-                      options={approveShifts.map((s) => ({
-                        label: `${s.kasir_name} (Buka: ${format(new Date(s.start_time), 'HH:mm', { locale: localeId })})`,
-                        value: s.id,
-                      }))}
-                      required
-                    />
-                  ) : (
-                    <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs">
-                      ⚠️ Tidak ada kasir yang sedang buka shift di cabang ini. Silakan minta kasir buka shift di POS terlebih dahulu atau gunakan metode Transfer.
-                    </div>
-                  )}
-
-                  <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                    ℹ️ Saldo laci kasir terpilih akan otomatis terpotong di POS dan tidak akan tercatat dobel saat tutup shift.
-                  </p>
-                </div>
-              )}
-            </div>
+            <PayoutMethodSelector
+              label="Metode Pembayaran ke Karyawan:"
+              transferSubtitle=""
+              cashLabel="💵 Tunai Laci Kasir"
+              cashSubtitle=""
+              extraCashNote="Saldo laci kasir terpilih akan otomatis terpotong di POS dan tidak akan tercatat dobel saat tutup shift."
+              metode={approveMetode}
+              onMetodeChange={setApproveMetode}
+              gudangId={approveGudangId}
+              onGudangChange={(val) => {
+                setApproveGudangId(val);
+                setApproveShiftId('');
+              }}
+              gudangList={gudangList}
+              shiftId={approveShiftId}
+              onShiftChange={setApproveShiftId}
+              shifts={approveShifts}
+            />
 
             <p className="text-sm text-neutral-500 text-center mt-2">
               Pilih tindakan untuk pengajuan dana ini. Jika disetujui, saldo karyawan akan otomatis terpotong.
@@ -824,76 +774,24 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
             Gunakan fitur ini saat Anda memberikan dana (transfer/cash) ke karyawan. Transaksi ini akan memotong saldo karyawan (menjadi Kasbon jika saldo kurang).
           </div>
           
-          <div className="flex flex-col gap-2 p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl border border-neutral-200 dark:border-neutral-700">
-            <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-              Metode Pencairan Dana:
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setCairkanMetode('TRANSFER')}
-                className={`p-2.5 text-xs font-medium rounded-lg border text-left transition-all ${
-                  cairkanMetode === 'TRANSFER'
-                    ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700'
-                }`}
-              >
-                🏦 Transfer / Non-Kasir
-                <span className="block text-[10px] text-neutral-500 mt-0.5">Kas kantor / transfer bank</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCairkanMetode('CASH_KASIR')}
-                className={`p-2.5 text-xs font-medium rounded-lg border text-left transition-all ${
-                  cairkanMetode === 'CASH_KASIR'
-                    ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700'
-                }`}
-              >
-                💵 Tunai Laci Kasir POS
-                <span className="block text-[10px] text-neutral-500 mt-0.5">Potong kasir & bebas dobel</span>
-              </button>
-            </div>
-
-            {cairkanMetode === 'CASH_KASIR' && (
-              <div className="mt-2 space-y-2 pt-2 border-t border-neutral-200 dark:border-neutral-700">
-                <SelectInput
-                  label="Pilih Lokasi Kasir Toko"
-                  value={cairkanGudangId}
-                  onChange={(val) => {
-                    setCairkanGudangId(val);
-                    setCairkanShiftId('');
-                  }}
-                  options={gudangList.map((g) => ({
-                    label: `${g.nama} (${g.kode_gudang})`,
-                    value: g.id,
-                  }))}
-                  required
-                />
-
-                {cairkanShifts.length > 0 ? (
-                  <SelectInput
-                    label="Pilih Kasir / Shift Aktif"
-                    value={cairkanShiftId}
-                    onChange={(val) => setCairkanShiftId(val)}
-                    options={cairkanShifts.map((s) => ({
-                      label: `${s.kasir_name} (Buka: ${format(new Date(s.start_time), 'HH:mm', { locale: localeId })})`,
-                      value: s.id,
-                    }))}
-                    required
-                  />
-                ) : (
-                  <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs">
-                    ⚠️ Tidak ada kasir yang sedang buka shift di cabang ini. Silakan minta kasir buka shift di POS terlebih dahulu atau gunakan metode Transfer.
-                  </div>
-                )}
-
-                <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                  ℹ️ Saldo laci kasir terpilih akan otomatis terpotong di POS dan <b>tidak akan tercatat dobel</b> saat tutup shift.
-                </p>
-              </div>
-            )}
-          </div>
+          <PayoutMethodSelector
+            label="Metode Pencairan Dana:"
+            transferSubtitle="Kas kantor / transfer bank"
+            cashLabel="💵 Tunai Laci Kasir POS"
+            cashSubtitle="Potong kasir & bebas dobel"
+            extraCashNote="Saldo laci kasir terpilih akan otomatis terpotong di POS dan tidak akan tercatat dobel saat tutup shift."
+            metode={cairkanMetode}
+            onMetodeChange={setCairkanMetode}
+            gudangId={cairkanGudangId}
+            onGudangChange={(val) => {
+              setCairkanGudangId(val);
+              setCairkanShiftId('');
+            }}
+            gudangList={gudangList}
+            shiftId={cairkanShiftId}
+            onShiftChange={setCairkanShiftId}
+            shifts={cairkanShifts}
+          />
 
           <TextInput
             label="Nominal (Rp)"
@@ -991,133 +889,22 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
       </Modal>
 
       {/* Modal Kalender Mutasi */}
-      <Modal
+      <CalendarMutasiModal
         isOpen={isCalendarModalOpen}
         onClose={() => {
           setIsCalendarModalOpen(false);
           setSelectedDate(null);
         }}
-        title={`Kalender Mutasi${profile ? ` — ${profile.nama}` : ''}`}
-        isBottomSheetOnMobile={true}
-      >
-        <div className="flex flex-col mt-2">
-          {/* Calendar Header */}
-          <div className="flex items-center justify-between mb-4">
-            <button 
-              onClick={() => setCalendarMonth(subMonths(calendarMonth, 1))}
-              className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-            >
-              <IconChevronLeft className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
-            </button>
-            <h3 className="font-bold text-neutral-900 dark:text-white capitalize">
-              {format(calendarMonth, 'MMMM yyyy', { locale: localeId })}
-            </h3>
-            <button 
-              onClick={() => setCalendarMonth(addMonths(calendarMonth, 1))}
-              className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-            >
-              <IconChevronRight className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
-            </button>
-          </div>
-
-          {/* Days Header */}
-          <div className="grid grid-cols-7 gap-1 mb-2">
-            {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(day => (
-              <div key={day} className="text-center text-[10px] font-bold text-neutral-400 dark:text-neutral-500">
-                {day}
-              </div>
-            ))}
-          </div>
-
-          {/* Calendar Grid */}
-          <div className="grid grid-cols-7 gap-1">
-            {calendarDays.map((day, idx) => {
-              const isCurrentMonth = isSameMonth(day, calendarMonth);
-              const isSelected = selectedDate ? isSameDay(day, selectedDate) : false;
-              const isTodayDate = isToday(day);
-              const dayEvents = mutasiMonthData?.filter(m => isSameDay(new Date(m.tanggal), day)) || [];
-              
-              return (
-                <button 
-                  key={idx}
-                  onClick={() => setSelectedDate(day)}
-                  className={`
-                    aspect-square p-1 flex flex-col items-center justify-start rounded-lg border transition-all
-                    ${!isCurrentMonth ? 'opacity-30 border-transparent' : 'border-transparent hover:bg-neutral-50 dark:hover:bg-neutral-800/50'}
-                    ${isSelected ? 'ring-2 ring-brand-500 bg-brand-50/50 dark:bg-brand-900/20' : ''}
-                    ${isTodayDate && !isSelected ? 'bg-neutral-100 dark:bg-neutral-800' : ''}
-                  `}
-                >
-                  <span className={`text-xs ${isTodayDate ? 'font-bold text-brand-600 dark:text-brand-400' : 'font-medium text-neutral-700 dark:text-neutral-300'}`}>
-                    {format(day, 'd')}
-                  </span>
-                  
-                  {/* Dots Container */}
-                  <div className="mt-auto flex flex-wrap gap-0.5 justify-center pb-1 px-0.5">
-                    {dayEvents.map(m => (
-                      <div 
-                        key={m.id} 
-                        className={`w-1.5 h-1.5 rounded-full ${m.jenis === 'kredit' ? 'bg-emerald-500' : 'bg-orange-500'}`}
-                      />
-                    ))}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {isLoadingMutasiMonth && (
-            <div className="mt-4 flex justify-center">
-              <div className="h-5 w-5 rounded-full border-2 border-neutral-200 border-t-brand-500 animate-spin"></div>
-            </div>
-          )}
-
-          {/* Legend */}
-          <div className="flex justify-center gap-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">Penerimaan/Gaji</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-2 h-2 rounded-full bg-orange-500" />
-              <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">Penarikan/Kasbon</span>
-            </div>
-          </div>
-          
-          {/* Selected Date Details */}
-          {selectedDate && (
-            <div className="mt-4 bg-neutral-50 dark:bg-neutral-900/50 rounded-xl p-4 border border-neutral-100 dark:border-neutral-800 animate-in fade-in slide-in-from-top-2">
-              <h4 className="font-bold text-sm text-neutral-900 dark:text-white mb-3 capitalize">
-                {format(selectedDate, 'EEEE, d MMMM yyyy', { locale: localeId })}
-              </h4>
-              
-              {selectedDateEvents.length > 0 ? (
-                <div className="flex flex-col gap-2">
-                  {selectedDateEvents.map(m => (
-                    <div key={m.id} className="flex justify-between items-center bg-white dark:bg-neutral-800 p-3 rounded-lg border border-neutral-100 dark:border-neutral-700 shadow-sm">
-                      <div>
-                        <p className="font-semibold text-xs text-neutral-900 dark:text-white">
-                          {m.keterangan || (m.kategori === 'gaji' ? 'Penerimaan Gaji' : 'Penarikan Dana')}
-                        </p>
-                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                          Jam {format(new Date(m.tanggal), 'HH:mm')}
-                        </p>
-                      </div>
-                      <span className={`font-bold text-sm ${m.jenis === 'kredit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-orange-600 dark:text-orange-500'}`}>
-                        {m.jenis === 'kredit' ? '+' : '-'} Rp {m.nominal.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-4">
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400">Tidak ada transaksi mutasi pada tanggal ini.</p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </Modal>
+        profileNama={profile?.nama}
+        calendarMonth={calendarMonth}
+        setCalendarMonth={setCalendarMonth}
+        calendarDays={calendarDays}
+        selectedDate={selectedDate}
+        setSelectedDate={setSelectedDate}
+        mutasiMonthData={mutasiMonthData}
+        selectedDateEvents={selectedDateEvents}
+        isLoading={isLoadingMutasiMonth}
+      />
 
       {/* Modal Tambah Bonus / Mutasi Manual */}
       <Modal
@@ -1204,5 +991,283 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
         isLoading={isLoadingMutasiMonth}
       />
     </div>
+  );
+}
+
+interface PayoutMethodSelectorProps {
+  label: string;
+  transferSubtitle: string;
+  cashLabel: string;
+  cashSubtitle: string;
+  extraCashNote: string;
+  metode: 'TRANSFER' | 'CASH_KASIR';
+  onMetodeChange: (metode: 'TRANSFER' | 'CASH_KASIR') => void;
+  gudangId: string;
+  onGudangChange: (gudangId: string) => void;
+  gudangList: Array<{ id: string; nama: string; kode_gudang: string }>;
+  shiftId: string;
+  onShiftChange: (shiftId: string) => void;
+  shifts: Array<{ id: string; kasir_name: string; start_time: string }>;
+}
+
+function PayoutMethodSelector({
+  label,
+  transferSubtitle,
+  cashLabel,
+  cashSubtitle,
+  extraCashNote,
+  metode,
+  onMetodeChange,
+  gudangId,
+  onGudangChange,
+  gudangList,
+  shiftId,
+  onShiftChange,
+  shifts,
+}: PayoutMethodSelectorProps) {
+  return (
+    <div className="flex flex-col gap-2 p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl border border-neutral-200 dark:border-neutral-700">
+      <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">{label}</label>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => onMetodeChange('TRANSFER')}
+          className={`p-2.5 text-xs font-medium rounded-lg border text-left transition-all ${
+            metode === 'TRANSFER'
+              ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+              : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700'
+          }`}
+        >
+          🏦 {transferSubtitle ? 'Transfer / Non-Kasir' : 'Transfer / Rekening'}
+          {transferSubtitle && (
+            <span className="block text-[10px] text-neutral-500 mt-0.5">{transferSubtitle}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => onMetodeChange('CASH_KASIR')}
+          className={`p-2.5 text-xs font-medium rounded-lg border text-left transition-all ${
+            metode === 'CASH_KASIR'
+              ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+              : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700'
+          }`}
+        >
+          {cashLabel}
+          {cashSubtitle && (
+            <span className="block text-[10px] text-neutral-500 mt-0.5">{cashSubtitle}</span>
+          )}
+        </button>
+      </div>
+
+      {metode === 'CASH_KASIR' && (
+        <div className="mt-2 space-y-2 pt-2 border-t border-neutral-200 dark:border-neutral-700">
+          <SelectInput
+            label="Pilih Lokasi Kasir Toko"
+            value={gudangId}
+            onChange={onGudangChange}
+            options={gudangList.map((g) => ({
+              label: `${g.nama} (${g.kode_gudang})`,
+              value: g.id,
+            }))}
+            required
+          />
+
+          {shifts.length > 0 ? (
+            <SelectInput
+              label="Pilih Kasir / Shift Aktif"
+              value={shiftId}
+              onChange={onShiftChange}
+              options={shifts.map((s) => ({
+                label: `${s.kasir_name} (Buka: ${format(new Date(s.start_time), 'HH:mm', { locale: localeId })})`,
+                value: s.id,
+              }))}
+              required
+            />
+          ) : (
+            <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs">
+              ⚠️ Tidak ada kasir yang sedang buka shift di cabang ini. Silakan minta kasir buka shift di POS terlebih dahulu atau gunakan metode Transfer.
+            </div>
+          )}
+
+          <p className="text-[11px] text-amber-700 dark:text-amber-400">ℹ️ {extraCashNote}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface CalendarMutasiEvent {
+  id: string;
+  tanggal: string;
+  jenis: string;
+  kategori?: string | null;
+  keterangan?: string | null;
+  nominal: number;
+}
+
+interface CalendarMutasiModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  profileNama?: string | null;
+  calendarMonth: Date;
+  setCalendarMonth: (d: Date) => void;
+  calendarDays: Date[];
+  selectedDate: Date | null;
+  setSelectedDate: (d: Date) => void;
+  mutasiMonthData?: CalendarMutasiEvent[];
+  selectedDateEvents: CalendarMutasiEvent[];
+  isLoading: boolean;
+}
+
+function CalendarMutasiModal({
+  isOpen,
+  onClose,
+  profileNama,
+  calendarMonth,
+  setCalendarMonth,
+  calendarDays,
+  selectedDate,
+  setSelectedDate,
+  mutasiMonthData,
+  selectedDateEvents,
+  isLoading,
+}: CalendarMutasiModalProps) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={`Kalender Mutasi${profileNama ? ` — ${profileNama}` : ''}`}
+      isBottomSheetOnMobile={true}
+    >
+      <div className="flex flex-col mt-2">
+        <div className="flex items-center justify-between mb-4">
+          <button
+            onClick={() => setCalendarMonth(subMonths(calendarMonth, 1))}
+            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+          >
+            <IconChevronLeft className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
+          </button>
+          <h3 className="font-bold text-neutral-900 dark:text-white capitalize">
+            {format(calendarMonth, 'MMMM yyyy', { locale: localeId })}
+          </h3>
+          <button
+            onClick={() => setCalendarMonth(addMonths(calendarMonth, 1))}
+            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+          >
+            <IconChevronRight className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1 mb-2">
+          {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((day) => (
+            <div
+              key={day}
+              className="text-center text-[10px] font-bold text-neutral-400 dark:text-neutral-500"
+            >
+              {day}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1">
+          {calendarDays.map((day, idx) => {
+            const isCurrentMonth = isSameMonth(day, calendarMonth);
+            const isSelected = selectedDate ? isSameDay(day, selectedDate) : false;
+            const isTodayDate = isToday(day);
+            const dayEvents =
+              mutasiMonthData?.filter((m) => isSameDay(new Date(m.tanggal), day)) || [];
+
+            return (
+              <button
+                key={idx}
+                onClick={() => setSelectedDate(day)}
+                className={`
+                  aspect-square p-1 flex flex-col items-center justify-start rounded-lg border transition-all
+                  ${!isCurrentMonth ? 'opacity-30 border-transparent' : 'border-transparent hover:bg-neutral-50 dark:hover:bg-neutral-800/50'}
+                  ${isSelected ? 'ring-2 ring-brand-500 bg-brand-50/50 dark:bg-brand-900/20' : ''}
+                  ${isTodayDate && !isSelected ? 'bg-neutral-100 dark:bg-neutral-800' : ''}
+                `}
+              >
+                <span
+                  className={`text-xs ${isTodayDate ? 'font-bold text-brand-600 dark:text-brand-400' : 'font-medium text-neutral-700 dark:text-neutral-300'}`}
+                >
+                  {format(day, 'd')}
+                </span>
+
+                <div className="mt-auto flex flex-wrap gap-0.5 justify-center pb-1 px-0.5">
+                  {dayEvents.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`w-1.5 h-1.5 rounded-full ${m.jenis === 'kredit' ? 'bg-emerald-500' : 'bg-orange-500'}`}
+                    />
+                  ))}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {isLoading && (
+          <div className="mt-4 flex justify-center">
+            <div className="h-5 w-5 rounded-full border-2 border-neutral-200 border-t-brand-500 animate-spin"></div>
+          </div>
+        )}
+
+        <div className="flex justify-center gap-4 mt-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
+          <div className="flex items-center gap-1.5">
+            <div className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
+              Penerimaan/Gaji
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-2 h-2 rounded-full bg-orange-500" />
+            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
+              Penarikan/Kasbon
+            </span>
+          </div>
+        </div>
+
+        {selectedDate && (
+          <div className="mt-4 bg-neutral-50 dark:bg-neutral-900/50 rounded-xl p-4 border border-neutral-100 dark:border-neutral-800 animate-in fade-in slide-in-from-top-2">
+            <h4 className="font-bold text-sm text-neutral-900 dark:text-white mb-3 capitalize">
+              {format(selectedDate, 'EEEE, d MMMM yyyy', { locale: localeId })}
+            </h4>
+
+            {selectedDateEvents.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                {selectedDateEvents.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex justify-between items-center bg-white dark:bg-neutral-800 p-3 rounded-lg border border-neutral-100 dark:border-neutral-700 shadow-sm"
+                  >
+                    <div>
+                      <p className="font-semibold text-xs text-neutral-900 dark:text-white">
+                        {m.keterangan ||
+                          (m.kategori === 'gaji' ? 'Penerimaan Gaji' : 'Penarikan Dana')}
+                      </p>
+                      <p className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                        Jam {format(new Date(m.tanggal), 'HH:mm')}
+                      </p>
+                    </div>
+                    <span
+                      className={`font-bold text-sm ${m.jenis === 'kredit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-orange-600 dark:text-orange-500'}`}
+                    >
+                      {m.jenis === 'kredit' ? '+' : '-'} Rp {m.nominal.toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-4">
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  Tidak ada transaksi mutasi pada tanggal ini.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

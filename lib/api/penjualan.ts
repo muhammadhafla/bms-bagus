@@ -1,5 +1,11 @@
 import { supabase } from './client';
-import { safeQuery } from './utils';
+import {
+  applyTransactionFilters,
+  executeHeadCount,
+  executePagedSupabaseList,
+  fetchWithAbortTimeout,
+  safeSupabaseQuery,
+} from './utils';
 
 export interface PenjualanItem {
   inventory_id: string;
@@ -65,6 +71,8 @@ export const penjualanApi = {
     try {
       const sortBy = options?.sortBy || 'created_at';
       const isAscending = options?.sortDir === 'asc';
+      const limit = options?.limit || 10;
+      const offset = options?.offset || 0;
 
       let query = supabase
         .from('penjualan')
@@ -72,41 +80,16 @@ export const penjualanApi = {
           '*, profiles:created_by(nama, username), members:member_id(name, whatsapp_number), gudang:gudang_id(id, nama, kode_gudang)',
           { count: 'exact' },
         )
-        .order(sortBy, { ascending: isAscending });
+        .order(sortBy, { ascending: isAscending })
+        .range(offset, offset + limit - 1);
 
-      const limit = options?.limit || 10;
-      const offset = options?.offset || 0;
-      query = query.range(offset, offset + limit - 1);
       if (options?.search) {
         // Asumsi penjualan memiliki id (atau kolom lain) yang bisa dicari.
         query = query.ilike('id', `%${options.search}%`);
       }
-      if (options?.startDate) {
-        query = query.gte('tanggal', options.startDate);
-      }
-      if (options?.endDate) {
-        query = query.lte('tanggal', options.endDate);
-      }
-      if (options?.gudangId) {
-        query = query.eq('gudang_id', options.gudangId);
-      }
-      if (options?.shiftId) {
-        query = query.eq('shift_id', options.shiftId);
-      }
+      query = applyTransactionFilters(query, options);
 
-      const result = await safeQuery<{ data: any[]; count: number | null }>(async () => {
-        const res = await query;
-        return {
-          data: { data: res.data as any[], count: res.count },
-          error: res.error as Error | null,
-        };
-      });
-
-      if (result.error) {
-        return { data: null, total: 0, error: { message: result.error.message } };
-      }
-
-      return { data: result.data?.data || [], total: result.data?.count || 0, error: null };
+      return await executePagedSupabaseList<any>(query);
     } catch (err: any) {
       console.error('Error fetching sales:', err);
       return { data: null, total: 0, error: { message: err.message || 'Terjadi kesalahan' } };
@@ -121,87 +104,56 @@ export const penjualanApi = {
   }) {
     try {
       let query = supabase.from('penjualan').select('*', { count: 'exact', head: true });
-
       if (options?.search) {
         query = query.ilike('id', `%${options.search}%`);
       }
-      if (options?.startDate) {
-        query = query.gte('tanggal', options.startDate);
-      }
-      if (options?.endDate) {
-        query = query.lte('tanggal', options.endDate);
-      }
-      if (options?.gudangId) {
-        query = query.eq('gudang_id', options.gudangId);
-      }
-
-      // head: true → data selalu null, count ada di response.count
-      const { count, error } = await query;
-
-      if (error) {
-        return { data: 0, error: { message: error.message } };
-      }
-
-      return { data: count ?? 0, error: null };
+      query = applyTransactionFilters(query, options);
+      return await executeHeadCount(query);
     } catch (err: any) {
       return { data: 0, error: { message: err.message || 'Terjadi kesalahan' } };
     }
   },
 
   async getById(id: string, externalSignal?: AbortSignal) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    const onExternalAbort = () => controller.abort();
+    return fetchWithAbortTimeout(externalSignal, async (signal) => {
+      try {
+        const saleResult = await safeSupabaseQuery<any>(() =>
+          supabase
+            .from('penjualan')
+            .select(`
+              *,
+              profiles:created_by (
+                nama,
+                username
+              ),
+              members:member_id (
+                name,
+                whatsapp_number
+              ),
+              items:penjualan_items (*)
+            `)
+            .eq('id', id)
+            .abortSignal(signal)
+            .single(),
+        );
 
-    if (externalSignal) {
-      if (externalSignal.aborted) {
-        controller.abort();
-      } else {
-        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        if (saleResult.error) {
+          return { data: null, error: { message: saleResult.error.message } };
+        }
+
+        const items = Array.isArray(saleResult.data?.items) ? saleResult.data.items : [];
+
+        return {
+          data: {
+            ...saleResult.data,
+            items,
+          },
+          error: null,
+        };
+      } catch (err: any) {
+        console.error('Error fetching sale detail:', err);
+        return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
       }
-    }
-
-    try {
-      const saleResult = await safeQuery<any>(async () => {
-        const result = await supabase
-          .from('penjualan')
-          .select(`
-            *,
-            profiles:created_by (
-              nama,
-              username
-            ),
-            members:member_id (
-              name,
-              whatsapp_number
-            ),
-            items:penjualan_items (*)
-          `)
-          .eq('id', id)
-          .abortSignal(controller.signal)
-          .single();
-        return { data: result.data, error: result.error as Error | null };
-      });
-
-      if (saleResult.error) {
-        return { data: null, error: { message: saleResult.error.message } };
-      }
-
-      const items = Array.isArray(saleResult.data?.items) ? saleResult.data.items : [];
-
-      return {
-        data: {
-          ...saleResult.data,
-          items,
-        },
-        error: null,
-      };
-    } catch (err: any) {
-      console.error('Error fetching sale detail:', err);
-      return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
-    } finally {
-      clearTimeout(timeoutId);
-      externalSignal?.removeEventListener('abort', onExternalAbort);
-    }
+    });
   },
 };

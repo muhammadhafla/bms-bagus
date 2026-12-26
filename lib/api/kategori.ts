@@ -1,5 +1,5 @@
 import { supabase } from './client';
-import { safeQuery } from './utils';
+import { safeSupabaseMutation, safeSupabaseQuery } from './utils';
 
 export interface Kategori {
   id: string;
@@ -9,30 +9,20 @@ export interface Kategori {
 
 export const kategoriApi = {
   async getAll() {
-    return safeQuery<Kategori[]>(async () => {
-      const result = await supabase.from('kategori').select('*').order('nama');
-      return { data: result.data, error: result.error as Error | null };
-    });
+    return safeSupabaseQuery<Kategori[]>(() =>
+      supabase.from('kategori').select('*').order('nama'),
+    );
   },
 
   async getByName(nama: string) {
-    return safeQuery<Kategori>(async () => {
-      const result = await supabase.from('kategori').select('*').eq('nama', nama).maybeSingle();
-      return { data: result.data, error: result.error as Error | null };
-    });
+    return safeSupabaseQuery<Kategori>(() =>
+      supabase.from('kategori').select('*').eq('nama', nama).maybeSingle(),
+    );
   },
 
   async create(nama: string) {
-    return safeQuery<Kategori>(
-      async () => {
-        const result = await supabase
-          .from('kategori')
-          .insert({ nama: nama.trim() })
-          .select()
-          .single();
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<Kategori>(() =>
+      supabase.from('kategori').insert({ nama: nama.trim() }).select().single(),
     );
   },
 
@@ -45,28 +35,13 @@ export const kategoriApi = {
   },
 
   async update(id: string, nama: string) {
-    return safeQuery<Kategori>(
-      async () => {
-        const result = await supabase
-          .from('kategori')
-          .update({ nama: nama.trim() })
-          .eq('id', id)
-          .select()
-          .single();
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<Kategori>(() =>
+      supabase.from('kategori').update({ nama: nama.trim() }).eq('id', id).select().single(),
     );
   },
 
   async delete(id: string) {
-    return safeQuery<void>(
-      async () => {
-        const result = await supabase.from('kategori').delete().eq('id', id);
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
-    );
+    return safeSupabaseMutation<void>(() => supabase.from('kategori').delete().eq('id', id));
   },
 
   async getOrCreateCategories(names: string[]) {
@@ -102,18 +77,14 @@ export const kategoriApi = {
       return { data: categoriesToReturn, error: null };
     }
 
-    const batchRes = await safeQuery<Kategori[]>(
-      async () => {
-        const result = await supabase
-          .from('kategori')
-          .upsert(
-            missingNames.map((nama) => ({ nama })),
-            { onConflict: 'nama', ignoreDuplicates: true },
-          )
-          .select();
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    const batchRes = await safeSupabaseMutation<Kategori[]>(() =>
+      supabase
+        .from('kategori')
+        .upsert(
+          missingNames.map((nama) => ({ nama })),
+          { onConflict: 'nama', ignoreDuplicates: true },
+        )
+        .select(),
     );
 
     if (batchRes.error) {
@@ -129,10 +100,9 @@ export const kategoriApi = {
 
     const unresolvedNames = missingNames.filter((n) => !insertedMap.has(n.toLowerCase()));
     if (unresolvedNames.length > 0) {
-      const refetchRes = await safeQuery<Kategori[]>(async () => {
-        const result = await supabase.from('kategori').select('*').in('nama', unresolvedNames);
-        return { data: result.data, error: result.error as Error | null };
-      });
+      const refetchRes = await safeSupabaseQuery<Kategori[]>(() =>
+        supabase.from('kategori').select('*').in('nama', unresolvedNames),
+      );
       if (refetchRes.data) {
         categoriesToReturn.push(...refetchRes.data);
       }

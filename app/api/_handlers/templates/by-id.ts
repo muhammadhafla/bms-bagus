@@ -1,40 +1,29 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { verifyAdmin, createAdminClient } from '@/lib/api/auth-guard';
 import { labelTemplateBodySchema } from '@/lib/label-template/schema';
-import type { Json } from '@/types/supabase';
+import { parseJsonBody, parseUuidParam, withApiErrorBoundary } from '../_shared';
+import { toLabelTemplatePayload } from './_shared';
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { error: authError } = await verifyAdmin(request);
     if (authError) return authError;
 
-    const rawId = (await params).id;
-    const idParsed = z.uuid().safeParse(rawId);
-    if (!idParsed.success) {
-      return NextResponse.json({ error: 'Template ID tidak valid' }, { status: 400 });
-    }
-    const id = idParsed.data;
+    const idRes = await parseUuidParam(params, 'Template ID');
+    if (idRes.error) return idRes.error;
 
-    const rawBody = await request.json().catch(() => null);
-    const parsed = labelTemplateBodySchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Data template tidak valid' },
-        { status: 400 },
-      );
-    }
+    const bodyRes = await parseJsonBody(
+      request,
+      labelTemplateBodySchema,
+      'Data template tidak valid',
+    );
+    if (bodyRes.error) return bodyRes.error;
 
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('label_templates')
-      .update({
-        name: parsed.data.name,
-        language: parsed.data.language,
-        content_json: parsed.data.content_json as unknown as NonNullable<Json>,
-        active: parsed.data.active,
-      })
-      .eq('id', id)
+      .update(toLabelTemplatePayload(bodyRes.data))
+      .eq('id', idRes.data)
       .select()
       .single();
 
@@ -44,28 +33,22 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
 
     return NextResponse.json({ template: data });
-  } catch {
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  });
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { error: authError } = await verifyAdmin(request);
     if (authError) return authError;
 
-    const rawId = (await params).id;
-    const idParsed = z.uuid().safeParse(rawId);
-    if (!idParsed.success) {
-      return NextResponse.json({ error: 'Template ID tidak valid' }, { status: 400 });
-    }
-    const id = idParsed.data;
+    const idRes = await parseUuidParam(params, 'Template ID');
+    if (idRes.error) return idRes.error;
 
     const supabase = createAdminClient();
     const { count, error: countError } = await supabase
       .from('print_jobs')
       .select('*', { count: 'exact', head: true })
-      .eq('template_id', id);
+      .eq('template_id', idRes.data);
 
     if (countError) {
       console.error('Count template dependencies error:', countError);
@@ -79,7 +62,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       );
     }
 
-    const { error } = await supabase.from('label_templates').delete().eq('id', id);
+    const { error } = await supabase.from('label_templates').delete().eq('id', idRes.data);
 
     if (error) {
       console.error('Delete label template error:', error);
@@ -87,7 +70,5 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     }
 
     return NextResponse.json({ success: true });
-  } catch {
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  });
 }

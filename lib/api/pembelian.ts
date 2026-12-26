@@ -1,5 +1,11 @@
 import { supabase } from './client';
-import { safeQuery } from './utils';
+import {
+  applyTransactionFilters,
+  executeHeadCount,
+  executePagedSupabaseList,
+  fetchWithAbortTimeout,
+  safeSupabaseQuery,
+} from './utils';
 import { sanitizeSearchQuery } from '@/lib/utils';
 import { computeSelisihPembelian } from '@/lib/utils/pembelian-discount';
 import { validatePembelianSubmit } from '@/lib/validation';
@@ -76,6 +82,63 @@ export interface UpdateBatchInput {
   }>;
 }
 
+function computePembelianTotals(row: any, computedItemsDiskon = 0) {
+  const totalSistem = Number(row.total_sistem || 0);
+  const totalDiskonItem = Math.max(Number(row.total_diskon_item || 0), computedItemsDiskon);
+  const diskonNominal = Number(row.diskon_nominal || 0);
+  const diskonPersen = Number(row.diskon_persen || 0);
+  const subtotalSebelumDiskon =
+    row.subtotal_sebelum_diskon != null ? Number(row.subtotal_sebelum_diskon) : totalSistem;
+  const totalDiskon = totalDiskonItem + diskonNominal;
+  const totalBruto = subtotalSebelumDiskon + totalDiskonItem;
+  const totalSupplier = Number(row.total_supplier || 0);
+
+  return {
+    total: totalSistem,
+    subtotal_sebelum_diskon: subtotalSebelumDiskon,
+    diskon_nominal: diskonNominal,
+    diskon_persen: diskonPersen,
+    total_diskon_item: totalDiskonItem,
+    total_bruto: totalBruto,
+    total_diskon: totalDiskon,
+    total_supplier: totalSupplier,
+    potongan_retur: Number(row.potongan_retur || 0),
+    selisih: computeSelisihPembelian(row.total_supplier, totalSistem),
+  };
+}
+
+function applyPembelianSearch<T>(query: T, search?: string): T {
+  if (!search) return query;
+  const cleanSearch = sanitizeSearchQuery(search);
+  if (!cleanSearch) return query;
+  return (query as { or: (filter: string) => T }).or(
+    `nomor_nota.ilike.%${cleanSearch}%,supplier_nama.ilike.%${cleanSearch}%`,
+  );
+}
+
+function mapPembelianPayloadItem(item: {
+  pembelian_item_id?: string;
+  inventory_id: string;
+  nama_barang: string;
+  qty: number;
+  harga_beli?: number;
+  harga_final?: number;
+  diskon?: number;
+  diskon_persen?: number;
+  harga_jual?: number;
+}) {
+  return {
+    ...(item.pembelian_item_id !== undefined ? { pembelian_item_id: item.pembelian_item_id } : {}),
+    inventory_id: item.inventory_id,
+    nama_barang: item.nama_barang,
+    qty: item.qty,
+    harga: item.harga_beli ?? item.harga_final ?? 0,
+    diskon: item.diskon || 0,
+    diskon_persen: item.diskon_persen || 0,
+    harga_jual: item.harga_jual,
+  };
+}
+
 export const purchasesApi = {
   async getAll(options?: {
     limit?: number;
@@ -90,85 +153,40 @@ export const purchasesApi = {
     try {
       const sortBy = options?.sortBy || 'created_at';
       const isAscending = options?.sortDir === 'asc';
+      const limit = options?.limit || 10;
+      const offset = options?.offset || 0;
 
       let query = supabase
         .from('pembelian')
         .select('*, gudang:gudang_id(id, nama, kode_gudang)', { count: 'exact' })
-        .order(sortBy, { ascending: isAscending });
+        .order(sortBy, { ascending: isAscending })
+        .range(offset, offset + limit - 1);
 
-      const limit = options?.limit || 10;
-      const offset = options?.offset || 0;
-      query = query.range(offset, offset + limit - 1);
-      if (options?.search) {
-        const cleanSearch = sanitizeSearchQuery(options.search);
-        if (cleanSearch) {
-          query = query.or(
-            `nomor_nota.ilike.%${cleanSearch}%,supplier_nama.ilike.%${cleanSearch}%`,
-          );
-        }
-      }
-      if (options?.startDate) {
-        query = query.gte('tanggal', options.startDate);
-      }
-      if (options?.endDate) {
-        query = query.lte('tanggal', options.endDate);
-      }
-      if (options?.gudangId) {
-        query = query.eq('gudang_id', options.gudangId);
-      }
+      query = applyPembelianSearch(query, options?.search);
+      query = applyTransactionFilters(query, options);
 
-      const result = await safeQuery<{ data: any[]; count: number | null }>(async () => {
-        const res = await query;
-        return {
-          data: { data: res.data as any[], count: res.count },
-          error: res.error as Error | null,
-        };
-      });
-
+      const result = await executePagedSupabaseList<any>(query);
       if (result.error) {
-        return { data: null, total: 0, error: { message: result.error.message } };
+        return result;
       }
 
-      const formatted = (result.data?.data || []).map((item: any) => {
-        const totalSistem = Number(item.total_sistem || 0);
-        const totalDiskonItem = Number(item.total_diskon_item || 0);
-        const diskonNominal = Number(item.diskon_nominal || 0);
-        const diskonPersen = Number(item.diskon_persen || 0);
-        const subtotalSebelumDiskon =
-          item.subtotal_sebelum_diskon != null
-            ? Number(item.subtotal_sebelum_diskon)
-            : totalSistem;
-        const totalDiskon = totalDiskonItem + diskonNominal;
-        const totalBruto = subtotalSebelumDiskon + totalDiskonItem;
-        const totalSupplier = Number(item.total_supplier || 0);
+      const formatted = (result.data || []).map((item: any) => ({
+        id: item.id,
+        idempotency_key: item.idempotency_key,
+        supplier_id: item.supplier_id,
+        gudang_id: item.gudang_id,
+        gudang: item.gudang || null,
+        tanggal: item.tanggal,
+        ...computePembelianTotals(item),
+        created_at: item.created_at,
+        nomor_nota: item.nomor_nota,
+        supplier_nama: item.supplier_nama,
+        note: item.note,
+        created_by: item.created_by,
+        created_by_nama: null,
+      }));
 
-        return {
-          id: item.id,
-          idempotency_key: item.idempotency_key,
-          supplier_id: item.supplier_id,
-          gudang_id: item.gudang_id,
-          gudang: item.gudang || null,
-          tanggal: item.tanggal,
-          total: totalSistem,
-          subtotal_sebelum_diskon: subtotalSebelumDiskon,
-          diskon_nominal: diskonNominal,
-          diskon_persen: diskonPersen,
-          total_diskon_item: totalDiskonItem,
-          total_bruto: totalBruto,
-          total_diskon: totalDiskon,
-          total_supplier: totalSupplier,
-          potongan_retur: Number(item.potongan_retur || 0),
-          selisih: computeSelisihPembelian(item.total_supplier, totalSistem),
-          created_at: item.created_at,
-          nomor_nota: item.nomor_nota,
-          supplier_nama: item.supplier_nama,
-          note: item.note,
-          created_by: item.created_by,
-          created_by_nama: null,
-        };
-      });
-
-      return { data: formatted, total: result.data?.count || 0, error: null };
+      return { data: formatted, total: result.total, error: null };
     } catch (err: any) {
       console.error('Error fetching purchases:', err);
       return { data: null, total: 0, error: { message: err.message || 'Terjadi kesalahan' } };
@@ -176,133 +194,74 @@ export const purchasesApi = {
   },
 
   async getById(id: string, externalSignal?: AbortSignal) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    const onExternalAbort = () => controller.abort();
+    return fetchWithAbortTimeout(externalSignal, async (signal) => {
+      try {
+        const purchaseResult = await safeSupabaseQuery<any>(() =>
+          supabase
+            .from('pembelian')
+            .select(
+              '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir)), return_allocations:pembelian_return_allocations(id, pembelian_return_id, nominal)',
+            )
+            .eq('id', id)
+            .abortSignal(signal)
+            .single(),
+        );
 
-    if (externalSignal) {
-      if (externalSignal.aborted) {
-        controller.abort();
-      } else {
-        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-      }
-    }
+        if (purchaseResult.error) {
+          return { data: null, error: { message: purchaseResult.error.message } };
+        }
 
-    try {
-      const purchaseResult = await safeQuery<any>(async () => {
-        const result = await supabase
-          .from('pembelian')
-          .select(
-            '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir)), return_allocations:pembelian_return_allocations(id, pembelian_return_id, nominal)',
-          )
-          .eq('id', id)
-          .abortSignal(controller.signal)
-          .single();
-        return { data: result.data, error: result.error as Error | null };
-      });
+        const purchaseRow = purchaseResult.data || {};
+        const rawItems = Array.isArray(purchaseRow.items) ? purchaseRow.items : [];
 
-      if (purchaseResult.error) {
-        return { data: null, error: { message: purchaseResult.error.message } };
-      }
+        const formattedItems = rawItems.map((item: any) => {
+          const hargaBeli = Number(item.harga_beli ?? 0);
+          const diskon = Number(item.diskon ?? 0);
+          const diskonPersen = Number(item.diskon_persen ?? 0);
+          const hargaFinal =
+            item.harga_final != null ? Number(item.harga_final) : Math.max(0, hargaBeli - diskon);
+          return {
+            ...item,
+            harga_beli: hargaBeli,
+            diskon,
+            diskon_persen: diskonPersen,
+            harga_final: hargaFinal,
+            barcode: item.inventory?.kode_barcode || item.barcode || '',
+            kode_barcode: item.inventory?.kode_barcode || item.barcode || '',
+            harga_jual: item.inventory?.harga_jual || 0,
+            harga_beli_terakhir: item.inventory?.harga_beli_terakhir ?? hargaFinal,
+          };
+        });
 
-      const purchaseRow = purchaseResult.data || {};
-      const rawItems = Array.isArray(purchaseRow.items) ? purchaseRow.items : [];
+        const computedItemsDiskon = formattedItems.reduce(
+          (sum: number, it: any) => sum + (it.diskon || 0) * (it.qty || 0),
+          0,
+        );
 
-      const formattedItems = rawItems.map((item: any) => {
-        const hargaBeli = Number(item.harga_beli ?? 0);
-        const diskon = Number(item.diskon ?? 0);
-        const diskonPersen = Number(item.diskon_persen ?? 0);
-        const hargaFinal =
-          item.harga_final != null ? Number(item.harga_final) : Math.max(0, hargaBeli - diskon);
         return {
-          ...item,
-          harga_beli: hargaBeli,
-          diskon,
-          diskon_persen: diskonPersen,
-          harga_final: hargaFinal,
-          barcode: item.inventory?.kode_barcode || item.barcode || '',
-          kode_barcode: item.inventory?.kode_barcode || item.barcode || '',
-          harga_jual: item.inventory?.harga_jual || 0,
-          harga_beli_terakhir:
-            item.inventory?.harga_beli_terakhir ?? hargaFinal,
+          data: {
+            ...purchaseRow,
+            items: formattedItems,
+            ...computePembelianTotals(purchaseRow, computedItemsDiskon),
+            return_allocations: Array.isArray(purchaseRow.return_allocations)
+              ? purchaseRow.return_allocations
+              : [],
+            created_by_nama: null,
+          },
+          error: null,
         };
-      });
-
-      const totalSistem = Number(purchaseRow.total_sistem || 0);
-      const computedItemsDiskon = formattedItems.reduce(
-        (sum: number, it: any) => sum + (it.diskon || 0) * (it.qty || 0),
-        0,
-      );
-      const totalDiskonItem = Math.max(
-        Number(purchaseRow.total_diskon_item || 0),
-        computedItemsDiskon,
-      );
-      const diskonNominal = Number(purchaseRow.diskon_nominal || 0);
-      const diskonPersen = Number(purchaseRow.diskon_persen || 0);
-      const subtotalSebelumDiskon =
-        purchaseRow.subtotal_sebelum_diskon != null
-          ? Number(purchaseRow.subtotal_sebelum_diskon)
-          : totalSistem;
-      const totalDiskon = totalDiskonItem + diskonNominal;
-      const totalBruto = subtotalSebelumDiskon + totalDiskonItem;
-      const totalSupplier = Number(purchaseRow.total_supplier || 0);
-
-      return {
-        data: {
-          ...purchaseRow,
-          items: formattedItems,
-          total: totalSistem,
-          subtotal_sebelum_diskon: subtotalSebelumDiskon,
-          diskon_nominal: diskonNominal,
-          diskon_persen: diskonPersen,
-          total_diskon_item: totalDiskonItem,
-          total_bruto: totalBruto,
-          total_diskon: totalDiskon,
-          total_supplier: totalSupplier,
-          potongan_retur: Number(purchaseRow.potongan_retur || 0),
-          return_allocations: Array.isArray(purchaseRow.return_allocations)
-            ? purchaseRow.return_allocations
-            : [],
-          selisih: computeSelisihPembelian(purchaseRow.total_supplier, totalSistem),
-          created_by_nama: null,
-        },
-        error: null,
-      };
-    } catch (err: any) {
-      console.error('Error fetching purchase detail:', err);
-      return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
-    } finally {
-      clearTimeout(timeoutId);
-      externalSignal?.removeEventListener('abort', onExternalAbort);
-    }
+      } catch (err: any) {
+        console.error('Error fetching purchase detail:', err);
+        return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
+      }
+    });
   },
 
   async getCount(options?: { search?: string; startDate?: string; endDate?: string }) {
     let query = supabase.from('pembelian').select('*', { count: 'exact', head: true });
-
-    if (options?.search) {
-      const cleanSearch = sanitizeSearchQuery(options.search);
-      if (cleanSearch) {
-        query = query.or(
-          `nomor_nota.ilike.%${cleanSearch}%,supplier_nama.ilike.%${cleanSearch}%`,
-        );
-      }
-    }
-    if (options?.startDate) {
-      query = query.gte('tanggal', options.startDate);
-    }
-    if (options?.endDate) {
-      query = query.lte('tanggal', options.endDate);
-    }
-
-    // head: true → data selalu null, count ada di response.count
-    const { count, error } = await query;
-
-    if (error) {
-      return { data: 0, error: { message: error.message } };
-    }
-
-    return { data: count ?? 0, error: null };
+    query = applyPembelianSearch(query, options?.search);
+    query = applyTransactionFilters(query, options);
+    return executeHeadCount(query);
   },
 
   getSupplierItemHints: async (supplierId: string, limit = 120): Promise<string[]> => {
@@ -386,15 +345,7 @@ export const purchaseApi = {
       }
 
       // Kirim harga kotor (harga_beli) + diskon item; server menghitung harga_final & HPP real secara authoritative
-      const itemsPayload = data.items.map((item) => ({
-        inventory_id: item.inventory_id,
-        nama_barang: item.nama_barang,
-        qty: item.qty,
-        harga: item.harga_beli ?? item.harga_final ?? 0,
-        diskon: item.diskon || 0,
-        diskon_persen: item.diskon_persen || 0,
-        harga_jual: item.harga_jual,
-      }));
+      const itemsPayload = data.items.map((item) => mapPembelianPayloadItem(item));
 
       const result = await supabase.rpc('tambah_pembelian_batch_v3', {
         p_items: itemsPayload,
@@ -432,16 +383,9 @@ export const purchaseApi = {
       if (userError) throw userError;
       if (!user) throw new Error('User not authenticated');
 
-      const itemsPayload = data.items.map((item) => ({
-        pembelian_item_id: item.pembelian_item_id,
-        inventory_id: item.id,
-        nama_barang: item.nama_barang,
-        qty: item.qty,
-        harga: item.harga_beli ?? item.harga_final ?? 0,
-        harga_jual: item.harga_jual,
-        diskon: item.diskon || 0,
-        diskon_persen: item.diskon_persen || 0,
-      }));
+      const itemsPayload = data.items.map((item) =>
+        mapPembelianPayloadItem({ ...item, inventory_id: item.id }),
+      );
 
       const { data: response, error } = await supabase.rpc('update_pembelian_batch_v3', {
         p_pembelian_id: data.pembelian_id,

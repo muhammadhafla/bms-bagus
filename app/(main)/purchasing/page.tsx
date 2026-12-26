@@ -1302,360 +1302,109 @@ function PembelianPageContent() {
             onSubmit={handleCreateNewItem}
           />
 
-          <ImportCSVWizard
-            open={showImportWizard}
-            initialFile={initialImportFile}
-            onClose={() => {
+          <PurchaseImportWizards
+            showImportWizard={showImportWizard}
+            initialImportFile={initialImportFile}
+            showOcrWizard={showOcrWizard}
+            initialOcrFiles={initialOcrFiles}
+            isRevisionMode={isRevisionMode}
+            tanggal={tanggal}
+            nomorNota={nomorNota}
+            selectedSupplierId={selectedSupplierId}
+            diskonGlobalMode={diskonGlobalMode}
+            diskonGlobalValue={diskonGlobalValue}
+            totalSupplier={totalSupplier || 0}
+            selectableSuppliers={selectableSuppliers}
+            addItem={addItem}
+            setTanggal={setTanggal}
+            setNomorNota={setNomorNota}
+            handleSelectSupplierChange={handleSelectSupplierChange}
+            setSupplier={setSupplier}
+            setDiskonGlobal={setDiskonGlobal}
+            setTotalSupplier={setTotalSupplier}
+            onCloseCsv={() => {
               setShowImportWizard(false);
               setInitialImportFile(null);
               focusInput();
             }}
-            onComplete={(
-              importedItems: {
-                item: import('@/types/inventory').InventoryItem;
-                qty: number;
-                harga_beli: number;
-              }[],
-            ) => {
-              importedItems.forEach(({ item, qty, harga_beli }) => {
-                addItem(
-                  {
-                    ...item,
-                    barcode: item.kode_barcode || item.barcode,
-                    harga_beli: harga_beli || item.harga_beli_terakhir || 0,
-                    harga_beli_terakhir: item.harga_beli_terakhir || 0,
-                    diskon: 0,
-                    diskon_persen: 0,
-                    diskon_mode: 'rp',
-                  },
-                  qty,
-                );
-              });
-              setShowImportWizard(false);
-              setInitialImportFile(null);
-              toast.success(`${importedItems.length} macam barang berhasil diimpor`);
-              focusInput();
-            }}
-          />
-
-          <ImportOCRWizard
-            open={showOcrWizard}
-            initialFiles={initialOcrFiles}
-            lockTanggal={isRevisionMode}
-            currentHeader={{
-              tanggal,
-              nomorNota,
-              supplierId: selectedSupplierId,
-              diskonGlobalMode,
-              diskonGlobalValue,
-              totalSupplier: totalSupplier || 0,
-            }}
-            suppliers={selectableSuppliers}
-            onClose={() => {
+            onCloseOcr={() => {
               setShowOcrWizard(false);
               setInitialOcrFiles([]);
-              focusInput();
-            }}
-            onComplete={({
-              items: importedItems,
-              headerUpdates,
-            }: {
-              items: OcrImportedItem[];
-              headerUpdates: OcrHeaderUpdates;
-            }) => {
-              importedItems.forEach(({ item, qty, harga_beli, diskon_mode, diskon_value }) => {
-                addItem(
-                  {
-                    ...item,
-                    barcode: item.kode_barcode || item.barcode,
-                    harga_beli: harga_beli || item.harga_beli_terakhir || 0,
-                    harga_beli_terakhir: item.harga_beli_terakhir || 0,
-                    diskon: diskon_mode === 'rp' ? diskon_value : 0,
-                    diskon_persen: diskon_mode === 'persen' ? diskon_value : 0,
-                    diskon_mode,
-                  },
-                  qty,
-                );
-              });
-
-              if (!isRevisionMode && headerUpdates.tanggal) setTanggal(headerUpdates.tanggal);
-              if (headerUpdates.nomorNota !== undefined) setNomorNota(headerUpdates.nomorNota);
-              if (headerUpdates.supplierId) {
-                handleSelectSupplierChange(headerUpdates.supplierId);
-                if (headerUpdates.supplierNama) setSupplier(headerUpdates.supplierNama);
-              }
-              if (
-                headerUpdates.diskonGlobalMode !== undefined &&
-                headerUpdates.diskonGlobalValue !== undefined
-              ) {
-                setDiskonGlobal(headerUpdates.diskonGlobalValue, headerUpdates.diskonGlobalMode);
-              }
-              if (headerUpdates.totalSupplier !== undefined) {
-                setTotalSupplier(headerUpdates.totalSupplier);
-              }
-
-              setShowOcrWizard(false);
-              setInitialOcrFiles([]);
-              toast.success(`${importedItems.length} macam barang dari scan nota ditambahkan`);
               focusInput();
             }}
           />
 
           {/* Modal Konfirmasi Simpan Pembelian (F9 / Klik Simpan) */}
-          <Modal
+          <SavePurchaseConfirmModal
             isOpen={showSaveConfirmDialog}
             onClose={() => setShowSaveConfirmDialog(false)}
-            title={editId ? 'Konfirmasi Simpan Revisi' : 'Konfirmasi Simpan Pembelian'}
-            size="md"
-            isBottomSheetOnMobile
-            nested
-          >
-            <div className="space-y-4 p-5">
-              <p className="text-sm text-neutral-600 dark:text-neutral-300">
-                Pastikan ringkasan transaksi pembelian berikut sudah sesuai sebelum disimpan ke sistem:
-              </p>
-
-              <div className="space-y-2.5 rounded-2xl border border-neutral-200/80 bg-neutral-50/70 p-4 dark:border-neutral-800/80 dark:bg-neutral-900/50">
-                <div className="flex justify-between text-sm">
-                  <span className="text-neutral-500 dark:text-neutral-400">Gudang Masuk</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-neutral-900 dark:text-white">
-                    <IconBuildingWarehouse size={14} className="text-brand-600 dark:text-brand-400" />
-                    {selectedGudangNama}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-neutral-500 dark:text-neutral-400">Supplier</span>
-                  <span className="font-semibold text-neutral-900 dark:text-white">
-                    {supplier || 'Tanpa Supplier (Umum)'}
-                  </span>
-                </div>
-                {nomorNota && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-neutral-500 dark:text-neutral-400">Nomor Nota</span>
-                    <span className="font-mono font-medium text-neutral-900 dark:text-white">
-                      {nomorNota}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between text-sm">
-                  <span className="text-neutral-500 dark:text-neutral-400">Tanggal</span>
-                  <span className="font-medium text-neutral-900 dark:text-white">{tanggal}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-neutral-500 dark:text-neutral-400">Jumlah Macam Barang</span>
-                  <span className="font-semibold text-neutral-900 dark:text-white">
-                    {items.length} macam
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-neutral-500 dark:text-neutral-400">Total Qty Fisik</span>
-                  <span className="font-semibold text-neutral-900 dark:text-white">
-                    {items.reduce((acc, it) => acc + (it.qty || 0), 0)} unit
-                  </span>
-                </div>
-                {canViewHpp && (totalDiskonItem > 0 || diskonGlobalNominal > 0) && (
-                  <>
-                    <div className="flex justify-between border-t border-neutral-200 pt-2 text-sm dark:border-neutral-700/60">
-                      <span className="text-neutral-500 dark:text-neutral-400">
-                        Total Sebelum Diskon
-                      </span>
-                      <span className="font-semibold text-neutral-900 tabular-nums dark:text-white">
-                        {formatCurrency(totalBruto)}
-                      </span>
-                    </div>
-                    {totalDiskonItem > 0 && (
-                      <div className="flex justify-between text-xs text-emerald-700 dark:text-emerald-400">
-                        <span>Diskon Item</span>
-                        <span className="font-semibold tabular-nums">
-                          -{formatCurrency(totalDiskonItem)}
-                        </span>
-                      </div>
-                    )}
-                    {diskonGlobalNominal > 0 && (
-                      <div className="flex justify-between text-sm text-emerald-700 dark:text-emerald-400">
-                        <span>
-                          Diskon Global
-                          {diskonGlobalMode === 'persen' && diskonGlobalValue > 0
-                            ? ` (${diskonGlobalValue}%)`
-                            : ''}
-                          {diskonGlobalMode === 'persen' && totalDiskonItem > 0 && (
-                            <span className="ml-1 text-[11px] font-normal text-neutral-400 dark:text-neutral-500">
-                              (dari subtotal {formatCurrency(subtotalSebelumDiskon)})
-                            </span>
-                          )}
-                        </span>
-                        <span className="font-semibold tabular-nums">
-                          -{formatCurrency(diskonGlobalNominal)}
-                        </span>
-                      </div>
-                    )}
-                  </>
-                )}
-                <div className="flex items-baseline justify-between border-t border-neutral-200 pt-2 dark:border-neutral-700/60">
-                  <span className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
-                    Total Transaksi
-                  </span>
-                  <span className="text-brand-600 dark:text-brand-400 text-lg font-black tabular-nums">
-                    {formatCurrency(totalSistem)}
-                  </span>
-                </div>
-                {canViewHpp && totalPotonganRetur > 0 && (
-                  <>
-                    <div className="flex items-center justify-between text-sm text-sky-700 dark:text-sky-300">
-                      <span>Potongan Saldo Retur ({returnAllocationsPayload.length} dok)</span>
-                      <span className="font-bold tabular-nums">
-                        -{formatCurrency(totalPotonganRetur)}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between border-t border-dashed border-neutral-200 pt-2 dark:border-neutral-700/60">
-                      <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                        Total Bayar Bersih
-                      </span>
-                      <span className="text-lg font-black text-emerald-600 tabular-nums dark:text-emerald-400">
-                        {formatCurrency(totalBayarSistem)}
-                      </span>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Alert jika ada barang yang harganya naik */}
-              {itemsNaikCount > 0 && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-rose-200/80 bg-rose-50/70 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-                  <IconTrendingUp className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" size={16} stroke={2.5} />
-                  <div>
-                    <span className="font-bold">Perhatian Kenaikan Harga: </span>
-                    Terdapat <span className="font-black underline">{itemsNaikCount} barang</span> yang harga beli realnya naik dibanding harga beli terakhir di sistem.
-                  </div>
-                </div>
-              )}
-
-              {/* Alert jika ada selisih nota supplier */}
-              {totalSupplier > 0 && selisih !== 0 && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
-                  <IconAlertTriangle className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" size={16} />
-                  <div>
-                    <span className="font-bold">Perbedaan Total Nota: </span>
-                    {totalPotonganRetur > 0 && totalSupplier === totalSistem
-                      ? `Total Tagihan Supplier (${formatCurrency(totalSupplier)}) masih sama dengan Total Bruto sebelum dikurangi Potongan Retur (${formatCurrency(totalPotonganRetur)}). Seharusnya Total Tagihan Akhir adalah ${formatCurrency(totalBayarSistem)}.`
-                      : `Terdapat selisih ${formatCurrency(Math.abs(selisih))} antara Total Tagihan Supplier (${formatCurrency(totalSupplier)}) dan ${totalPotonganRetur > 0 ? 'Total Bayar Bersih' : 'Total Sistem'} (${formatCurrency(totalBayarSistem)}).`}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2.5 pt-2">
-                <Button
-                  variant="subtle"
-                  size="sm"
-                  className="whitespace-nowrap"
-                  onClick={() => setShowSaveConfirmDialog(false)}
-                  disabled={submitting}
-                >
-                  Periksa Kembali
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="whitespace-nowrap"
-                  onClick={handleConfirmSimpan}
-                  disabled={submitting}
-                  leftIcon={submitting ? undefined : <IconCheck size={16} />}
-                >
-                  {submitting ? 'Menyimpan...' : 'Simpan Transaksi'}
-                </Button>
-              </div>
-            </div>
-          </Modal>
-
-          <Modal
-            isOpen={showSuccessDialog}
-            onClose={() => setShowSuccessDialog(false)}
-            title="Pembelian Berhasil"
-            isBottomSheetOnMobile
-          >
-            <div className="p-6">
-              <p className="mb-6 text-neutral-600 dark:text-neutral-400">
-                Transaksi pembelian berhasil disimpan ke{' '}
-                <strong className="text-neutral-900 dark:text-white">
-                  {gudangList.find((g) => g.id === lastSavedPurchase?.gudangId)?.nama ||
-                    selectedGudangNama}
-                </strong>
-                . Anda dapat langsung mencetak label barcode atau mendistribusikan barang ke gudang lain.
-              </p>
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2.5">
-                <Button
-                  variant="subtle"
-                  size="sm"
-                  className="w-full whitespace-nowrap sm:w-auto"
-                  onClick={() => setShowSuccessDialog(false)}
-                >
-                  Nanti Saja
-                </Button>
-                {canTransferLastPurchase && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="w-full whitespace-nowrap sm:w-auto"
-                    leftIcon={<IconTruckDelivery size={16} />}
-                    disabled={preparingTransfer}
-                    onClick={handleClickTransferAfterPurchase}
-                  >
-                    {preparingTransfer ? 'Menyiapkan...' : 'Transfer ke Gudang Lain'}
-                  </Button>
-                )}
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="w-full whitespace-nowrap sm:w-auto"
-                  leftIcon={<IconPrinter size={16} />}
-                  onClick={() => {
-                    resetBulkPrint();
-                    lastPurchaseItems.forEach((item) => {
-                      if (item.qty > 0) {
-                        addBulkPrintItem(
-                          {
-                            id: item.id,
-                            kode_barcode: item.kode_barcode || item.barcode,
-                            barcode: item.barcode || item.kode_barcode,
-                            nama_barang: item.nama_barang,
-                            harga_jual: item.harga_jual,
-                            harga_beli_terakhir: item.harga_beli_terakhir ?? item.harga_beli ?? 0,
-                            diskon: 0,
-                            stok: item.stok ?? null,
-                            minimum_stock: item.minimum_stock ?? null,
-                            kategori: item.kategori ?? null,
-                          },
-                          item.qty,
-                        );
-                      }
-                    });
-                    router.push('/bulk-print');
-                  }}
-                >
-                  Cetak Label Sekarang
-                </Button>
-              </div>
-            </div>
-          </Modal>
-
-          <ConfirmDialog
-            isOpen={showTransferOverwriteConfirm}
-            title="Timpa Draft Transfer?"
-            message={`Keranjang transfer stok saat ini masih berisi ${useTransferStore.getState().items.length} barang. Timpa daftar tersebut dengan barang dari transaksi pembelian ini?`}
-            confirmLabel="Ya, Timpa"
-            cancelLabel="Batal"
-            isLoading={preparingTransfer}
-            onConfirm={() => void executeTransferFromLastPurchase()}
-            onCancel={() => setShowTransferOverwriteConfirm(false)}
+            editId={editId}
+            selectedGudangNama={selectedGudangNama}
+            supplier={supplier}
+            nomorNota={nomorNota}
+            tanggal={tanggal}
+            items={items}
+            canViewHpp={canViewHpp}
+            totalBruto={totalBruto}
+            totalDiskonItem={totalDiskonItem}
+            diskonGlobalNominal={diskonGlobalNominal}
+            diskonGlobalMode={diskonGlobalMode}
+            diskonGlobalValue={diskonGlobalValue}
+            subtotalSebelumDiskon={subtotalSebelumDiskon}
+            totalSistem={totalSistem}
+            totalPotonganRetur={totalPotonganRetur}
+            returnAllocationsCount={returnAllocationsPayload.length}
+            totalBayarSistem={totalBayarSistem}
+            itemsNaikCount={itemsNaikCount}
+            totalSupplier={totalSupplier}
+            selisih={selisih}
+            submitting={submitting}
+            onConfirm={handleConfirmSimpan}
           />
 
-          <ConfirmDialog
-            isOpen={showResetConfirm}
-            title="Konfirmasi Reset"
-            message="Apakah Anda yakin ingin mengosongkan daftar pembelian? Semua item yang telah dimasukkan akan dihapus."
-            confirmLabel="Ya, Reset"
-            cancelLabel="Batal"
-            onConfirm={() => {
+          <PurchaseSuccessModal
+            isOpen={showSuccessDialog}
+            onClose={() => setShowSuccessDialog(false)}
+            gudangNama={
+              gudangList.find((g) => g.id === lastSavedPurchase?.gudangId)?.nama ||
+              selectedGudangNama
+            }
+            canTransferLastPurchase={canTransferLastPurchase}
+            preparingTransfer={preparingTransfer}
+            onTransfer={handleClickTransferAfterPurchase}
+            onPrintLabels={() => {
+              resetBulkPrint();
+              lastPurchaseItems.forEach((item) => {
+                if (item.qty > 0) {
+                  addBulkPrintItem(
+                    {
+                      id: item.id,
+                      kode_barcode: item.kode_barcode || item.barcode,
+                      barcode: item.barcode || item.kode_barcode,
+                      nama_barang: item.nama_barang,
+                      harga_jual: item.harga_jual,
+                      harga_beli_terakhir: item.harga_beli_terakhir ?? item.harga_beli ?? 0,
+                      diskon: 0,
+                      stok: item.stok ?? null,
+                      minimum_stock: item.minimum_stock ?? null,
+                      kategori: item.kategori ?? null,
+                    },
+                    item.qty,
+                  );
+                }
+              });
+              router.push('/bulk-print');
+            }}
+          />
+
+          <PurchaseConfirmDialogs
+            showTransferOverwriteConfirm={showTransferOverwriteConfirm}
+            transferCartCount={useTransferStore.getState().items.length}
+            preparingTransfer={preparingTransfer}
+            onConfirmTransferOverwrite={() => void executeTransferFromLastPurchase()}
+            onCancelTransferOverwrite={() => setShowTransferOverwriteConfirm(false)}
+            showResetConfirm={showResetConfirm}
+            onConfirmReset={() => {
               reset();
               setSelectedLineIds(new Set());
               setSelectedReturnIds([]);
@@ -1664,46 +1413,18 @@ function PembelianPageContent() {
               setShowResetConfirm(false);
               setIsBottomSheetOpen(false);
             }}
-            onCancel={() => setShowResetConfirm(false)}
-            danger={true}
-          />
-
-          <ConfirmDialog
-            isOpen={pendingRemoveItem !== null}
-            title="Hapus Barang?"
-            message={`Apakah Anda yakin ingin menghapus "${pendingRemoveItem?.nama_barang ?? ''}" dari keranjang pembelian?`}
-            confirmLabel="Ya, Hapus"
-            cancelLabel="Batal"
-            onConfirm={handleConfirmRemoveItem}
-            onCancel={() => setPendingRemoveItem(null)}
-            danger={true}
-          />
-
-          <ConfirmDialog
-            isOpen={showBulkRemoveConfirm}
-            title="Hapus Barang Terpilih"
-            message={
-              singleBulkRemoveItem
-                ? `Apakah Anda yakin ingin menghapus "${singleBulkRemoveItem.nama_barang}" dari keranjang pembelian?`
-                : `Apakah Anda yakin ingin menghapus ${selectedLineIds.size} barang terpilih dari keranjang pembelian?`
-            }
-            confirmLabel={
-              selectedLineIds.size === 1 ? 'Ya, Hapus' : `Ya, Hapus (${selectedLineIds.size})`
-            }
-            cancelLabel="Batal"
-            onConfirm={executeBulkRemove}
-            onCancel={() => setShowBulkRemoveConfirm(false)}
-            danger={true}
-          />
-
-          <ConfirmDialog
-            isOpen={!!confirmDiscontinuedItem}
-            title="Aktifkan Barang"
-            message={`Barang "${confirmDiscontinuedItem?.nama_barang}" saat ini berstatus Discontinue. Yakin ingin menambahkannya ke daftar pembelian? (Status barang akan otomatis kembali aktif).`}
-            confirmLabel="Ya, Aktifkan"
-            cancelLabel="Batal"
-            onConfirm={handleConfirmDiscontinued}
-            onCancel={() => {
+            onCancelReset={() => setShowResetConfirm(false)}
+            pendingRemoveItemName={pendingRemoveItem?.nama_barang ?? null}
+            onConfirmRemoveItem={handleConfirmRemoveItem}
+            onCancelRemoveItem={() => setPendingRemoveItem(null)}
+            showBulkRemoveConfirm={showBulkRemoveConfirm}
+            singleBulkRemoveItemName={singleBulkRemoveItem?.nama_barang ?? null}
+            selectedLineCount={selectedLineIds.size}
+            onConfirmBulkRemove={executeBulkRemove}
+            onCancelBulkRemove={() => setShowBulkRemoveConfirm(false)}
+            confirmDiscontinuedItemName={confirmDiscontinuedItem?.nama_barang ?? null}
+            onConfirmDiscontinued={handleConfirmDiscontinued}
+            onCancelDiscontinued={() => {
               setConfirmDiscontinuedItem(null);
               focusInput();
             }}
@@ -1719,5 +1440,545 @@ export default function PembelianPage() {
     <Suspense fallback={<PageLoadingSpinner />}>
       <PembelianPageContent />
     </Suspense>
+  );
+}
+
+interface SavePurchaseConfirmModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  editId: string | null;
+  selectedGudangNama: string;
+  supplier: string;
+  nomorNota: string;
+  tanggal: string;
+  items: Array<{ qty?: number }>;
+  canViewHpp: boolean;
+  totalBruto: number;
+  totalDiskonItem: number;
+  diskonGlobalNominal: number;
+  diskonGlobalMode: 'rp' | 'persen';
+  diskonGlobalValue: number;
+  subtotalSebelumDiskon: number;
+  totalSistem: number;
+  totalPotonganRetur: number;
+  returnAllocationsCount: number;
+  totalBayarSistem: number;
+  itemsNaikCount: number;
+  totalSupplier: number;
+  selisih: number;
+  submitting: boolean;
+  onConfirm: () => void;
+}
+
+function SavePurchaseConfirmModal({
+  isOpen,
+  onClose,
+  editId,
+  selectedGudangNama,
+  supplier,
+  nomorNota,
+  tanggal,
+  items,
+  canViewHpp,
+  totalBruto,
+  totalDiskonItem,
+  diskonGlobalNominal,
+  diskonGlobalMode,
+  diskonGlobalValue,
+  subtotalSebelumDiskon,
+  totalSistem,
+  totalPotonganRetur,
+  returnAllocationsCount,
+  totalBayarSistem,
+  itemsNaikCount,
+  totalSupplier,
+  selisih,
+  submitting,
+  onConfirm,
+}: SavePurchaseConfirmModalProps) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={editId ? 'Konfirmasi Simpan Revisi' : 'Konfirmasi Simpan Pembelian'}
+      size="md"
+      isBottomSheetOnMobile
+      nested
+    >
+      <div className="space-y-4 p-5">
+        <p className="text-sm text-neutral-600 dark:text-neutral-300">
+          Pastikan ringkasan transaksi pembelian berikut sudah sesuai sebelum disimpan ke sistem:
+        </p>
+
+        <div className="space-y-2.5 rounded-2xl border border-neutral-200/80 bg-neutral-50/70 p-4 dark:border-neutral-800/80 dark:bg-neutral-900/50">
+          <div className="flex justify-between text-sm">
+            <span className="text-neutral-500 dark:text-neutral-400">Gudang Masuk</span>
+            <span className="inline-flex items-center gap-1 font-semibold text-neutral-900 dark:text-white">
+              <IconBuildingWarehouse size={14} className="text-brand-600 dark:text-brand-400" />
+              {selectedGudangNama}
+            </span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-neutral-500 dark:text-neutral-400">Supplier</span>
+            <span className="font-semibold text-neutral-900 dark:text-white">
+              {supplier || 'Tanpa Supplier (Umum)'}
+            </span>
+          </div>
+          {nomorNota && (
+            <div className="flex justify-between text-sm">
+              <span className="text-neutral-500 dark:text-neutral-400">Nomor Nota</span>
+              <span className="font-mono font-medium text-neutral-900 dark:text-white">
+                {nomorNota}
+              </span>
+            </div>
+          )}
+          <div className="flex justify-between text-sm">
+            <span className="text-neutral-500 dark:text-neutral-400">Tanggal</span>
+            <span className="font-medium text-neutral-900 dark:text-white">{tanggal}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-neutral-500 dark:text-neutral-400">Jumlah Macam Barang</span>
+            <span className="font-semibold text-neutral-900 dark:text-white">
+              {items.length} macam
+            </span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-neutral-500 dark:text-neutral-400">Total Qty Fisik</span>
+            <span className="font-semibold text-neutral-900 dark:text-white">
+              {items.reduce((acc, it) => acc + (it.qty || 0), 0)} unit
+            </span>
+          </div>
+          {canViewHpp && (totalDiskonItem > 0 || diskonGlobalNominal > 0) && (
+            <>
+              <div className="flex justify-between border-t border-neutral-200 pt-2 text-sm dark:border-neutral-700/60">
+                <span className="text-neutral-500 dark:text-neutral-400">Total Sebelum Diskon</span>
+                <span className="font-semibold text-neutral-900 tabular-nums dark:text-white">
+                  {formatCurrency(totalBruto)}
+                </span>
+              </div>
+              {totalDiskonItem > 0 && (
+                <div className="flex justify-between text-xs text-emerald-700 dark:text-emerald-400">
+                  <span>Diskon Item</span>
+                  <span className="font-semibold tabular-nums">
+                    -{formatCurrency(totalDiskonItem)}
+                  </span>
+                </div>
+              )}
+              {diskonGlobalNominal > 0 && (
+                <div className="flex justify-between text-sm text-emerald-700 dark:text-emerald-400">
+                  <span>
+                    Diskon Global
+                    {diskonGlobalMode === 'persen' && diskonGlobalValue > 0
+                      ? ` (${diskonGlobalValue}%)`
+                      : ''}
+                    {diskonGlobalMode === 'persen' && totalDiskonItem > 0 && (
+                      <span className="ml-1 text-[11px] font-normal text-neutral-400 dark:text-neutral-500">
+                        (dari subtotal {formatCurrency(subtotalSebelumDiskon)})
+                      </span>
+                    )}
+                  </span>
+                  <span className="font-semibold tabular-nums">
+                    -{formatCurrency(diskonGlobalNominal)}
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+          <div className="flex items-baseline justify-between border-t border-neutral-200 pt-2 dark:border-neutral-700/60">
+            <span className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
+              Total Transaksi
+            </span>
+            <span className="text-brand-600 dark:text-brand-400 text-lg font-black tabular-nums">
+              {formatCurrency(totalSistem)}
+            </span>
+          </div>
+          {canViewHpp && totalPotonganRetur > 0 && (
+            <>
+              <div className="flex items-center justify-between text-sm text-sky-700 dark:text-sky-300">
+                <span>Potongan Saldo Retur ({returnAllocationsCount} dok)</span>
+                <span className="font-bold tabular-nums">
+                  -{formatCurrency(totalPotonganRetur)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between border-t border-dashed border-neutral-200 pt-2 dark:border-neutral-700/60">
+                <span className="text-sm font-bold text-neutral-900 dark:text-white">
+                  Total Bayar Bersih
+                </span>
+                <span className="text-lg font-black text-emerald-600 tabular-nums dark:text-emerald-400">
+                  {formatCurrency(totalBayarSistem)}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+
+        {itemsNaikCount > 0 && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-rose-200/80 bg-rose-50/70 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+            <IconTrendingUp
+              className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400"
+              size={16}
+              stroke={2.5}
+            />
+            <div>
+              <span className="font-bold">Perhatian Kenaikan Harga: </span>
+              Terdapat <span className="font-black underline">{itemsNaikCount} barang</span> yang
+              harga beli realnya naik dibanding harga beli terakhir di sistem.
+            </div>
+          </div>
+        )}
+
+        {totalSupplier > 0 && selisih !== 0 && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
+            <IconAlertTriangle
+              className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
+              size={16}
+            />
+            <div>
+              <span className="font-bold">Perbedaan Total Nota: </span>
+              {totalPotonganRetur > 0 && totalSupplier === totalSistem
+                ? `Total Tagihan Supplier (${formatCurrency(totalSupplier)}) masih sama dengan Total Bruto sebelum dikurangi Potongan Retur (${formatCurrency(totalPotonganRetur)}). Seharusnya Total Tagihan Akhir adalah ${formatCurrency(totalBayarSistem)}.`
+                : `Terdapat selisih ${formatCurrency(Math.abs(selisih))} antara Total Tagihan Supplier (${formatCurrency(totalSupplier)}) dan ${totalPotonganRetur > 0 ? 'Total Bayar Bersih' : 'Total Sistem'} (${formatCurrency(totalBayarSistem)}).`}
+            </div>
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2.5 pt-2">
+          <Button
+            variant="subtle"
+            size="sm"
+            className="whitespace-nowrap"
+            onClick={onClose}
+            disabled={submitting}
+          >
+            Periksa Kembali
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            className="whitespace-nowrap"
+            onClick={onConfirm}
+            disabled={submitting}
+            leftIcon={submitting ? undefined : <IconCheck size={16} />}
+          >
+            {submitting ? 'Menyimpan...' : 'Simpan Transaksi'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+interface PurchaseSuccessModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  gudangNama: string;
+  canTransferLastPurchase: boolean;
+  preparingTransfer: boolean;
+  onTransfer: () => void;
+  onPrintLabels: () => void;
+}
+
+function PurchaseSuccessModal({
+  isOpen,
+  onClose,
+  gudangNama,
+  canTransferLastPurchase,
+  preparingTransfer,
+  onTransfer,
+  onPrintLabels,
+}: PurchaseSuccessModalProps) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Pembelian Berhasil"
+      isBottomSheetOnMobile
+    >
+      <div className="p-6">
+        <p className="mb-6 text-neutral-600 dark:text-neutral-400">
+          Transaksi pembelian berhasil disimpan ke{' '}
+          <strong className="text-neutral-900 dark:text-white">{gudangNama}</strong>. Anda dapat
+          langsung mencetak label barcode atau mendistribusikan barang ke gudang lain.
+        </p>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2.5">
+          <Button
+            variant="subtle"
+            size="sm"
+            className="w-full whitespace-nowrap sm:w-auto"
+            onClick={onClose}
+          >
+            Nanti Saja
+          </Button>
+          {canTransferLastPurchase && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full whitespace-nowrap sm:w-auto"
+              leftIcon={<IconTruckDelivery size={16} />}
+              disabled={preparingTransfer}
+              onClick={onTransfer}
+            >
+              {preparingTransfer ? 'Menyiapkan...' : 'Transfer ke Gudang Lain'}
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            className="w-full whitespace-nowrap sm:w-auto"
+            leftIcon={<IconPrinter size={16} />}
+            onClick={onPrintLabels}
+          >
+            Cetak Label Sekarang
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+interface PurchaseImportWizardsProps {
+  showImportWizard: boolean;
+  initialImportFile: File | null;
+  showOcrWizard: boolean;
+  initialOcrFiles: File[];
+  isRevisionMode: boolean;
+  tanggal: string;
+  nomorNota: string;
+  selectedSupplierId: string | null;
+  diskonGlobalMode: 'rp' | 'persen';
+  diskonGlobalValue: number;
+  totalSupplier: number;
+  selectableSuppliers: Array<{ id: string; nama: string; kontak?: string | null }>;
+  addItem: (item: any, qty: number) => void;
+  setTanggal: (val: string) => void;
+  setNomorNota: (val: string) => void;
+  handleSelectSupplierChange: (id: string | null) => void;
+  setSupplier: (nama: string) => void;
+  setDiskonGlobal: (val: number, mode: 'rp' | 'persen') => void;
+  setTotalSupplier: (val: number) => void;
+  onCloseCsv: () => void;
+  onCloseOcr: () => void;
+}
+
+function PurchaseImportWizards({
+  showImportWizard,
+  initialImportFile,
+  showOcrWizard,
+  initialOcrFiles,
+  isRevisionMode,
+  tanggal,
+  nomorNota,
+  selectedSupplierId,
+  diskonGlobalMode,
+  diskonGlobalValue,
+  totalSupplier,
+  selectableSuppliers,
+  addItem,
+  setTanggal,
+  setNomorNota,
+  handleSelectSupplierChange,
+  setSupplier,
+  setDiskonGlobal,
+  setTotalSupplier,
+  onCloseCsv,
+  onCloseOcr,
+}: PurchaseImportWizardsProps) {
+  return (
+    <>
+      <ImportCSVWizard
+        open={showImportWizard}
+        initialFile={initialImportFile}
+        onClose={onCloseCsv}
+        onComplete={(
+          importedItems: {
+            item: import('@/types/inventory').InventoryItem;
+            qty: number;
+            harga_beli: number;
+          }[],
+        ) => {
+          importedItems.forEach(({ item, qty, harga_beli }) => {
+            addItem(
+              {
+                ...item,
+                barcode: item.kode_barcode || item.barcode,
+                harga_beli: harga_beli || item.harga_beli_terakhir || 0,
+                harga_beli_terakhir: item.harga_beli_terakhir || 0,
+                diskon: 0,
+                diskon_persen: 0,
+                diskon_mode: 'rp',
+              },
+              qty,
+            );
+          });
+          onCloseCsv();
+          toast.success(`${importedItems.length} macam barang berhasil diimpor`);
+        }}
+      />
+
+      <ImportOCRWizard
+        open={showOcrWizard}
+        initialFiles={initialOcrFiles}
+        lockTanggal={isRevisionMode}
+        currentHeader={{
+          tanggal,
+          nomorNota,
+          supplierId: selectedSupplierId,
+          diskonGlobalMode,
+          diskonGlobalValue,
+          totalSupplier,
+        }}
+        suppliers={selectableSuppliers}
+        onClose={onCloseOcr}
+        onComplete={({
+          items: importedItems,
+          headerUpdates,
+        }: {
+          items: OcrImportedItem[];
+          headerUpdates: OcrHeaderUpdates;
+        }) => {
+          importedItems.forEach(({ item, qty, harga_beli, diskon_mode, diskon_value }) => {
+            addItem(
+              {
+                ...item,
+                barcode: item.kode_barcode || item.barcode,
+                harga_beli: harga_beli || item.harga_beli_terakhir || 0,
+                harga_beli_terakhir: item.harga_beli_terakhir || 0,
+                diskon: diskon_mode === 'rp' ? diskon_value : 0,
+                diskon_persen: diskon_mode === 'persen' ? diskon_value : 0,
+                diskon_mode,
+              },
+              qty,
+            );
+          });
+
+          if (!isRevisionMode && headerUpdates.tanggal) setTanggal(headerUpdates.tanggal);
+          if (headerUpdates.nomorNota !== undefined) setNomorNota(headerUpdates.nomorNota);
+          if (headerUpdates.supplierId) {
+            handleSelectSupplierChange(headerUpdates.supplierId);
+            if (headerUpdates.supplierNama) setSupplier(headerUpdates.supplierNama);
+          }
+          if (
+            headerUpdates.diskonGlobalMode !== undefined &&
+            headerUpdates.diskonGlobalValue !== undefined
+          ) {
+            setDiskonGlobal(headerUpdates.diskonGlobalValue, headerUpdates.diskonGlobalMode);
+          }
+          if (headerUpdates.totalSupplier !== undefined) {
+            setTotalSupplier(headerUpdates.totalSupplier);
+          }
+
+          onCloseOcr();
+          toast.success(`${importedItems.length} macam barang dari scan nota ditambahkan`);
+        }}
+      />
+    </>
+  );
+}
+
+interface PurchaseConfirmDialogsProps {
+  showTransferOverwriteConfirm: boolean;
+  transferCartCount: number;
+  preparingTransfer: boolean;
+  onConfirmTransferOverwrite: () => void;
+  onCancelTransferOverwrite: () => void;
+  showResetConfirm: boolean;
+  onConfirmReset: () => void;
+  onCancelReset: () => void;
+  pendingRemoveItemName: string | null;
+  onConfirmRemoveItem: () => void;
+  onCancelRemoveItem: () => void;
+  showBulkRemoveConfirm: boolean;
+  singleBulkRemoveItemName: string | null;
+  selectedLineCount: number;
+  onConfirmBulkRemove: () => void;
+  onCancelBulkRemove: () => void;
+  confirmDiscontinuedItemName: string | null;
+  onConfirmDiscontinued: () => void;
+  onCancelDiscontinued: () => void;
+}
+
+function PurchaseConfirmDialogs({
+  showTransferOverwriteConfirm,
+  transferCartCount,
+  preparingTransfer,
+  onConfirmTransferOverwrite,
+  onCancelTransferOverwrite,
+  showResetConfirm,
+  onConfirmReset,
+  onCancelReset,
+  pendingRemoveItemName,
+  onConfirmRemoveItem,
+  onCancelRemoveItem,
+  showBulkRemoveConfirm,
+  singleBulkRemoveItemName,
+  selectedLineCount,
+  onConfirmBulkRemove,
+  onCancelBulkRemove,
+  confirmDiscontinuedItemName,
+  onConfirmDiscontinued,
+  onCancelDiscontinued,
+}: PurchaseConfirmDialogsProps) {
+  return (
+    <>
+      <ConfirmDialog
+        isOpen={showTransferOverwriteConfirm}
+        title="Timpa Draft Transfer?"
+        message={`Keranjang transfer stok saat ini masih berisi ${transferCartCount} barang. Timpa daftar tersebut dengan barang dari transaksi pembelian ini?`}
+        confirmLabel="Ya, Timpa"
+        cancelLabel="Batal"
+        isLoading={preparingTransfer}
+        onConfirm={onConfirmTransferOverwrite}
+        onCancel={onCancelTransferOverwrite}
+      />
+
+      <ConfirmDialog
+        isOpen={showResetConfirm}
+        title="Konfirmasi Reset"
+        message="Apakah Anda yakin ingin mengosongkan daftar pembelian? Semua item yang telah dimasukkan akan dihapus."
+        confirmLabel="Ya, Reset"
+        cancelLabel="Batal"
+        onConfirm={onConfirmReset}
+        onCancel={onCancelReset}
+        danger={true}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingRemoveItemName !== null}
+        title="Hapus Barang?"
+        message={`Apakah Anda yakin ingin menghapus "${pendingRemoveItemName ?? ''}" dari keranjang pembelian?`}
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        onConfirm={onConfirmRemoveItem}
+        onCancel={onCancelRemoveItem}
+        danger={true}
+      />
+
+      <ConfirmDialog
+        isOpen={showBulkRemoveConfirm}
+        title="Hapus Barang Terpilih"
+        message={
+          singleBulkRemoveItemName
+            ? `Apakah Anda yakin ingin menghapus "${singleBulkRemoveItemName}" dari keranjang pembelian?`
+            : `Apakah Anda yakin ingin menghapus ${selectedLineCount} barang terpilih dari keranjang pembelian?`
+        }
+        confirmLabel={
+          selectedLineCount === 1 ? 'Ya, Hapus' : `Ya, Hapus (${selectedLineCount})`
+        }
+        cancelLabel="Batal"
+        onConfirm={onConfirmBulkRemove}
+        onCancel={onCancelBulkRemove}
+        danger={true}
+      />
+
+      <ConfirmDialog
+        isOpen={!!confirmDiscontinuedItemName}
+        title="Aktifkan Barang"
+        message={`Barang "${confirmDiscontinuedItemName}" saat ini berstatus Discontinue. Yakin ingin menambahkannya ke daftar pembelian? (Status barang akan otomatis kembali aktif).`}
+        confirmLabel="Ya, Aktifkan"
+        cancelLabel="Batal"
+        onConfirm={onConfirmDiscontinued}
+        onCancel={onCancelDiscontinued}
+      />
+    </>
   );
 }

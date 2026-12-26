@@ -2,53 +2,35 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient, verifyAdmin } from '@/lib/api/auth-guard';
 import type { Database } from '@/types/supabase';
-
-const ALLOWED_ROLES = [
-  'admin',
-  'kepala_cabang',
-  'kepala_gudang',
-  'staff_gudang',
-  'kasir',
-  'finance',
-] as const;
+import { parseJsonBody, parseUuidParam, withApiErrorBoundary } from '../_shared';
+import {
+  ALLOWED_USER_ROLES,
+  defaultGudangIdSchema,
+  normalizeUsername,
+  userNamaSchema,
+} from './_shared';
 
 const updateUserSchema = z.object({
-  nama: z
-    .string()
-    .trim()
-    .min(1, { message: 'Nama wajib diisi' })
-    .max(120, { message: 'Nama terlalu panjang' }),
-  roles: z.array(z.enum(ALLOWED_ROLES)).min(1).optional(),
-  default_gudang_id: z
-    .union([z.uuid(), z.literal(''), z.null()])
-    .optional()
-    .transform((val) => (val === undefined ? undefined : val || null)),
+  nama: userNamaSchema,
+  roles: z.array(z.enum(ALLOWED_USER_ROLES)).min(1).optional(),
+  default_gudang_id: defaultGudangIdSchema,
   password: z.string().max(128).optional().nullable(),
   username: z.string().trim().max(50).optional().nullable(),
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { error: authError } = await verifyAdmin(request);
     if (authError) return authError;
 
-    const rawId = (await params).id;
-    const idParsed = z.uuid().safeParse(rawId);
-    if (!idParsed.success) {
-      return NextResponse.json({ error: 'User ID tidak valid' }, { status: 400 });
-    }
-    const userId = idParsed.data;
+    const idRes = await parseUuidParam(params, 'User ID');
+    if (idRes.error) return idRes.error;
+    const userId = idRes.data;
 
-    const rawBody = await request.json().catch(() => null);
-    const parsed = updateUserSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Payload tidak valid' },
-        { status: 400 },
-      );
-    }
+    const bodyRes = await parseJsonBody(request, updateUserSchema, 'Payload tidak valid');
+    if (bodyRes.error) return bodyRes.error;
 
-    const { nama, roles, default_gudang_id, password, username } = parsed.data;
+    const { nama, roles, default_gudang_id, password, username } = bodyRes.data;
 
     if (password && password.trim() !== '' && password.length < 8) {
       return NextResponse.json({ error: 'Password baru minimal 8 karakter' }, { status: 400 });
@@ -65,9 +47,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     if (username !== undefined) {
-      updatePayload.username = username
-        ? username.toLowerCase().replace(/[^a-z0-9_.]/g, '') || null
-        : null;
+      updatePayload.username = normalizeUsername(username);
     }
 
     const supabaseAdmin = createAdminClient();
@@ -95,23 +75,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     return NextResponse.json({ success: true, message: 'User berhasil diperbarui' });
-  } catch (err: unknown) {
-    console.error('Update user error:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  }, 'Update user error');
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { user, error: authError } = await verifyAdmin(request);
     if (authError || !user) return authError!;
 
-    const rawId = (await params).id;
-    const idParsed = z.uuid().safeParse(rawId);
-    if (!idParsed.success) {
-      return NextResponse.json({ error: 'User ID tidak valid' }, { status: 400 });
-    }
-    const userId = idParsed.data;
+    const idRes = await parseUuidParam(params, 'User ID');
+    if (idRes.error) return idRes.error;
+    const userId = idRes.data;
 
     if (userId === user.id) {
       return NextResponse.json(
@@ -131,8 +105,5 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     await supabaseAdmin.from('profiles').delete().eq('id', userId);
 
     return NextResponse.json({ success: true, message: 'User berhasil dihapus' });
-  } catch (err: unknown) {
-    console.error('Delete user error:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  }, 'Delete user error');
 }

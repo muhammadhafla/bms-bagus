@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient, verifyAdmin } from '@/lib/api/auth-guard';
+import { parseJsonBody, parseUuidParam, withApiErrorBoundary } from '../_shared';
 
 const resetPasswordSchema = z.object({
   password: z
@@ -10,29 +11,19 @@ const resetPasswordSchema = z.object({
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { error: authError } = await verifyAdmin(request);
     if (authError) return authError;
 
-    const rawId = (await params).id;
-    const idParsed = z.uuid().safeParse(rawId);
-    if (!idParsed.success) {
-      return NextResponse.json({ error: 'User ID tidak valid' }, { status: 400 });
-    }
-    const userId = idParsed.data;
+    const idRes = await parseUuidParam(params, 'User ID');
+    if (idRes.error) return idRes.error;
 
-    const rawBody = await request.json().catch(() => null);
-    const parsed = resetPasswordSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Payload tidak valid' },
-        { status: 400 },
-      );
-    }
+    const bodyRes = await parseJsonBody(request, resetPasswordSchema, 'Payload tidak valid');
+    if (bodyRes.error) return bodyRes.error;
 
     const supabaseAdmin = createAdminClient();
-    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-      password: parsed.data.password,
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(idRes.data, {
+      password: bodyRes.data.password,
     });
 
     if (updateError) {
@@ -41,8 +32,5 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     return NextResponse.json({ success: true, message: 'Password berhasil direset' });
-  } catch (err: unknown) {
-    console.error('Reset password error:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  }, 'Reset password error');
 }

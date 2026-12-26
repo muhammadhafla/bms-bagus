@@ -1,5 +1,5 @@
 import { supabase } from './client';
-import { safeQuery } from './utils';
+import { safeQuery, safeSupabaseMutation, safeSupabaseQuery } from './utils';
 import { validateSupplier } from '@/lib/validation';
 
 export interface Supplier {
@@ -29,9 +29,30 @@ export interface SupplierCanDeleteResult {
   return_count: number;
 }
 
+function validateAndBuildSupplierPayload(data: SupplierMutationInput, defaultActive?: boolean) {
+  const validation = validateSupplier(data);
+  if (!validation.success) {
+    return {
+      payload: null,
+      error: { message: validation.error.issues[0]?.message || 'Data supplier tidak valid' },
+    };
+  }
+  const { nama, kontak, alamat, is_active } = validation.data;
+  const resolvedActive = is_active !== undefined ? is_active : defaultActive;
+  return {
+    payload: {
+      nama,
+      ...(kontak !== undefined ? { kontak } : {}),
+      ...(alamat !== undefined ? { alamat } : {}),
+      ...(resolvedActive !== undefined ? { is_active: resolvedActive } : {}),
+    },
+    error: null,
+  };
+}
+
 export const supplierApi = {
   async getAll(options?: { activeOnly?: boolean }) {
-    return safeQuery<Supplier[]>(async () => {
+    return safeSupabaseQuery<Supplier[]>(() => {
       let query = supabase
         .from('supplier')
         .select('*')
@@ -42,39 +63,23 @@ export const supplierApi = {
         query = query.eq('is_active', true);
       }
 
-      const result = await query;
-      return { data: result.data, error: result.error as Error | null };
+      return query;
     });
   },
 
   async getByName(nama: string) {
-    return safeQuery<Supplier>(async () => {
-      const result = await supabase.from('supplier').select('*').eq('nama', nama).single();
-      return { data: result.data, error: result.error as Error | null };
-    });
+    return safeSupabaseQuery<Supplier>(() =>
+      supabase.from('supplier').select('*').eq('nama', nama).single(),
+    );
   },
 
   async create(data: SupplierMutationInput) {
-    const validation = validateSupplier(data);
-    if (!validation.success) {
-      return {
-        data: null,
-        error: { message: validation.error.issues[0]?.message || 'Data supplier tidak valid' },
-      };
+    const { payload, error } = validateAndBuildSupplierPayload(data, true);
+    if (error || !payload) {
+      return { data: null, error };
     }
-    const { nama, kontak, alamat, is_active } = validation.data;
-    const payload = {
-      nama,
-      ...(kontak !== undefined ? { kontak } : {}),
-      ...(alamat !== undefined ? { alamat } : {}),
-      is_active: is_active ?? true,
-    };
-    return safeQuery<Supplier>(
-      async () => {
-        const result = await supabase.from('supplier').insert(payload).select().single();
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<Supplier>(() =>
+      supabase.from('supplier').insert(payload).select().single(),
     );
   },
 
@@ -87,57 +92,25 @@ export const supplierApi = {
   },
 
   async update(id: string, data: SupplierMutationInput) {
-    const validation = validateSupplier(data);
-    if (!validation.success) {
-      return {
-        data: null,
-        error: { message: validation.error.issues[0]?.message || 'Data supplier tidak valid' },
-      };
+    const { payload, error } = validateAndBuildSupplierPayload(data);
+    if (error || !payload) {
+      return { data: null, error };
     }
-    const { nama, kontak, alamat, is_active } = validation.data;
-    const payload = {
-      nama,
-      ...(kontak !== undefined ? { kontak } : {}),
-      ...(alamat !== undefined ? { alamat } : {}),
-      ...(is_active !== undefined ? { is_active } : {}),
-    };
-    return safeQuery<Supplier>(
-      async () => {
-        const result = await supabase
-          .from('supplier')
-          .update(payload)
-          .eq('id', id)
-          .select()
-          .single();
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<Supplier>(() =>
+      supabase.from('supplier').update(payload).eq('id', id).select().single(),
     );
   },
 
   async setActive(id: string, is_active: boolean) {
-    return safeQuery<Supplier>(
-      async () => {
-        const result = await supabase
-          .from('supplier')
-          .update({ is_active })
-          .eq('id', id)
-          .select()
-          .single();
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<Supplier>(() =>
+      supabase.from('supplier').update({ is_active }).eq('id', id).select().single(),
     );
   },
 
   async checkCanDelete(id: string) {
-    return safeQuery<SupplierCanDeleteResult>(async () => {
-      const result = await supabase.rpc('check_supplier_can_delete', { p_id: id });
-      return {
-        data: result.data as unknown as SupplierCanDeleteResult | null,
-        error: result.error as Error | null,
-      };
-    });
+    return safeSupabaseQuery<SupplierCanDeleteResult>(() =>
+      supabase.rpc('check_supplier_can_delete', { p_id: id }),
+    );
   },
 
   async delete(id: string) {

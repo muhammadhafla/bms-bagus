@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient, verifyAdmin } from '@/lib/api/auth-guard';
-
-const ALLOWED_ROLES = [
-  'admin',
-  'kepala_cabang',
-  'kepala_gudang',
-  'staff_gudang',
-  'kasir',
-  'finance',
-] as const;
+import { parseJsonBody, withApiErrorBoundary } from '../_shared';
+import {
+  ALLOWED_USER_ROLES,
+  defaultGudangIdSchema,
+  normalizeUsername,
+  userNamaSchema,
+} from './_shared';
 
 const createUserSchema = z.object({
   email: z.email({ message: 'Format email tidak valid' }),
@@ -17,34 +15,21 @@ const createUserSchema = z.object({
     .string()
     .min(8, { message: 'Password minimal 8 karakter' })
     .max(128, { message: 'Password maksimal 128 karakter' }),
-  nama: z
-    .string()
-    .trim()
-    .min(1, { message: 'Nama wajib diisi' })
-    .max(120, { message: 'Nama terlalu panjang' }),
+  nama: userNamaSchema,
   username: z.string().trim().max(50).nullable().optional(),
-  roles: z.array(z.enum(ALLOWED_ROLES)).min(1).optional(),
-  default_gudang_id: z
-    .union([z.uuid(), z.literal(''), z.null()])
-    .optional()
-    .transform((val) => (val ? val : null)),
+  roles: z.array(z.enum(ALLOWED_USER_ROLES)).min(1).optional(),
+  default_gudang_id: defaultGudangIdSchema,
 });
 
 export async function POST(request: Request) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { error: authError } = await verifyAdmin(request);
     if (authError) return authError;
 
-    const rawBody = await request.json().catch(() => null);
-    const parsed = createUserSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Payload tidak valid' },
-        { status: 400 },
-      );
-    }
+    const bodyRes = await parseJsonBody(request, createUserSchema, 'Payload tidak valid');
+    if (bodyRes.error) return bodyRes.error;
 
-    const { email, password, nama, username, roles, default_gudang_id } = parsed.data;
+    const { email, password, nama, username, roles, default_gudang_id } = bodyRes.data;
     const assignedRoles: string[] = roles && roles.length > 0 ? roles : ['kasir', 'staff_gudang'];
 
     const requiresBranch =
@@ -56,9 +41,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const normalizedUsername = username
-      ? username.toLowerCase().replace(/[^a-z0-9_.]/g, '') || null
-      : null;
+    const normalizedUsername = normalizeUsername(username);
 
     const supabaseAdmin = createAdminClient();
 
@@ -115,8 +98,5 @@ export async function POST(request: Request) {
       success: true,
       user: { id: newUser.user.id, email: newUser.user.email },
     });
-  } catch (err: unknown) {
-    console.error('Create user error:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  }, 'Create user error');
 }

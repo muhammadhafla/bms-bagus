@@ -500,184 +500,31 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
           )}
 
           {/* Desktop Floating Popover */}
-          {isOpen &&
-            isDesktop &&
-            (() => {
-              const popoverContent = (
-                <div
-                  ref={popoverRef}
-                  onKeyDown={handleMenuKeyDown}
-                  style={
-                    usePortal && portalCoords
-                      ? {
-                          position: 'fixed',
-                          top: portalCoords.top,
-                          left: portalCoords.left,
-                          width: portalCoords.width,
-                          transform: portalCoords.openUp ? 'translateY(-100%)' : undefined,
-                        }
-                      : undefined
-                  }
-                  className={
-                    usePortal
-                      ? 'animate-fade-in-up z-[140] min-w-[220px] rounded-2xl border border-neutral-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:border-neutral-800/90 dark:bg-neutral-900/95'
-                      : 'animate-fade-in-up absolute left-0 top-full z-[120] mt-1.5 w-full min-w-[220px] rounded-2xl border border-neutral-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:border-neutral-800/90 dark:bg-neutral-900/95'
-                  }
-                >
-              {/* Optional Search Bar */}
-              {showSearch && (
-                <div className="p-1 pb-1.5 border-b border-neutral-100 dark:border-neutral-800/80 mb-1">
-                  <div className="relative flex items-center">
-                    <IconSearch
-                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
-                      size={16}
-                    />
-                    <input
-                      ref={searchInputRef}
-                      type="text"
-                      value={search}
-                      onChange={(e) => {
-                        const nextSearch = e.target.value;
-                        setSearch(nextSearch);
-                        if (nextSearch.trim()) {
-                          setHighlightedIndex(0);
-                        } else {
-                          const selectedIdx = value
-                            ? cleanOptions.findIndex((opt) => String(opt.value) === String(value))
-                            : -1;
-                          setHighlightedIndex(selectedIdx);
-                        }
-                      }}
-                      placeholder={searchPlaceholder}
-                      aria-label={searchPlaceholder}
-                      aria-activedescendant={
-                        isOpen &&
-                        isDesktop &&
-                        highlightedIndex >= 0 &&
-                        highlightedIndex < filteredOptions.length
-                          ? `${inputId}-option-${highlightedIndex}`
-                          : undefined
-                      }
-                      className="w-full rounded-xl bg-neutral-100/80 py-2 pl-9 pr-8 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-white focus:ring-2 focus:ring-brand-500 dark:bg-neutral-800/70 dark:text-neutral-100 dark:focus:bg-neutral-950"
-                    />
-                    {search && (
-                      <button
-                        type="button"
-                        aria-label="Hapus pencarian"
-                        onClick={() => {
-                          setSearch('');
-                          const selectedIdx = value
-                            ? cleanOptions.findIndex((opt) => String(opt.value) === String(value))
-                            : -1;
-                          setHighlightedIndex(selectedIdx);
-                          searchInputRef.current?.focus();
-                        }}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded dark:hover:text-neutral-200"
-                      >
-                        <IconX size={14} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Options List */}
-              <div
-                id={`${inputId}-listbox`}
-                ref={listRef}
-                role="listbox"
-                aria-labelledby={label ? `${inputId}-label` : undefined}
-                className="max-h-60 overflow-y-auto space-y-0.5 overscroll-contain"
-              >
-                {/* Reset / Empty Option (if available or optional without search) */}
-                {(!required || emptyOption) && !search && (
-                  <button
-                    id={`${inputId}-option-empty`}
-                    type="button"
-                    role="option"
-                    aria-selected={!value}
-                    onClick={() => handleSelect('')}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs sm:text-sm transition-colors ${
-                      !value
-                        ? 'bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
-                        : 'text-neutral-500 hover:bg-neutral-100/70 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800/50 dark:hover:text-neutral-200'
-                    }`}
-                  >
-                    <span className="truncate italic">
-                      {emptyOption?.label || `Tanpa ${label || 'Pilihan'}`}
-                    </span>
-                    {!value && <IconCheck className="h-4 w-4 text-brand-600 dark:text-brand-400" />}
-                  </button>
-                )}
-
-                {/* Filtered Non-Empty Options */}
-                {filteredOptions.length > 0 ? (
-                  filteredOptions.map((opt, index) => {
-                    const isSelected = String(value) === String(opt.value);
-                    const isHighlighted = highlightedIndex === index;
-
-                    return (
-                      <button
-                        key={opt.value}
-                        id={`${inputId}-option-${index}`}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        disabled={opt.disabled}
-                        onClick={() => handleSelect(opt.value)}
-                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs sm:text-sm transition-all ${
-                          opt.disabled
-                            ? 'cursor-not-allowed opacity-40'
-                            : isSelected
-                            ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-950/50 dark:text-brand-300'
-                            : isHighlighted
-                            ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
-                            : 'text-neutral-700 hover:bg-neutral-100/80 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100'
-                        }`}
-                      >
-                        <div className="flex flex-1 items-center gap-2.5 overflow-hidden">
-                          {opt.icon && (
-                            <span className="shrink-0 text-neutral-400 dark:text-neutral-500">
-                              {opt.icon}
-                            </span>
-                          )}
-                          <div className="flex flex-col overflow-hidden">
-                            <span className="truncate">{opt.label}</span>
-                            {opt.sublabel && (
-                              <span className="truncate text-[11px] font-normal text-neutral-400 dark:text-neutral-500">
-                                {opt.sublabel}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0 ml-2">
-                          {opt.badge && (
-                            <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                              {opt.badge}
-                            </span>
-                          )}
-                          {isSelected && (
-                            <IconCheck className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })
-                ) : (
-                  <div className="py-6 px-3 text-center text-xs text-neutral-400 dark:text-neutral-500">
-                    {emptyMessage}
-                  </div>
-                )}
-              </div>
-            </div>
-              );
-
-              if (usePortal && typeof document !== 'undefined') {
-                return createPortal(popoverContent, document.body);
-              }
-              return popoverContent;
-            })()}
+          {isOpen && isDesktop && (
+            <SelectDesktopPopover
+              popoverRef={popoverRef}
+              searchInputRef={searchInputRef}
+              listRef={listRef}
+              inputId={inputId}
+              label={label}
+              value={value}
+              required={required}
+              usePortal={usePortal}
+              portalCoords={portalCoords}
+              showSearch={showSearch}
+              search={search}
+              searchPlaceholder={searchPlaceholder}
+              highlightedIndex={highlightedIndex}
+              cleanOptions={cleanOptions}
+              filteredOptions={filteredOptions}
+              emptyOption={emptyOption}
+              emptyMessage={emptyMessage}
+              onMenuKeyDown={handleMenuKeyDown}
+              onSearchChange={setSearch}
+              onHighlightChange={setHighlightedIndex}
+              onSelect={handleSelect}
+            />
+          )}
         </div>
 
         {/* Mobile Bottom Sheet Drawer (vaul) */}
@@ -872,6 +719,215 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
     );
   },
 );
+
+interface SelectDesktopPopoverProps {
+  popoverRef: React.RefObject<HTMLDivElement | null>;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  listRef: React.RefObject<HTMLDivElement | null>;
+  inputId: string;
+  label?: string;
+  value?: string | number;
+  required?: boolean;
+  usePortal: boolean;
+  portalCoords: { top: number; left: number; width: number; openUp: boolean } | null;
+  showSearch: boolean;
+  search: string;
+  searchPlaceholder: string;
+  highlightedIndex: number;
+  cleanOptions: SelectOption[];
+  filteredOptions: SelectOption[];
+  emptyOption: SelectOption | null;
+  emptyMessage: string;
+  onMenuKeyDown: (e: React.KeyboardEvent) => void;
+  onSearchChange: (next: string) => void;
+  onHighlightChange: (idx: number) => void;
+  onSelect: (val: string) => void;
+}
+
+function SelectDesktopPopover({
+  popoverRef,
+  searchInputRef,
+  listRef,
+  inputId,
+  label,
+  value,
+  required,
+  usePortal,
+  portalCoords,
+  showSearch,
+  search,
+  searchPlaceholder,
+  highlightedIndex,
+  cleanOptions,
+  filteredOptions,
+  emptyOption,
+  emptyMessage,
+  onMenuKeyDown,
+  onSearchChange,
+  onHighlightChange,
+  onSelect,
+}: SelectDesktopPopoverProps) {
+  const findSelectedIndex = () =>
+    value ? cleanOptions.findIndex((opt) => String(opt.value) === String(value)) : -1;
+
+  const popoverContent = (
+    <div
+      ref={popoverRef}
+      onKeyDown={onMenuKeyDown}
+      style={
+        usePortal && portalCoords
+          ? {
+              position: 'fixed',
+              top: portalCoords.top,
+              left: portalCoords.left,
+              width: portalCoords.width,
+              transform: portalCoords.openUp ? 'translateY(-100%)' : undefined,
+            }
+          : undefined
+      }
+      className={
+        usePortal
+          ? 'animate-fade-in-up z-[140] min-w-[220px] rounded-2xl border border-neutral-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:border-neutral-800/90 dark:bg-neutral-900/95'
+          : 'animate-fade-in-up absolute left-0 top-full z-[120] mt-1.5 w-full min-w-[220px] rounded-2xl border border-neutral-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md dark:border-neutral-800/90 dark:bg-neutral-900/95'
+      }
+    >
+      {showSearch && (
+        <div className="p-1 pb-1.5 border-b border-neutral-100 dark:border-neutral-800/80 mb-1">
+          <div className="relative flex items-center">
+            <IconSearch
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+              size={16}
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={search}
+              onChange={(e) => {
+                const nextSearch = e.target.value;
+                onSearchChange(nextSearch);
+                onHighlightChange(nextSearch.trim() ? 0 : findSelectedIndex());
+              }}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              aria-activedescendant={
+                highlightedIndex >= 0 && highlightedIndex < filteredOptions.length
+                  ? `${inputId}-option-${highlightedIndex}`
+                  : undefined
+              }
+              className="w-full rounded-xl bg-neutral-100/80 py-2 pl-9 pr-8 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-white focus:ring-2 focus:ring-brand-500 dark:bg-neutral-800/70 dark:text-neutral-100 dark:focus:bg-neutral-950"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Hapus pencarian"
+                onClick={() => {
+                  onSearchChange('');
+                  onHighlightChange(findSelectedIndex());
+                  searchInputRef.current?.focus();
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded dark:hover:text-neutral-200"
+              >
+                <IconX size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div
+        id={`${inputId}-listbox`}
+        ref={listRef}
+        role="listbox"
+        aria-labelledby={label ? `${inputId}-label` : undefined}
+        className="max-h-60 overflow-y-auto space-y-0.5 overscroll-contain"
+      >
+        {(!required || emptyOption) && !search && (
+          <button
+            id={`${inputId}-option-empty`}
+            type="button"
+            role="option"
+            aria-selected={!value}
+            onClick={() => onSelect('')}
+            className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs sm:text-sm transition-colors ${
+              !value
+                ? 'bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
+                : 'text-neutral-500 hover:bg-neutral-100/70 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800/50 dark:hover:text-neutral-200'
+            }`}
+          >
+            <span className="truncate italic">
+              {emptyOption?.label || `Tanpa ${label || 'Pilihan'}`}
+            </span>
+            {!value && <IconCheck className="h-4 w-4 text-brand-600 dark:text-brand-400" />}
+          </button>
+        )}
+
+        {filteredOptions.length > 0 ? (
+          filteredOptions.map((opt, index) => {
+            const isSelected = String(value) === String(opt.value);
+            const isHighlighted = highlightedIndex === index;
+
+            return (
+              <button
+                key={opt.value}
+                id={`${inputId}-option-${index}`}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                disabled={opt.disabled}
+                onClick={() => onSelect(opt.value)}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs sm:text-sm transition-all ${
+                  opt.disabled
+                    ? 'cursor-not-allowed opacity-40'
+                    : isSelected
+                    ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-950/50 dark:text-brand-300'
+                    : isHighlighted
+                    ? 'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
+                    : 'text-neutral-700 hover:bg-neutral-100/80 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100'
+                }`}
+              >
+                <div className="flex flex-1 items-center gap-2.5 overflow-hidden">
+                  {opt.icon && (
+                    <span className="shrink-0 text-neutral-400 dark:text-neutral-500">
+                      {opt.icon}
+                    </span>
+                  )}
+                  <div className="flex flex-col overflow-hidden">
+                    <span className="truncate">{opt.label}</span>
+                    {opt.sublabel && (
+                      <span className="truncate text-[11px] font-normal text-neutral-400 dark:text-neutral-500">
+                        {opt.sublabel}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 ml-2">
+                  {opt.badge && (
+                    <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      {opt.badge}
+                    </span>
+                  )}
+                  {isSelected && (
+                    <IconCheck className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+                  )}
+                </div>
+              </button>
+            );
+          })
+        ) : (
+          <div className="py-6 px-3 text-center text-xs text-neutral-400 dark:text-neutral-500">
+            {emptyMessage}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (usePortal && typeof document !== 'undefined') {
+    return createPortal(popoverContent, document.body);
+  }
+  return popoverContent;
+}
 
 SelectInput.displayName = 'SelectInput';
 

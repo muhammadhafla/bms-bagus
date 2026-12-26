@@ -722,208 +722,31 @@ export default function InventoryPageClient() {
             </div>
           </div>
 
-          <ResponsivePanel
+          <InventoryFilterPanel
             isOpen={isFilterOpen}
             onClose={() => setIsFilterOpen(false)}
-            title="Filter Inventory"
-          >
-            <div className="space-y-6">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                    Kategori
-                  </span>
-                  <FilterModeToggle
-                    value={tempKategoriMode}
-                    onChange={setTempKategoriMode}
-                    ariaLabel="Mode filter kategori"
-                  />
-                </div>
-                <MultiSelectInput
-                  values={tempSelectedKategoris}
-                  onChange={setTempSelectedKategoris}
-                  mode={tempKategoriMode}
-                  options={(Array.isArray(kategoriList) ? kategoriList : []).map((k) => ({
-                    value: k,
-                    label: k,
-                  }))}
-                  placeholder={
-                    tempKategoriMode === 'exclude'
-                      ? 'Pilih kategori yang dikecualikan...'
-                      : 'Semua Kategori'
-                  }
-                  searchPlaceholder="Cari kategori..."
-                  helperText={
-                    tempKategoriMode === 'exclude'
-                      ? 'Produk tanpa kategori tetap ditampilkan.'
-                      : undefined
-                  }
-                  className="w-full"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                  Status Stok:
-                </label>
-                <CheckboxInput
-                  checked={tempLowStockOnly}
-                  onChange={setTempLowStockOnly}
-                  label="Hanya Stok Minimum"
-                  labelClassName="px-4 py-3 bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/60 shadow-sm rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all flex items-center gap-2"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                  Status Barang:
-                </label>
-                <SelectInput
-                  value={tempActiveStatus}
-                  onChange={(val) =>
-                    setTempActiveStatus(val as 'all' | 'active' | 'discontinued')
-                  }
-                  clearable={false}
-                  options={[
-                    { value: 'all', label: 'Semua Status' },
-                    { value: 'active', label: 'Hanya Barang Aktif' },
-                    { value: 'discontinued', label: 'Hanya Discontinue' },
-                  ]}
-                  className="w-full"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                  Item Pelengkap Gratis:
-                </label>
-                <SelectInput
-                  value={tempComplimentaryFilter}
-                  onChange={(val) =>
-                    setTempComplimentaryFilter(val as 'all' | 'with' | 'without')
-                  }
-                  clearable={false}
-                  options={[
-                    { value: 'all', label: 'Semua Barang' },
-                    { value: 'with', label: 'Hanya Punya Pelengkap' },
-                    { value: 'without', label: 'Hanya Tanpa Pelengkap' },
-                  ]}
-                  className="w-full"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-                  Urutkan Berdasarkan:
-                </label>
-                <SelectInput
-                  value={`${tempSortBy}:${tempSortDir}`}
-                  onChange={(val) => {
-                    const [newSortBy, newSortDir] = val.split(':');
-                    setTempSortBy(newSortBy);
-                    setTempSortDir(newSortDir as 'asc' | 'desc');
-                  }}
-                  clearable={false}
-                  options={[
-                    { value: 'nama_barang:asc', label: 'Nama Barang (A ke Z)' },
-                    { value: 'nama_barang:desc', label: 'Nama Barang (Z ke A)' },
-                    { value: 'stok:asc', label: 'Sisa Stok: Paling Sedikit' },
-                    { value: 'stok:desc', label: 'Sisa Stok: Paling Banyak' },
-                    { value: 'harga_jual:asc', label: 'Harga: Termurah ke Termahal' },
-                    { value: 'harga_jual:desc', label: 'Harga: Termahal ke Termurah' },
-                    { value: 'created_at:desc', label: 'Waktu Ditambahkan: Terbaru' },
-                    { value: 'created_at:asc', label: 'Waktu Ditambahkan: Terlama' },
-                    { value: 'updated_at:desc', label: 'Terakhir Diperbaharui: Terbaru' },
-                    { value: 'updated_at:asc', label: 'Terakhir Diperbaharui: Terlama' },
-                  ]}
-                  className="w-full"
-                />
-              </div>
-
-              <div className="mt-6 flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-                <Button
-                  variant="secondary"
-                  className="w-1/2"
-                  onClick={resetAllFilters}
-                >
-                  Reset Filter
-                </Button>
-                <Button variant="primary" className="w-1/2" onClick={handleApplyFilter}>
-                  Terapkan
-                </Button>
-              </div>
-            </div>
-          </ResponsivePanel>
+            kategoriList={kategoriList}
+            tempKategoriMode={tempKategoriMode}
+            setTempKategoriMode={setTempKategoriMode}
+            tempSelectedKategoris={tempSelectedKategoris}
+            setTempSelectedKategoris={setTempSelectedKategoris}
+            tempLowStockOnly={tempLowStockOnly}
+            setTempLowStockOnly={setTempLowStockOnly}
+            tempActiveStatus={tempActiveStatus}
+            setTempActiveStatus={setTempActiveStatus}
+            tempComplimentaryFilter={tempComplimentaryFilter}
+            setTempComplimentaryFilter={setTempComplimentaryFilter}
+            tempSortBy={tempSortBy}
+            setTempSortBy={setTempSortBy}
+            tempSortDir={tempSortDir}
+            setTempSortDir={setTempSortDir}
+            onReset={resetAllFilters}
+            onApply={handleApplyFilter}
+          />
 
           <div className="flex-1">
             {loading ? (
-              <div>
-                <div className="overflow-hidden rounded-3xl border border-neutral-200/60 bg-white shadow-sm dark:border-neutral-800/60 dark:bg-neutral-900">
-                  <div className="border-b border-neutral-200/50 bg-neutral-50/50 px-4 py-3 dark:border-neutral-800/50 dark:bg-neutral-950/50">
-                    <div className="h-5 w-32 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                  </div>
-                  <table className="w-full">
-                    <thead className="bg-white/50 backdrop-blur-md dark:bg-neutral-950/50">
-                      <tr>
-                        <th className="px-4 py-3 text-left">
-                          <div className="h-4 w-20 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                        <th className="px-4 py-3 text-left">
-                          <div className="h-4 w-32 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                        <th className="px-4 py-3 text-left">
-                          <div className="h-4 w-24 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                        <th className="px-4 py-3 text-right">
-                          <div className="h-4 w-20 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                        <th className="px-4 py-3 text-right">
-                          <div className="h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                        <th className="px-4 py-3 text-right">
-                          <div className="h-4 w-12 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                        <th className="px-4 py-3 text-right">
-                          <div className="h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                        <th className="px-4 py-3 text-center">
-                          <div className="h-4 w-12 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...Array(5)].map((_, i) => (
-                        <tr key={i} className="border-t border-neutral-100 dark:border-neutral-800">
-                          <td className="px-4 py-3">
-                            <div className="h-4 w-24 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="h-4 w-40 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="h-5 w-20 animate-pulse rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="ml-auto h-4 w-20 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="ml-auto h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="ml-auto h-4 w-12 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="ml-auto h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <div className="mx-auto h-6 w-8 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <InventoryLoadingSkeleton />
             ) : error ? (
               <div>
                 <div className="bg-danger-50/50 dark:bg-danger-900/20 border-danger-200/50 dark:border-danger-800/50 shadow-elevated rounded-3xl border py-12 text-center backdrop-blur-md">
@@ -1026,5 +849,244 @@ export default function InventoryPageClient() {
         pageContent
       )}
     </ErrorBoundary>
+  );
+}
+
+interface InventoryFilterPanelProps {
+  isOpen: boolean;
+  onClose: () => void;
+  kategoriList: string[];
+  tempKategoriMode: 'include' | 'exclude';
+  setTempKategoriMode: (mode: 'include' | 'exclude') => void;
+  tempSelectedKategoris: string[];
+  setTempSelectedKategoris: (values: string[]) => void;
+  tempLowStockOnly: boolean;
+  setTempLowStockOnly: (checked: boolean) => void;
+  tempActiveStatus: 'all' | 'active' | 'discontinued';
+  setTempActiveStatus: (val: 'all' | 'active' | 'discontinued') => void;
+  tempComplimentaryFilter: 'all' | 'with' | 'without';
+  setTempComplimentaryFilter: (val: 'all' | 'with' | 'without') => void;
+  tempSortBy: string;
+  setTempSortBy: (val: string) => void;
+  tempSortDir: 'asc' | 'desc';
+  setTempSortDir: (val: 'asc' | 'desc') => void;
+  onReset: () => void;
+  onApply: () => void;
+}
+
+function InventoryFilterPanel({
+  isOpen,
+  onClose,
+  kategoriList,
+  tempKategoriMode,
+  setTempKategoriMode,
+  tempSelectedKategoris,
+  setTempSelectedKategoris,
+  tempLowStockOnly,
+  setTempLowStockOnly,
+  tempActiveStatus,
+  setTempActiveStatus,
+  tempComplimentaryFilter,
+  setTempComplimentaryFilter,
+  tempSortBy,
+  setTempSortBy,
+  tempSortDir,
+  setTempSortDir,
+  onReset,
+  onApply,
+}: InventoryFilterPanelProps) {
+  return (
+    <ResponsivePanel isOpen={isOpen} onClose={onClose} title="Filter Inventory">
+      <div className="space-y-6">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+              Kategori
+            </span>
+            <FilterModeToggle
+              value={tempKategoriMode}
+              onChange={setTempKategoriMode}
+              ariaLabel="Mode filter kategori"
+            />
+          </div>
+          <MultiSelectInput
+            values={tempSelectedKategoris}
+            onChange={setTempSelectedKategoris}
+            mode={tempKategoriMode}
+            options={(Array.isArray(kategoriList) ? kategoriList : []).map((k) => ({
+              value: k,
+              label: k,
+            }))}
+            placeholder={
+              tempKategoriMode === 'exclude'
+                ? 'Pilih kategori yang dikecualikan...'
+                : 'Semua Kategori'
+            }
+            searchPlaceholder="Cari kategori..."
+            helperText={
+              tempKategoriMode === 'exclude'
+                ? 'Produk tanpa kategori tetap ditampilkan.'
+                : undefined
+            }
+            className="w-full"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            Status Stok:
+          </label>
+          <CheckboxInput
+            checked={tempLowStockOnly}
+            onChange={setTempLowStockOnly}
+            label="Hanya Stok Minimum"
+            labelClassName="px-4 py-3 bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/60 shadow-sm rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all flex items-center gap-2"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            Status Barang:
+          </label>
+          <SelectInput
+            value={tempActiveStatus}
+            onChange={(val) => setTempActiveStatus(val as 'all' | 'active' | 'discontinued')}
+            clearable={false}
+            options={[
+              { value: 'all', label: 'Semua Status' },
+              { value: 'active', label: 'Hanya Barang Aktif' },
+              { value: 'discontinued', label: 'Hanya Discontinue' },
+            ]}
+            className="w-full"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            Item Pelengkap Gratis:
+          </label>
+          <SelectInput
+            value={tempComplimentaryFilter}
+            onChange={(val) => setTempComplimentaryFilter(val as 'all' | 'with' | 'without')}
+            clearable={false}
+            options={[
+              { value: 'all', label: 'Semua Barang' },
+              { value: 'with', label: 'Hanya Punya Pelengkap' },
+              { value: 'without', label: 'Hanya Tanpa Pelengkap' },
+            ]}
+            className="w-full"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            Urutkan Berdasarkan:
+          </label>
+          <SelectInput
+            value={`${tempSortBy}:${tempSortDir}`}
+            onChange={(val) => {
+              const [newSortBy, newSortDir] = val.split(':');
+              setTempSortBy(newSortBy);
+              setTempSortDir(newSortDir as 'asc' | 'desc');
+            }}
+            clearable={false}
+            options={[
+              { value: 'nama_barang:asc', label: 'Nama Barang (A ke Z)' },
+              { value: 'nama_barang:desc', label: 'Nama Barang (Z ke A)' },
+              { value: 'stok:asc', label: 'Sisa Stok: Paling Sedikit' },
+              { value: 'stok:desc', label: 'Sisa Stok: Paling Banyak' },
+              { value: 'harga_jual:asc', label: 'Harga: Termurah ke Termahal' },
+              { value: 'harga_jual:desc', label: 'Harga: Termahal ke Termurah' },
+              { value: 'created_at:desc', label: 'Waktu Ditambahkan: Terbaru' },
+              { value: 'created_at:asc', label: 'Waktu Ditambahkan: Terlama' },
+              { value: 'updated_at:desc', label: 'Terakhir Diperbaharui: Terbaru' },
+              { value: 'updated_at:asc', label: 'Terakhir Diperbaharui: Terlama' },
+            ]}
+            className="w-full"
+          />
+        </div>
+
+        <div className="mt-6 flex gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+          <Button variant="secondary" className="w-1/2" onClick={onReset}>
+            Reset Filter
+          </Button>
+          <Button variant="primary" className="w-1/2" onClick={onApply}>
+            Terapkan
+          </Button>
+        </div>
+      </div>
+    </ResponsivePanel>
+  );
+}
+
+function InventoryLoadingSkeleton() {
+  return (
+    <div>
+      <div className="overflow-hidden rounded-3xl border border-neutral-200/60 bg-white shadow-sm dark:border-neutral-800/60 dark:bg-neutral-900">
+        <div className="border-b border-neutral-200/50 bg-neutral-50/50 px-4 py-3 dark:border-neutral-800/50 dark:bg-neutral-950/50">
+          <div className="h-5 w-32 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+        </div>
+        <table className="w-full">
+          <thead className="bg-white/50 backdrop-blur-md dark:bg-neutral-950/50">
+            <tr>
+              <th className="px-4 py-3 text-left">
+                <div className="h-4 w-20 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+              <th className="px-4 py-3 text-left">
+                <div className="h-4 w-32 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+              <th className="px-4 py-3 text-left">
+                <div className="h-4 w-24 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+              <th className="px-4 py-3 text-right">
+                <div className="h-4 w-20 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+              <th className="px-4 py-3 text-right">
+                <div className="h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+              <th className="px-4 py-3 text-right">
+                <div className="h-4 w-12 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+              <th className="px-4 py-3 text-right">
+                <div className="h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+              <th className="px-4 py-3 text-center">
+                <div className="h-4 w-12 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...Array(5)].map((_, i) => (
+              <tr key={i} className="border-t border-neutral-100 dark:border-neutral-800">
+                <td className="px-4 py-3">
+                  <div className="h-4 w-24 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+                <td className="px-4 py-3">
+                  <div className="h-4 w-40 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+                <td className="px-4 py-3">
+                  <div className="h-5 w-20 animate-pulse rounded-full bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <div className="ml-auto h-4 w-20 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <div className="ml-auto h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <div className="ml-auto h-4 w-12 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <div className="ml-auto h-4 w-16 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+                <td className="px-4 py-3 text-center">
+                  <div className="mx-auto h-6 w-8 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

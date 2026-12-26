@@ -1,5 +1,11 @@
 import { supabase } from './client';
-import { safeQuery } from './utils';
+import {
+  getPagination,
+  safeQuery,
+  safeSupabaseMutation,
+  safeSupabaseQuery,
+  safeSupabaseVoidMutation,
+} from './utils';
 import {
   Gudang,
   InventoryStock,
@@ -11,9 +17,51 @@ import {
   WarehouseSummary,
 } from '@/types/warehouse';
 
+function normalizeOptionalUserId(userId?: string | null): string | undefined {
+  return userId && userId.trim() !== '' ? userId : undefined;
+}
+
+function mapTransferWithTotals(t: any): TransferStok {
+  const items = t.items || [];
+  const total_items = items.length;
+  const total_qty_kirim = items.reduce((acc: number, it: any) => acc + (it.qty_kirim || 0), 0);
+  const total_qty_terima = items.reduce((acc: number, it: any) => acc + (it.qty_terima || 0), 0);
+
+  return {
+    ...t,
+    total_items,
+    total_qty_kirim,
+    total_qty_terima,
+  };
+}
+
+function applyPengeluaranFilters<T>(
+  q: T,
+  options?: {
+    gudangId?: string;
+    tipe?: TipePengeluaranGudang;
+    status?: string;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
+  },
+): T {
+  let query = q as any;
+  if (options?.gudangId) query = query.eq('gudang_id', options.gudangId);
+  if (options?.tipe) query = query.eq('tipe', options.tipe);
+  if (options?.status && options.status !== 'ALL') query = query.eq('status', options.status);
+  if (options?.startDate) query = query.gte('tanggal', options.startDate);
+  if (options?.endDate) query = query.lte('tanggal', options.endDate);
+  if (options?.search?.trim()) {
+    const safeSearch = options.search.trim().replace(/%/g, '');
+    query = query.ilike('nomor_dokumen', `%${safeSearch}%`);
+  }
+  return query as T;
+}
+
 export const gudangApi = {
   async getAll(options?: { activeOnly?: boolean }) {
-    return safeQuery<Gudang[]>(async () => {
+    return safeSupabaseQuery<Gudang[]>(() => {
       let query = supabase
         .from('gudang')
         .select('*')
@@ -24,29 +72,20 @@ export const gudangApi = {
         query = query.eq('is_active', true);
       }
 
-      const result = await query;
-      return { data: result.data as Gudang[] | null, error: result.error as Error | null };
+      return query;
     });
   },
 
   async getDefault() {
-    return safeQuery<Gudang>(async () => {
-      const result = await supabase
-        .from('gudang')
-        .select('*')
-        .eq('is_default', true)
-        .limit(1)
-        .maybeSingle();
-
-      return { data: result.data as Gudang | null, error: result.error as Error | null };
-    });
+    return safeSupabaseQuery<Gudang>(() =>
+      supabase.from('gudang').select('*').eq('is_default', true).limit(1).maybeSingle(),
+    );
   },
 
   async getById(id: string) {
-    return safeQuery<Gudang>(async () => {
-      const result = await supabase.from('gudang').select('*').eq('id', id).single();
-      return { data: result.data as Gudang | null, error: result.error as Error | null };
-    });
+    return safeSupabaseQuery<Gudang>(() =>
+      supabase.from('gudang').select('*').eq('id', id).single(),
+    );
   },
 
   async create(data: {
@@ -60,12 +99,8 @@ export const gudangApi = {
     is_active?: boolean;
     is_default?: boolean;
   }) {
-    return safeQuery<Gudang>(
-      async () => {
-        const result = await supabase.from('gudang').insert(data).select().single();
-        return { data: result.data as Gudang | null, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<Gudang>(() =>
+      supabase.from('gudang').insert(data).select().single(),
     );
   },
 
@@ -83,23 +118,13 @@ export const gudangApi = {
       is_default: boolean;
     }>,
   ) {
-    return safeQuery<Gudang>(
-      async () => {
-        const result = await supabase.from('gudang').update(data).eq('id', id).select().single();
-        return { data: result.data as Gudang | null, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<Gudang>(() =>
+      supabase.from('gudang').update(data).eq('id', id).select().single(),
     );
   },
 
   async delete(id: string) {
-    return safeQuery<void>(
-      async () => {
-        const result = await supabase.from('gudang').delete().eq('id', id);
-        return { data: undefined, error: result.error as Error | null };
-      },
-      { isMutation: true },
-    );
+    return safeSupabaseVoidMutation(() => supabase.from('gudang').delete().eq('id', id));
   },
 };
 
@@ -119,9 +144,7 @@ export const warehouseStockApi = {
     },
   ) {
     return safeQuery<{ data: WarehouseItemStock[]; count: number }>(async () => {
-      const page = Math.max(1, options?.page || 1);
-      const limit = Math.min(100, Math.max(1, options?.limit || 20));
-      const offset = (page - 1) * limit;
+      const { limit, offset } = getPagination(options);
 
       const hasSearch = !!options?.search?.trim();
 
@@ -231,33 +254,26 @@ export const warehouseStockApi = {
     gudangId: string,
     data: { rak_lokasi?: string | null; min_stok?: number; max_stok?: number | null },
   ) {
-    return safeQuery<InventoryStock>(
-      async () => {
-        const result = await supabase.rpc('update_stock_bin', {
-          p_inventory_id: inventoryId,
-          p_gudang_id: gudangId,
-          p_rak_lokasi: data.rak_lokasi ?? '',
-          p_min_stok: data.min_stok !== undefined ? Number(data.min_stok) : undefined,
-          p_max_stok:
-            data.max_stok !== undefined && data.max_stok !== null ? Number(data.max_stok) : undefined,
-        });
-
-        return { data: result.data as InventoryStock | null, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<InventoryStock>(() =>
+      supabase.rpc('update_stock_bin', {
+        p_inventory_id: inventoryId,
+        p_gudang_id: gudangId,
+        p_rak_lokasi: data.rak_lokasi ?? '',
+        p_min_stok: data.min_stok !== undefined ? Number(data.min_stok) : undefined,
+        p_max_stok:
+          data.max_stok !== undefined && data.max_stok !== null ? Number(data.max_stok) : undefined,
+      }),
     );
   },
 
   async getStockByItem(inventoryId: string) {
-    return safeQuery<InventoryStock[]>(async () => {
-      const result = await supabase
+    return safeSupabaseQuery<InventoryStock[]>(() =>
+      supabase
         .from('inventory_stocks')
         .select('*, gudang:gudang_id(*)')
         .eq('inventory_id', inventoryId)
-        .order('created_at', { ascending: true });
-
-      return { data: result.data as InventoryStock[] | null, error: result.error as Error | null };
-    });
+        .order('created_at', { ascending: true }),
+    );
   },
 
   async getSummary() {
@@ -341,9 +357,7 @@ export const transferStokApi = {
     limit?: number;
   }) {
     return safeQuery<{ data: TransferStok[]; count: number }>(async () => {
-      const page = Math.max(1, options?.page || 1);
-      const limit = Math.min(100, Math.max(1, options?.limit || 20));
-      const offset = (page - 1) * limit;
+      const { limit, offset } = getPagination(options);
 
       let query = supabase
         .from('transfer_stok')
@@ -410,22 +424,7 @@ export const transferStokApi = {
         return { data: { data: [], count: 0 }, error: res.error as Error | null };
       }
 
-      const transfers: TransferStok[] = (res.data || []).map((t: any) => {
-        const items = t.items || [];
-        const total_items = items.length;
-        const total_qty_kirim = items.reduce((acc: number, it: any) => acc + (it.qty_kirim || 0), 0);
-        const total_qty_terima = items.reduce(
-          (acc: number, it: any) => acc + (it.qty_terima || 0),
-          0,
-        );
-
-        return {
-          ...t,
-          total_items,
-          total_qty_kirim,
-          total_qty_terima,
-        };
-      });
+      const transfers: TransferStok[] = (res.data || []).map(mapTransferWithTotals);
 
       return {
         data: { data: transfers, count: res.count || transfers.length },
@@ -471,22 +470,8 @@ export const transferStokApi = {
         return { data: null, error: result.error as Error | null };
       }
 
-      const t = result.data as any;
-      const items = t.items || [];
-      const total_items = items.length;
-      const total_qty_kirim = items.reduce((acc: number, it: any) => acc + (it.qty_kirim || 0), 0);
-      const total_qty_terima = items.reduce(
-        (acc: number, it: any) => acc + (it.qty_terima || 0),
-        0,
-      );
-
       return {
-        data: {
-          ...t,
-          total_items,
-          total_qty_kirim,
-          total_qty_terima,
-        } as TransferStok,
+        data: mapTransferWithTotals(result.data),
         error: null,
       };
     });
@@ -518,22 +503,7 @@ export const transferStokApi = {
         return { data: null, error: result.error as Error | null };
       }
 
-      const transfers: TransferStok[] = (result.data || []).map((t: any) => {
-        const items = t.items || [];
-        const total_items = items.length;
-        const total_qty_kirim = items.reduce((acc: number, it: any) => acc + (it.qty_kirim || 0), 0);
-        const total_qty_terima = items.reduce(
-          (acc: number, it: any) => acc + (it.qty_terima || 0),
-          0,
-        );
-
-        return {
-          ...t,
-          total_items,
-          total_qty_kirim,
-          total_qty_terima,
-        };
-      });
+      const transfers: TransferStok[] = (result.data || []).map(mapTransferWithTotals);
 
       return { data: transfers, error: null };
     });
@@ -629,19 +599,11 @@ export const transferStokApi = {
   },
 
   async kirim(transferId: string, userId?: string | null) {
-    return safeQuery<{ success: boolean; status: string }>(
-      async () => {
-        const result = await supabase.rpc('kirim_transfer_stok', {
-          p_transfer_id: transferId,
-          p_user: userId && userId.trim() !== '' ? userId : undefined,
-        });
-
-        return {
-          data: result.data as { success: boolean; status: string } | null,
-          error: result.error as Error | null,
-        };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<{ success: boolean; status: string }>(() =>
+      supabase.rpc('kirim_transfer_stok', {
+        p_transfer_id: transferId,
+        p_user: normalizeOptionalUserId(userId),
+      }),
     );
   },
 
@@ -650,39 +612,26 @@ export const transferStokApi = {
     items: Array<{ inventory_id: string; qty_terima: number; catatan?: string }>,
     userId?: string | null,
   ) {
-    return safeQuery<{ success: boolean; status: string }>(
-      async () => {
-        const result = await supabase.rpc('terima_transfer_stok', {
-          p_transfer_id: transferId,
-          p_items: items,
-          p_user: userId && userId.trim() !== '' ? userId : undefined,
-        });
-
-        return {
-          data: result.data as { success: boolean; status: string } | null,
-          error: result.error as Error | null,
-        };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<{ success: boolean; status: string }>(() =>
+      supabase.rpc('terima_transfer_stok', {
+        p_transfer_id: transferId,
+        p_items: items,
+        p_user: normalizeOptionalUserId(userId),
+      }),
     );
   },
 
   async cancel(transferId: string, catatan?: string) {
-    return safeQuery<void>(
-      async () => {
-        const result = await supabase
-          .from('transfer_stok')
-          .update({
-            status: 'CANCELED',
-            catatan: catatan ? `Dibatalkan: ${catatan}` : undefined,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', transferId)
-          .eq('status', 'DRAFT');
-
-        return { data: undefined, error: result.error as Error | null };
-      },
-      { isMutation: true },
+    return safeSupabaseVoidMutation(() =>
+      supabase
+        .from('transfer_stok')
+        .update({
+          status: 'CANCELED',
+          catatan: catatan ? `Dibatalkan: ${catatan}` : undefined,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', transferId)
+        .eq('status', 'DRAFT'),
     );
   },
 };
@@ -699,9 +648,7 @@ export const pengeluaranGudangApi = {
     limit?: number;
   }) {
     return safeQuery<{ data: PengeluaranGudang[]; count: number }>(async () => {
-      const page = Math.max(1, options?.page || 1);
-      const limit = Math.min(100, Math.max(1, options?.limit || 20));
-      const offset = (page - 1) * limit;
+      const { limit, offset } = getPagination(options);
 
       let query = supabase
         .from('pengeluaran_gudang')
@@ -728,32 +675,7 @@ export const pengeluaranGudangApi = {
         )
         .order('created_at', { ascending: false });
 
-      if (options?.gudangId) {
-        query = query.eq('gudang_id', options.gudangId);
-      }
-
-      if (options?.tipe) {
-        query = query.eq('tipe', options.tipe);
-      }
-
-      if (options?.status && options.status !== 'ALL') {
-        query = query.eq('status', options.status);
-      }
-
-      if (options?.startDate) {
-        query = query.gte('tanggal', options.startDate);
-      }
-
-      if (options?.endDate) {
-        query = query.lte('tanggal', options.endDate);
-      }
-
-      if (options?.search?.trim()) {
-        const safeSearch = options.search.trim().replace(/%/g, '');
-        query = query.ilike('nomor_dokumen', `%${safeSearch}%`);
-      }
-
-      query = query.range(offset, offset + limit - 1);
+      query = applyPengeluaranFilters(query, options).range(offset, offset + limit - 1);
 
       const res = await query;
 
@@ -829,37 +751,21 @@ export const pengeluaranGudangApi = {
   },
 
   async approve(pengeluaranId: string, userId: string) {
-    return safeQuery<{ success: boolean; status: string }>(
-      async () => {
-        const result = await supabase.rpc('approve_pengeluaran_gudang', {
-          p_pengeluaran_id: pengeluaranId,
-          p_user: userId,
-        });
-
-        return {
-          data: result.data as { success: boolean; status: string } | null,
-          error: result.error as Error | null,
-        };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<{ success: boolean; status: string }>(() =>
+      supabase.rpc('approve_pengeluaran_gudang', {
+        p_pengeluaran_id: pengeluaranId,
+        p_user: userId,
+      }),
     );
   },
 
   async reject(pengeluaranId: string, note: string, userId: string) {
-    return safeQuery<{ success: boolean; status: string }>(
-      async () => {
-        const result = await supabase.rpc('reject_pengeluaran_gudang', {
-          p_pengeluaran_id: pengeluaranId,
-          p_note: note || 'Ditolak oleh admin/supervisor',
-          p_user: userId,
-        });
-
-        return {
-          data: result.data as { success: boolean; status: string } | null,
-          error: result.error as Error | null,
-        };
-      },
-      { isMutation: true },
+    return safeSupabaseMutation<{ success: boolean; status: string }>(() =>
+      supabase.rpc('reject_pengeluaran_gudang', {
+        p_pengeluaran_id: pengeluaranId,
+        p_note: note || 'Ditolak oleh admin/supervisor',
+        p_user: userId,
+      }),
     );
   },
 
@@ -877,25 +783,13 @@ export const pengeluaranGudangApi = {
       isCapped: boolean;
     }>(async () => {
       const SUMMARY_ROW_LIMIT = 500;
-      const safeSearch = options?.search?.trim().replace(/%/g, '') || '';
+      const countFor = (status?: 'DRAFT' | 'APPROVED' | 'REJECTED') =>
+        applyPengeluaranFilters(
+          supabase.from('pengeluaran_gudang').select('id', { count: 'exact', head: true }),
+          { ...options, status },
+        );
 
-      const applyCommonFilters = <T,>(q: T): T => {
-        let query = q as any;
-        if (options?.gudangId) query = query.eq('gudang_id', options.gudangId);
-        if (options?.tipe) query = query.eq('tipe', options.tipe);
-        if (options?.startDate) query = query.gte('tanggal', options.startDate);
-        if (options?.endDate) query = query.lte('tanggal', options.endDate);
-        if (safeSearch) query = query.ilike('nomor_dokumen', `%${safeSearch}%`);
-        return query as T;
-      };
-
-      const countFor = (status?: 'DRAFT' | 'APPROVED' | 'REJECTED') => {
-        let q = supabase.from('pengeluaran_gudang').select('id', { count: 'exact', head: true });
-        if (status) q = q.eq('status', status);
-        return applyCommonFilters(q);
-      };
-
-      const approvedItemsQuery = applyCommonFilters(
+      const approvedItemsQuery = applyPengeluaranFilters(
         supabase
           .from('pengeluaran_gudang')
           .select('id, items:pengeluaran_gudang_items(qty, harga_pokok)')

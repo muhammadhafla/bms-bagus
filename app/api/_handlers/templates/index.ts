@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { verifyRoles, verifyAdmin, createAdminClient } from '@/lib/api/auth-guard';
 import { labelTemplateBodySchema } from '@/lib/label-template/schema';
-import type { Json } from '@/types/supabase';
+import { parseJsonBody, withApiErrorBoundary } from '../_shared';
+import { toLabelTemplatePayload } from './_shared';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { error: authError } = await verifyRoles(request, [
       'admin',
       'kepala_cabang',
@@ -29,34 +30,25 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({ templates: data });
-  } catch {
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  });
 }
 
 export async function POST(request: Request) {
-  try {
+  return withApiErrorBoundary(async () => {
     const { error: authError } = await verifyAdmin(request);
     if (authError) return authError;
 
-    const rawBody = await request.json().catch(() => null);
-    const parsed = labelTemplateBodySchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Data template tidak valid' },
-        { status: 400 },
-      );
-    }
+    const bodyRes = await parseJsonBody(
+      request,
+      labelTemplateBodySchema,
+      'Data template tidak valid',
+    );
+    if (bodyRes.error) return bodyRes.error;
 
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('label_templates')
-      .insert({
-        name: parsed.data.name,
-        language: parsed.data.language,
-        content_json: parsed.data.content_json as unknown as NonNullable<Json>,
-        active: parsed.data.active,
-      })
+      .insert(toLabelTemplatePayload(bodyRes.data))
       .select()
       .single();
 
@@ -66,7 +58,5 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ template: data });
-  } catch {
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+  });
 }

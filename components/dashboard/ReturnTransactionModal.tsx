@@ -613,252 +613,44 @@ export function ReturnTransactionModal({
                 )}
 
                 {canReject && (
-                  <div className="border-t border-neutral-200/70 pt-2.5 dark:border-neutral-800">
-                    {!showRejectForm ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                          Ada barang ditolak saat dikirim ke supplier?
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="subtle"
-                          type="button"
-                          leftIcon={<IconBan size={14} />}
-                          onClick={handleOpenRejectForm}
-                          className="border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"
-                        >
-                          Ditolak Supplier
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/60 p-3 dark:border-rose-900/50 dark:bg-rose-950/25">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
-                              Catat Penolakan Retur oleh Supplier
-                            </p>
-                            <p className="text-[11px] text-rose-700/90 dark:text-rose-300/80">
-                              Pilih jumlah barang yang ditolak supplier (parsial atau penuh).
-                            </p>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="subtle"
-                            type="button"
-                            onClick={handleRejectAllRemaining}
-                            className="border border-rose-300 bg-white text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-neutral-900 dark:text-rose-300"
-                          >
-                            Tolak Semua Sisa
-                          </Button>
-                        </div>
-
-                        {metode === 'potong_nota' && nominalTerpakai > 0 && (
-                          <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-200">
-                            Sebagian saldo kredit sudah terpakai. Maksimal nilai barang yang dapat
-                            ditolak: <span className="font-bold tabular-nums">{formatCurrency(sisaSaldo)}</span>.
-                          </div>
-                        )}
-
-                        <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
-                          {activeReturnItems.map((item: any) => {
-                            const activeQty = getActiveReturnItemQty(item);
-                            const unitPrice = Math.max(
-                              0,
-                              Number(item.harga_beli ?? 0) - Number(item.diskon ?? 0),
-                            );
-                            const currentRejectQty = Number(rejectQtyMap[item.id] ?? 0);
-
-                            return (
-                              <div
-                                key={item.id}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200/80 bg-white px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-900"
-                              >
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-                                    {item.nama_barang}
-                                  </p>
-                                  <p className="text-[11px] text-neutral-500 tabular-nums dark:text-neutral-400">
-                                    Sisa aktif: {activeQty} pcs • {formatCurrency(unitPrice)}/pcs
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <label
-                                    htmlFor={`reject-qty-${item.id}`}
-                                    className="text-[11px] font-medium text-neutral-500"
-                                  >
-                                    Ditolak:
-                                  </label>
-                                  <input
-                                    id={`reject-qty-${item.id}`}
-                                    type="number"
-                                    min={0}
-                                    max={activeQty}
-                                    value={currentRejectQty}
-                                    onChange={(e) => {
-                                      const parsed = Number.parseInt(e.target.value || '0', 10);
-                                      const clamped = Number.isNaN(parsed)
-                                        ? 0
-                                        : Math.max(0, Math.min(activeQty, parsed));
-                                      setRejectQtyMap((prev) => ({
-                                        ...prev,
-                                        [item.id]: clamped,
-                                      }));
-                                    }}
-                                    className="w-16 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-right text-xs font-semibold tabular-nums dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <span className="block text-[11px] font-semibold text-neutral-700 dark:text-neutral-300">
-                            Tindak Lanjut Barang Ditolak:
-                          </span>
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <button
-                              type="button"
-                              onClick={() => setRejectDisposition('restock')}
-                              className={`rounded-xl border p-2.5 text-left transition ${
-                                rejectDisposition === 'restock'
-                                  ? 'border-brand-500 bg-brand-50/70 ring-brand-500/30 ring-2 dark:bg-brand-950/30'
-                                  : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900'
-                              }`}
-                            >
-                              <p className="text-xs font-bold text-neutral-900 dark:text-white">
-                                Kembalikan ke Stok Gudang
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-                                Stok masuk kembali (`IN`) &amp; kuota faktur beli terbuka lagi.
-                              </p>
-                            </button>
-
-                            {canRejectWriteoff && (
-                              <button
-                                type="button"
-                                onClick={() => setRejectDisposition('writeoff')}
-                                className={`rounded-xl border p-2.5 text-left transition ${
-                                  rejectDisposition === 'writeoff'
-                                    ? 'border-rose-500 bg-rose-50/90 ring-rose-500/30 ring-2 dark:bg-rose-950/40'
-                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900'
-                                }`}
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <IconTrash size={13} className="text-rose-600 dark:text-rose-400" />
-                                  <p className="text-xs font-bold text-neutral-900 dark:text-white">
-                                    Catat Rusak / Susut
-                                  </p>
-                                </div>
-                                <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-                                  Buat Pengeluaran Gudang &amp; catat beban susut di Buku Besar.
-                                </p>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {rejectDisposition === 'writeoff' && canRejectWriteoff && (
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <div>
-                              <label
-                                htmlFor="reject-writeoff-tipe"
-                                className="mb-1 block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300"
-                              >
-                                Kategori Susut
-                              </label>
-                              <select
-                                id="reject-writeoff-tipe"
-                                value={writeoffTipe}
-                                onChange={(e) => setWriteoffTipe(e.target.value as WriteoffTipe)}
-                                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                              >
-                                <option value="RUSAK">Barang Rusak / Cacat</option>
-                                <option value="KADALUARSA">Barang Kedaluwarsa</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="reject-writeoff-date"
-                                className="mb-1 block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300"
-                              >
-                                Tanggal Pencatatan
-                              </label>
-                              <input
-                                id="reject-writeoff-date"
-                                type="date"
-                                value={rejectDate}
-                                max={getLocalDateString()}
-                                onChange={(e) => setRejectDate(e.target.value)}
-                                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        <div>
-                          <label
-                            htmlFor="reject-reason-input"
-                            className="mb-1 block text-[11px] font-semibold text-neutral-700 dark:text-neutral-300"
-                          >
-                            Alasan Penolakan Supplier <span className="text-rose-600">*</span>
-                          </label>
-                          <textarea
-                            id="reject-reason-input"
-                            rows={2}
-                            value={rejectReason}
-                            onChange={(e) => setRejectReason(e.target.value)}
-                            placeholder="Contoh: Kemasan penyok di jalan, melewati batas klaim retur 7 hari..."
-                            className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                          />
-                        </div>
-
-                        {exceedsRemainingCredit && (
-                          <p className="rounded-lg bg-rose-100 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
-                            Nilai yang ditolak ({formatCurrency(totalRejectedNominal)}) melebihi sisa
-                            saldo kredit yang belum dipakai ({formatCurrency(sisaSaldo)}).
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rose-200/70 pt-2 dark:border-rose-900/40">
-                          <div className="text-xs font-semibold text-neutral-800 tabular-nums dark:text-neutral-200">
-                            Ditolak: {totalRejectedQty} pcs ({formatCurrency(totalRejectedNominal)})
-                          </div>
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              variant="subtle"
-                              type="button"
-                              disabled={rejectMutation.isPending}
-                              onClick={() => setShowRejectForm(false)}
-                            >
-                              Batal
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              type="button"
-                              disabled={!canSubmitReject}
-                              onClick={() =>
-                                rejectMutation.mutate({
-                                  items: selectedRejectItems.map((entry) => ({
-                                    return_item_id: entry.return_item_id,
-                                    reject_qty: entry.reject_qty,
-                                  })),
-                                  disposition: rejectDisposition,
-                                  reason: rejectReason.trim(),
-                                  writeoffTipe,
-                                  tanggal: rejectDate,
-                                })
-                              }
-                            >
-                              {rejectMutation.isPending ? 'Menyimpan...' : 'Simpan Penolakan'}
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <ReturnRejectSupplierSection
+                    showRejectForm={showRejectForm}
+                    onOpenRejectForm={handleOpenRejectForm}
+                    onCloseRejectForm={() => setShowRejectForm(false)}
+                    onRejectAllRemaining={handleRejectAllRemaining}
+                    metode={metode}
+                    nominalTerpakai={nominalTerpakai}
+                    sisaSaldo={sisaSaldo}
+                    activeReturnItems={activeReturnItems}
+                    rejectQtyMap={rejectQtyMap}
+                    setRejectQtyMap={setRejectQtyMap}
+                    rejectDisposition={rejectDisposition}
+                    setRejectDisposition={setRejectDisposition}
+                    canRejectWriteoff={canRejectWriteoff}
+                    writeoffTipe={writeoffTipe}
+                    setWriteoffTipe={setWriteoffTipe}
+                    rejectDate={rejectDate}
+                    setRejectDate={setRejectDate}
+                    rejectReason={rejectReason}
+                    setRejectReason={setRejectReason}
+                    exceedsRemainingCredit={exceedsRemainingCredit}
+                    totalRejectedNominal={totalRejectedNominal}
+                    totalRejectedQty={totalRejectedQty}
+                    canSubmitReject={canSubmitReject}
+                    isPending={rejectMutation.isPending}
+                    onSubmit={() =>
+                      rejectMutation.mutate({
+                        items: selectedRejectItems.map((entry) => ({
+                          return_item_id: entry.return_item_id,
+                          reject_qty: entry.reject_qty,
+                        })),
+                        disposition: rejectDisposition,
+                        reason: rejectReason.trim(),
+                        writeoffTipe,
+                        tanggal: rejectDate,
+                      })
+                    }
+                  />
                 )}
               </div>
             )}
@@ -1034,5 +826,300 @@ export function ReturnTransactionModal({
         ) : null}
       </div>
     </Modal>
+  );
+}
+
+interface ReturnRejectSupplierSectionProps {
+  showRejectForm: boolean;
+  onOpenRejectForm: () => void;
+  onCloseRejectForm: () => void;
+  onRejectAllRemaining: () => void;
+  metode: MetodeKompensasi;
+  nominalTerpakai: number;
+  sisaSaldo: number;
+  activeReturnItems: any[];
+  rejectQtyMap: Record<string, number>;
+  setRejectQtyMap: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  rejectDisposition: ReturnRejectionDisposition;
+  setRejectDisposition: React.Dispatch<React.SetStateAction<ReturnRejectionDisposition>>;
+  canRejectWriteoff: boolean;
+  writeoffTipe: WriteoffTipe;
+  setWriteoffTipe: React.Dispatch<React.SetStateAction<WriteoffTipe>>;
+  rejectDate: string;
+  setRejectDate: React.Dispatch<React.SetStateAction<string>>;
+  rejectReason: string;
+  setRejectReason: React.Dispatch<React.SetStateAction<string>>;
+  exceedsRemainingCredit: boolean;
+  totalRejectedNominal: number;
+  totalRejectedQty: number;
+  canSubmitReject: boolean;
+  isPending: boolean;
+  onSubmit: () => void;
+}
+
+function ReturnRejectSupplierSection({
+  showRejectForm,
+  onOpenRejectForm,
+  onCloseRejectForm,
+  onRejectAllRemaining,
+  metode,
+  nominalTerpakai,
+  sisaSaldo,
+  activeReturnItems,
+  rejectQtyMap,
+  setRejectQtyMap,
+  rejectDisposition,
+  setRejectDisposition,
+  canRejectWriteoff,
+  writeoffTipe,
+  setWriteoffTipe,
+  rejectDate,
+  setRejectDate,
+  rejectReason,
+  setRejectReason,
+  exceedsRemainingCredit,
+  totalRejectedNominal,
+  totalRejectedQty,
+  canSubmitReject,
+  isPending,
+  onSubmit,
+}: ReturnRejectSupplierSectionProps) {
+  if (!showRejectForm) {
+    return (
+      <div className="border-t border-neutral-200/70 pt-2.5 dark:border-neutral-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+            Ada barang ditolak saat dikirim ke supplier?
+          </span>
+          <Button
+            size="sm"
+            variant="subtle"
+            type="button"
+            leftIcon={<IconBan size={14} />}
+            onClick={onOpenRejectForm}
+            className="border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"
+          >
+            Ditolak Supplier
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-neutral-200/70 pt-2.5 dark:border-neutral-800">
+      <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/60 p-3 dark:border-rose-900/50 dark:bg-rose-950/25">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+              Catat Penolakan Retur oleh Supplier
+            </p>
+            <p className="text-[11px] text-rose-700/90 dark:text-rose-300/80">
+              Pilih jumlah barang yang ditolak supplier (parsial atau penuh).
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="subtle"
+            type="button"
+            onClick={onRejectAllRemaining}
+            className="border border-rose-300 bg-white text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-neutral-900 dark:text-rose-300"
+          >
+            Tolak Semua Sisa
+          </Button>
+        </div>
+
+        {metode === 'potong_nota' && nominalTerpakai > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-200">
+            Sebagian saldo kredit sudah terpakai. Maksimal nilai barang yang dapat ditolak:{' '}
+            <span className="font-bold tabular-nums">{formatCurrency(sisaSaldo)}</span>.
+          </div>
+        )}
+
+        <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+          {activeReturnItems.map((item: any) => {
+            const activeQty = getActiveReturnItemQty(item);
+            const unitPrice = Math.max(0, Number(item.harga_beli ?? 0) - Number(item.diskon ?? 0));
+            const currentRejectQty = Number(rejectQtyMap[item.id] ?? 0);
+
+            return (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200/80 bg-white px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-900"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                    {item.nama_barang}
+                  </p>
+                  <p className="text-[11px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                    Sisa aktif: {activeQty} pcs • {formatCurrency(unitPrice)}/pcs
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor={`reject-qty-${item.id}`}
+                    className="text-[11px] font-medium text-neutral-500"
+                  >
+                    Ditolak:
+                  </label>
+                  <input
+                    id={`reject-qty-${item.id}`}
+                    type="number"
+                    min={0}
+                    max={activeQty}
+                    value={currentRejectQty}
+                    onChange={(e) => {
+                      const parsed = Number.parseInt(e.target.value || '0', 10);
+                      const clamped = Number.isNaN(parsed)
+                        ? 0
+                        : Math.max(0, Math.min(activeQty, parsed));
+                      setRejectQtyMap((prev) => ({
+                        ...prev,
+                        [item.id]: clamped,
+                      }));
+                    }}
+                    className="w-16 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-right text-xs font-semibold tabular-nums dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="block text-[11px] font-semibold text-neutral-700 dark:text-neutral-300">
+            Tindak Lanjut Barang Ditolak:
+          </span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setRejectDisposition('restock')}
+              className={`rounded-xl border p-2.5 text-left transition ${
+                rejectDisposition === 'restock'
+                  ? 'border-brand-500 bg-brand-50/70 ring-brand-500/30 ring-2 dark:bg-brand-950/30'
+                  : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900'
+              }`}
+            >
+              <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                Kembalikan ke Stok Gudang
+              </p>
+              <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                Stok masuk kembali (`IN`) &amp; kuota faktur beli terbuka lagi.
+              </p>
+            </button>
+
+            {canRejectWriteoff && (
+              <button
+                type="button"
+                onClick={() => setRejectDisposition('writeoff')}
+                className={`rounded-xl border p-2.5 text-left transition ${
+                  rejectDisposition === 'writeoff'
+                    ? 'border-rose-500 bg-rose-50/90 ring-rose-500/30 ring-2 dark:bg-rose-950/40'
+                    : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <IconTrash size={13} className="text-rose-600 dark:text-rose-400" />
+                  <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                    Catat Rusak / Susut
+                  </p>
+                </div>
+                <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Buat Pengeluaran Gudang &amp; catat beban susut di Buku Besar.
+                </p>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {rejectDisposition === 'writeoff' && canRejectWriteoff && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="reject-writeoff-tipe"
+                className="mb-1 block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300"
+              >
+                Kategori Susut
+              </label>
+              <select
+                id="reject-writeoff-tipe"
+                value={writeoffTipe}
+                onChange={(e) => setWriteoffTipe(e.target.value as WriteoffTipe)}
+                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+              >
+                <option value="RUSAK">Barang Rusak / Cacat</option>
+                <option value="KADALUARSA">Barang Kedaluwarsa</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="reject-writeoff-date"
+                className="mb-1 block text-[11px] font-semibold text-neutral-600 dark:text-neutral-300"
+              >
+                Tanggal Pencatatan
+              </label>
+              <input
+                id="reject-writeoff-date"
+                type="date"
+                value={rejectDate}
+                max={getLocalDateString()}
+                onChange={(e) => setRejectDate(e.target.value)}
+                className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+              />
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label
+            htmlFor="reject-reason-input"
+            className="mb-1 block text-[11px] font-semibold text-neutral-700 dark:text-neutral-300"
+          >
+            Alasan Penolakan Supplier <span className="text-rose-600">*</span>
+          </label>
+          <textarea
+            id="reject-reason-input"
+            rows={2}
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Contoh: Kemasan penyok di jalan, melewati batas klaim retur 7 hari..."
+            className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+          />
+        </div>
+
+        {exceedsRemainingCredit && (
+          <p className="rounded-lg bg-rose-100 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
+            Nilai yang ditolak ({formatCurrency(totalRejectedNominal)}) melebihi sisa saldo kredit
+            yang belum dipakai ({formatCurrency(sisaSaldo)}).
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rose-200/70 pt-2 dark:border-rose-900/40">
+          <div className="text-xs font-semibold text-neutral-800 tabular-nums dark:text-neutral-200">
+            Ditolak: {totalRejectedQty} pcs ({formatCurrency(totalRejectedNominal)})
+          </div>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="subtle"
+              type="button"
+              disabled={isPending}
+              onClick={onCloseRejectForm}
+            >
+              Batal
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              type="button"
+              disabled={!canSubmitReject}
+              onClick={onSubmit}
+            >
+              {isPending ? 'Menyimpan...' : 'Simpan Penolakan'}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -551,125 +551,38 @@ function PembelianPageContent() {
 
     await runWithLock(async () => {
       try {
-        if (editId) {
-          const result = await purchaseApi.updateBatch({
-            pembelian_id: editId,
-            supplier_id: selectedSupplierId,
-            tanggal: originalTanggal || tanggal,
-            nomor_nota: nomorNota,
-            diskon_nominal: diskonGlobalNominal,
-            diskon_persen: diskonGlobalPersenPayload,
-            total_supplier: totalSupplier,
-            return_allocations: returnAllocationsPayload,
-            items: items.map((item) => ({
-              id: item.id,
-              pembelian_item_id: item.pembelian_item_id,
-              nama_barang: item.nama_barang,
-              qty: item.qty,
-              harga_beli: item.harga_beli || 0,
-              harga_final: item.harga_final ?? item.harga_beli ?? 0,
-              harga_jual: item.harga_jual,
-              diskon: item.diskon || 0,
-              diskon_persen: item.diskon_persen || 0,
-            })),
-          });
-
-          if (result.error) {
-            throw new Error(result.error.message || 'Gagal merevisi transaksi');
-          }
-
-          toast.success('Revisi transaksi berhasil disimpan');
-          setLastPurchaseItems([...items]);
-          loadedEditIdRef.current = null;
-          reset();
-          setSelectedLineIds(new Set());
-          setSelectedSupplierId(null);
-          setSelectedReturnIds([]);
-          setSupplier('');
-
-          // Invalidate stale caches across modules
-          await invalidatePurchasingMutation(queryClient);
-
-          router.push('/transactions/history?type=pembelian');
-        } else {
-          const pembelianItems = items.map((item) => ({
-            inventory_id: item.id,
-            barcode: item.barcode,
-            nama_barang: item.nama_barang,
-            qty: item.qty,
-            harga_beli: item.harga_beli || 0,
-            harga_jual: item.harga_jual,
-            diskon: item.diskon || 0,
-            diskon_persen: item.diskon_persen || 0,
-            harga_final: item.harga_final ?? item.harga_beli ?? 0,
-            subtotal: item.subtotal,
-          }));
-
-          const result = await purchaseApi.submit({
-            supplier_id: selectedSupplierId,
-            tanggal,
-            nomor_nota: nomorNota,
-            gudang_id: effectiveGudangId || undefined,
-            items: pembelianItems as any[],
-            total_supplier: totalSupplier,
-            diskon_nominal: diskonGlobalNominal,
-            diskon_persen: diskonGlobalPersenPayload,
-            return_allocations: returnAllocationsPayload,
-          });
-
-          if (result.error) {
-            throw new Error(result.error.message || 'Gagal menyimpan transaksi');
-          }
-
-          const savedPembelianId = String(result.data?.pembelian_id || '');
-          const activeInquiry = sourceInquiry;
-          toast.success('Transaksi berhasil disimpan');
-          setLastPurchaseItems([...items]);
-          setLastSavedPurchase({
-            id: savedPembelianId,
-            nomorNota,
-            supplierNama: supplier || null,
-            tanggal,
-            gudangId: effectiveGudangId || defaultGudang?.id || null,
-            items: [...items],
-          });
-
-          if (activeInquiry && savedPembelianId) {
-            const convRes = await supplierInquiryApi.markItemsConverted(
-              activeInquiry.inquiryId,
-              activeInquiry.inquiryItemIds,
-              savedPembelianId,
-            );
-            if (convRes.error || !convRes.data) {
-              toast.warning(
-                `Pembelian tersimpan, namun status ${activeInquiry.nomorInquiry} gagal diperbarui.`,
-                {
-                  action: {
-                    label: 'Buka Inquiry',
-                    onClick: () => router.push(`/inquiry/${activeInquiry.inquiryId}`),
-                  },
-                },
-              );
-            } else {
-              const skipped = convRes.data.skipped_sibling_count || 0;
-              toast.success(
-                skipped > 0
-                  ? `${activeInquiry.nomorInquiry} diperbarui (${skipped} item kompetitor otomatis dilewati).`
-                  : `${activeInquiry.nomorInquiry} berhasil dikonversi.`,
-              );
-            }
-          }
-
-          setShowSuccessDialog(true);
-          reset();
-          setSelectedLineIds(new Set());
-          setSelectedSupplierId(null);
-          setSelectedReturnIds([]);
-          setSupplier('');
-
-          // Invalidate stale caches across modules
-          await invalidatePurchasingMutation(queryClient);
-        }
+        await submitPurchasingTransaction({
+          editId,
+          selectedSupplierId,
+          tanggal,
+          originalTanggal,
+          nomorNota,
+          diskonGlobalNominal,
+          diskonGlobalPersenPayload,
+          totalSupplier,
+          returnAllocationsPayload,
+          items,
+          effectiveGudangId,
+          defaultGudangId: defaultGudang?.id || null,
+          supplier,
+          sourceInquiry,
+          onSavedItems: setLastPurchaseItems,
+          onResetAfterSubmit: () => {
+            reset();
+            setSelectedLineIds(new Set());
+            setSelectedSupplierId(null);
+            setSelectedReturnIds([]);
+            setSupplier('');
+          },
+          onClearLoadedEditId: () => {
+            loadedEditIdRef.current = null;
+          },
+          onSetLastSavedPurchase: setLastSavedPurchase,
+          onShowSuccessDialog: () => setShowSuccessDialog(true),
+          onInvalidate: () => invalidatePurchasingMutation(queryClient),
+          onNavigateHistory: () => router.push('/transactions/history?type=pembelian'),
+          onNavigateInquiry: (inquiryId) => router.push(`/inquiry/${inquiryId}`),
+        });
       } catch (err: any) {
         const msg = err?.message || 'Terjadi kesalahan saat menyimpan transaksi';
         if (msg.toLowerCase().includes('saldo retur')) {
@@ -812,31 +725,7 @@ function PembelianPageContent() {
     if (!canViewHpp || isAnyModalOpen || isCsvDragging) return;
     const handleGlobalPaste = (e: ClipboardEvent) => {
       const items = Array.from(e.clipboardData?.items ?? []);
-      const imageFiles: File[] = [];
-      for (const item of items) {
-        if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
-        const raw = item.getAsFile();
-        if (!raw) continue;
-        const rawType = raw.type.toLowerCase();
-        const ext = rawType.includes('png')
-          ? 'png'
-          : rawType.includes('webp')
-            ? 'webp'
-            : rawType.includes('heif')
-              ? 'heif'
-              : rawType.includes('heic')
-                ? 'heic'
-                : 'jpg';
-        const namedFile =
-          raw.name && raw.name.trim().length > 0
-            ? raw
-            : new File([raw], `paste-nota-${Date.now()}-${imageFiles.length + 1}.${ext}`, {
-                type: raw.type || `image/${ext}`,
-              });
-        if (isSupportedOcrImageFile(namedFile)) {
-          imageFiles.push(namedFile);
-        }
-      }
+      const imageFiles = extractClipboardOcrImages(items);
       if (imageFiles.length === 0) return;
 
       // Jangan ganggu paste teks normal pada input teks/barcode
@@ -1040,24 +929,11 @@ function PembelianPageContent() {
           <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)]">
             {/* Source Inquiry Banner */}
             {sourceInquiry && !editId && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <Banner variant="info" className="w-full">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs sm:text-sm">
-                      Mengonversi dari inquiry <strong>{sourceInquiry.nomorInquiry}</strong> (
-                      {sourceInquiry.inquiryItemIds.length} item). Simpan transaksi ini untuk
-                      memperbarui status inquiry.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={clearSourceInquiry}
-                      className="text-xs font-semibold underline hover:opacity-80"
-                    >
-                      Lepas Tautan
-                    </button>
-                  </div>
-                </Banner>
-              </div>
+              <SourceInquiryBanner
+                nomorInquiry={sourceInquiry.nomorInquiry}
+                itemCount={sourceInquiry.inquiryItemIds.length}
+                onClear={clearSourceInquiry}
+              />
             )}
 
             {/* Header Section */}
@@ -1096,13 +972,7 @@ function PembelianPageContent() {
             />
 
             {editId && activeEditTransfers.length > 0 && (
-              <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-                <IconTruckDelivery className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" size={18} />
-                <div>
-                  <span className="font-bold">Terhubung dengan {activeEditTransfers.length} Transfer Stok Aktif: </span>
-                  Anda tetap dapat merevisi harga, diskon, atau menambah qty, namun qty item tidak dapat dikurangi di bawah total yang sudah ditransfer dan nota tidak dapat dihapus penuh selama transfer masih aktif.
-                </div>
-              </div>
+              <ActiveEditTransfersNotice count={activeEditTransfers.length} />
             )}
 
             <PurchasingBulkActionBar
@@ -2079,6 +1949,221 @@ function PurchasingCartDropZone({
         </div>
       )}
       {children}
+    </div>
+  );
+}
+
+interface SubmitPurchasingParams {
+  editId: string | null;
+  selectedSupplierId: string | null;
+  tanggal: string;
+  originalTanggal: string | null;
+  nomorNota: string;
+  diskonGlobalNominal: number;
+  diskonGlobalPersenPayload: number;
+  totalSupplier: number;
+  returnAllocationsPayload: Array<{ pembelian_return_id: string; nominal: number }>;
+  items: CartItem[];
+  effectiveGudangId: string | null;
+  defaultGudangId: string | null;
+  supplier: string;
+  sourceInquiry: ReturnType<typeof usePembelianStore.getState>['sourceInquiry'];
+  onSavedItems: (items: CartItem[]) => void;
+  onResetAfterSubmit: () => void;
+  onClearLoadedEditId: () => void;
+  onSetLastSavedPurchase: (data: {
+    id: string;
+    nomorNota: string;
+    supplierNama: string | null;
+    tanggal: string;
+    gudangId: string | null;
+    items: CartItem[];
+  }) => void;
+  onShowSuccessDialog: () => void;
+  onInvalidate: () => Promise<void>;
+  onNavigateHistory: () => void;
+  onNavigateInquiry: (inquiryId: string) => void;
+}
+
+async function submitPurchasingTransaction(params: SubmitPurchasingParams) {
+  if (params.editId) {
+    const result = await purchaseApi.updateBatch({
+      pembelian_id: params.editId,
+      supplier_id: params.selectedSupplierId,
+      tanggal: params.originalTanggal || params.tanggal,
+      nomor_nota: params.nomorNota,
+      diskon_nominal: params.diskonGlobalNominal,
+      diskon_persen: params.diskonGlobalPersenPayload,
+      total_supplier: params.totalSupplier,
+      return_allocations: params.returnAllocationsPayload,
+      items: params.items.map((item) => ({
+        id: item.id,
+        pembelian_item_id: item.pembelian_item_id,
+        nama_barang: item.nama_barang,
+        qty: item.qty,
+        harga_beli: item.harga_beli || 0,
+        harga_final: item.harga_final ?? item.harga_beli ?? 0,
+        harga_jual: item.harga_jual,
+        diskon: item.diskon || 0,
+        diskon_persen: item.diskon_persen || 0,
+      })),
+    });
+
+    if (result.error) {
+      throw new Error(result.error.message || 'Gagal merevisi transaksi');
+    }
+
+    toast.success('Revisi transaksi berhasil disimpan');
+    params.onSavedItems([...params.items]);
+    params.onClearLoadedEditId();
+    params.onResetAfterSubmit();
+    await params.onInvalidate();
+    params.onNavigateHistory();
+    return;
+  }
+
+  const pembelianItems = params.items.map((item) => ({
+    inventory_id: item.id,
+    barcode: item.barcode,
+    nama_barang: item.nama_barang,
+    qty: item.qty,
+    harga_beli: item.harga_beli || 0,
+    harga_jual: item.harga_jual,
+    diskon: item.diskon || 0,
+    diskon_persen: item.diskon_persen || 0,
+    harga_final: item.harga_final ?? item.harga_beli ?? 0,
+    subtotal: item.subtotal,
+  }));
+
+  const result = await purchaseApi.submit({
+    supplier_id: params.selectedSupplierId,
+    tanggal: params.tanggal,
+    nomor_nota: params.nomorNota,
+    gudang_id: params.effectiveGudangId || undefined,
+    items: pembelianItems as any[],
+    total_supplier: params.totalSupplier,
+    diskon_nominal: params.diskonGlobalNominal,
+    diskon_persen: params.diskonGlobalPersenPayload,
+    return_allocations: params.returnAllocationsPayload,
+  });
+
+  if (result.error) {
+    throw new Error(result.error.message || 'Gagal menyimpan transaksi');
+  }
+
+  const savedPembelianId = String(result.data?.pembelian_id || '');
+  const activeInquiry = params.sourceInquiry;
+  toast.success('Transaksi berhasil disimpan');
+  params.onSavedItems([...params.items]);
+  params.onSetLastSavedPurchase({
+    id: savedPembelianId,
+    nomorNota: params.nomorNota,
+    supplierNama: params.supplier || null,
+    tanggal: params.tanggal,
+    gudangId: params.effectiveGudangId || params.defaultGudangId || null,
+    items: [...params.items],
+  });
+
+  if (activeInquiry && savedPembelianId) {
+    const convRes = await supplierInquiryApi.markItemsConverted(
+      activeInquiry.inquiryId,
+      activeInquiry.inquiryItemIds,
+      savedPembelianId,
+    );
+    if (convRes.error || !convRes.data) {
+      toast.warning(
+        `Pembelian tersimpan, namun status ${activeInquiry.nomorInquiry} gagal diperbarui.`,
+        {
+          action: {
+            label: 'Buka Inquiry',
+            onClick: () => params.onNavigateInquiry(activeInquiry.inquiryId),
+          },
+        },
+      );
+    } else {
+      const skipped = convRes.data.skipped_sibling_count || 0;
+      toast.success(
+        skipped > 0
+          ? `${activeInquiry.nomorInquiry} diperbarui (${skipped} item kompetitor otomatis dilewati).`
+          : `${activeInquiry.nomorInquiry} berhasil dikonversi.`,
+      );
+    }
+  }
+
+  params.onShowSuccessDialog();
+  params.onResetAfterSubmit();
+  await params.onInvalidate();
+}
+
+function extractClipboardOcrImages(items: DataTransferItem[]): File[] {
+  const imageFiles: File[] = [];
+  for (const item of items) {
+    if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+    const raw = item.getAsFile();
+    if (!raw) continue;
+    const rawType = raw.type.toLowerCase();
+    const ext = rawType.includes('png')
+      ? 'png'
+      : rawType.includes('webp')
+        ? 'webp'
+        : rawType.includes('heif')
+          ? 'heif'
+          : rawType.includes('heic')
+            ? 'heic'
+            : 'jpg';
+    const namedFile =
+      raw.name && raw.name.trim().length > 0
+        ? raw
+        : new File([raw], `paste-nota-${Date.now()}-${imageFiles.length + 1}.${ext}`, {
+            type: raw.type || `image/${ext}`,
+          });
+    if (isSupportedOcrImageFile(namedFile)) {
+      imageFiles.push(namedFile);
+    }
+  }
+  return imageFiles;
+}
+
+function SourceInquiryBanner({
+  nomorInquiry,
+  itemCount,
+  onClear,
+}: {
+  nomorInquiry: string;
+  itemCount: number;
+  onClear: () => void;
+}) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <Banner variant="info" className="w-full">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs sm:text-sm">
+            Mengonversi dari inquiry <strong>{nomorInquiry}</strong> ({itemCount} item). Simpan
+            transaksi ini untuk memperbarui status inquiry.
+          </span>
+          <button
+            type="button"
+            onClick={onClear}
+            className="text-xs font-semibold underline hover:opacity-80"
+          >
+            Lepas Tautan
+          </button>
+        </div>
+      </Banner>
+    </div>
+  );
+}
+
+function ActiveEditTransfersNotice({ count }: { count: number }) {
+  return (
+    <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+      <IconTruckDelivery className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" size={18} />
+      <div>
+        <span className="font-bold">Terhubung dengan {count} Transfer Stok Aktif: </span>
+        Anda tetap dapat merevisi harga, diskon, atau menambah qty, namun qty item tidak dapat
+        dikurangi di bawah total yang sudah ditransfer dan nota tidak dapat dihapus penuh selama
+        transfer masih aktif.
+      </div>
     </div>
   );
 }

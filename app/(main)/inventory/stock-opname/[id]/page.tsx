@@ -18,26 +18,26 @@ import {
   IconDeviceFloppy,
   IconRefresh,
   IconSearch,
-  IconBarcode,
-  IconBox,
   IconBuildingWarehouse,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { StockOpnameBulkActionBar } from '@/components/inventory/StockOpnameBulkActionBar';
 import { SharedBarcodeSearch, SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
 import type { ScannerMode, ScanResultFeedback } from '@/components/ui/MobileQrScannerModal';
-import { Portal } from '@/components/ui/Portal';
 import SelectInput from '@/components/ui/SelectInput';
 import TextareaInput from '@/components/ui/TextareaInput';
-import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs, ConfirmDialog, useConfirm, useIsConfirmOpen } from '@/components/ui';
+import { Button, Breadcrumb, Badge, Card, AmbientLayout, Tabs, useConfirm, useIsConfirmOpen } from '@/components/ui';
 import { AdminOnly, RoleGuard } from '@/components/role';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 import { useStockOpnameKeyboard } from './_hooks/useStockOpnameKeyboard';
 import {
+  StockOpnameConfirmDialogs,
   StockOpnameDesktopTable,
+  StockOpnameEmptyState,
   StockOpnameHeaderSection,
   StockOpnameMobileList,
   StockOpnameMobileSheet,
+  StockOpnameRejectModal,
   StockOpnameSummarySection,
   type UIStockOpnameItem,
 } from './_components/StockOpnameDetailViews';
@@ -1207,48 +1207,16 @@ export default function StockOpnameDetailPage() {
 
       <div className="mb-6">
         {items.length === 0 ? (
-          <div
-            className="shadow-elevated animate-fade-in-up flex flex-col items-center justify-center rounded-3xl border border-white/40 bg-white/70 px-4 py-20 text-center backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60"
-            style={{ animationDelay: '100ms' }}
-          >
-            <div className="bg-brand-50 dark:bg-brand-900/20 text-brand-500 dark:text-brand-400 mb-6 flex h-20 w-20 items-center justify-center rounded-full">
-              <IconBox size={40} stroke={1.5} />
-            </div>
-            <h3 className="mb-2 text-lg font-bold text-neutral-900 dark:text-white">
-              Belum ada barang
-            </h3>
-            <p className="mb-8 max-w-sm text-sm text-neutral-500 dark:text-neutral-400">
-              Scan barcode atau cari nama barang untuk mulai melakukan perhitungan stok fisik.
-            </p>
-            {isDraft && (
-              <>
-                <Button
-                  onClick={() => {
-                    if (addSearchRef.current?.openCameraScanner) {
-                      addSearchRef.current.openCameraScanner();
-                    } else {
-                      addSearchRef.current?.focus();
-                    }
-                  }}
-                  className="shadow-brand h-12 rounded-xl px-6"
-                >
-                  <IconBarcode size={20} className="mr-2" />
-                  Mulai Scan Barang
-                </Button>
-                <p className="mt-6 hidden rounded-xl border border-neutral-200/50 bg-neutral-100/80 px-4 py-2.5 text-xs text-neutral-400 sm:text-sm lg:block dark:border-neutral-800/50 dark:bg-neutral-900/80">
-                  <span className="font-semibold text-neutral-500 dark:text-neutral-300">
-                    Shortcut:
-                  </span>{' '}
-                  Tekan <kbd className="font-mono font-semibold">/</kbd> (Scan/Cari),{' '}
-                  <kbd className="font-mono font-semibold">F2</kbd> (Stok Fisik),{' '}
-                  <kbd className="font-mono font-semibold">F3</kbd> (Alasan),{' '}
-                  <kbd className="font-mono font-semibold">F4</kbd> (Catatan),{' '}
-                  <kbd className="font-mono font-semibold">F8</kbd> (Simpan),{' '}
-                  <kbd className="font-mono font-semibold">F9</kbd> (Submit).
-                </p>
-              </>
-            )}
-          </div>
+          <StockOpnameEmptyState
+            isDraft={isDraft}
+            onStartScan={() => {
+              if (addSearchRef.current?.openCameraScanner) {
+                addSearchRef.current.openCameraScanner();
+              } else {
+                addSearchRef.current?.focus();
+              }
+            }}
+          />
         ) : (
           <>
             <StockOpnameMobileList
@@ -1328,88 +1296,34 @@ export default function StockOpnameDetailPage() {
         onApprove={handleApprove}
       />
 
-      <ConfirmDialog
-        isOpen={showConfirmDiscard}
-        title="Batalkan Perubahan"
-        message="Semua perubahan yang belum disimpan akan hilang. Yakin ingin melanjutkan?"
-        confirmLabel="Ya, Batalkan"
-        cancelLabel="Tidak, Tetap"
-        onConfirm={discardChanges}
-        onCancel={() => setShowConfirmDiscard(false)}
+      <StockOpnameConfirmDialogs
+        showConfirmDiscard={showConfirmDiscard}
+        onConfirmDiscard={discardChanges}
+        onCancelDiscard={() => setShowConfirmDiscard(false)}
+        showConfirmRefresh={showConfirmRefresh}
+        onConfirmRefresh={confirmRefresh}
+        onCancelRefresh={() => setShowConfirmRefresh(false)}
+        showConfirmBulkDelete={showConfirmBulkDelete}
+        selectedCount={selectedIds.size}
+        bulkDeleting={bulkDeleting}
+        onConfirmBulkDelete={confirmBulkDelete}
+        onCancelBulkDelete={() => setShowConfirmBulkDelete(false)}
+        itemToDeleteName={
+          itemToDelete ? itemToDelete.inventory?.nama_barang || itemToDelete.inventory_id : null
+        }
+        deletingItem={deletingItem}
+        onConfirmRemoveItem={confirmRemoveItem}
+        onCancelRemoveItem={() => setItemToDelete(null)}
       />
 
-      <ConfirmDialog
-        isOpen={showConfirmRefresh}
-        title="Muat Ulang Data"
-        message="Ada perubahan yang belum disimpan. Muat ulang akan membatalkan perubahan lokal Anda. Lanjutkan?"
-        confirmLabel="Ya, Muat Ulang"
-        cancelLabel="Batal"
-        onConfirm={confirmRefresh}
-        onCancel={() => setShowConfirmRefresh(false)}
+      <StockOpnameRejectModal
+        open={showRejectModal}
+        rejectNote={rejectNote}
+        saving={saving}
+        onChangeNote={setRejectNote}
+        onClose={() => setShowRejectModal(false)}
+        onConfirm={handleReject}
       />
-
-      <ConfirmDialog
-        isOpen={showConfirmBulkDelete}
-        title="Hapus Barang Terpilih"
-        message={`Yakin ingin menghapus ${selectedIds.size} barang terpilih dari daftar opname? Tindakan ini tidak dapat dibatalkan.`}
-        confirmLabel={bulkDeleting ? 'Menghapus...' : 'Ya, Hapus'}
-        cancelLabel="Batal"
-        danger
-        isLoading={bulkDeleting}
-        onConfirm={confirmBulkDelete}
-        onCancel={() => !bulkDeleting && setShowConfirmBulkDelete(false)}
-      />
-
-      <ConfirmDialog
-        isOpen={!!itemToDelete}
-        title="Hapus Barang"
-        message={`Yakin ingin menghapus "${itemToDelete?.inventory?.nama_barang || itemToDelete?.inventory_id}" dari daftar opname?`}
-        confirmLabel={deletingItem ? 'Menghapus...' : 'Ya, Hapus'}
-        cancelLabel="Batal"
-        danger
-        isLoading={deletingItem}
-        onConfirm={confirmRemoveItem}
-        onCancel={() => !deletingItem && setItemToDelete(null)}
-      />
-
-      {showRejectModal && (
-        <Portal>
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50">
-            <div className="w-full max-w-md rounded-lg bg-white p-6 dark:bg-neutral-900">
-              <h3 className="mb-4 text-lg font-bold">Tolak Stock Opname</h3>
-              <textarea
-                value={rejectNote}
-                onChange={(e) => setRejectNote(e.target.value)}
-                className="mb-4 h-24 w-full resize-none rounded-lg border border-neutral-200 p-3 dark:border-neutral-700"
-                placeholder="Masukkan alasan penolakan..."
-              />
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="subtle"
-                  size="sm"
-                  onClick={() => setShowRejectModal(false)}
-                  disabled={saving}
-                  className="whitespace-nowrap"
-                >
-                  Batal
-                </Button>
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={handleReject}
-                  loading={saving}
-                  disabled={!rejectNote.trim() || saving}
-                  className="whitespace-nowrap"
-                >
-                  Tolak
-                </Button>
-              </div>
-            </div>
-          </div>
-        </Portal>
-      )}
     </AmbientLayout>
   );
 }

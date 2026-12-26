@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import {
   IconAlertTriangle,
@@ -10,8 +9,6 @@ import {
   IconPlus,
   IconTrash,
   IconRefresh,
-  IconChevronLeft,
-  IconChevronRight,
   IconChevronDown,
   IconEye,
   IconRestore,
@@ -33,7 +30,6 @@ import {
 import type { DiscountMode } from '@/lib/utils/pembelian-discount';
 import type { InventoryItem } from '@/types/inventory';
 import { PriceInput } from '@/components/ui/PriceInput';
-import SelectInput from '@/components/ui/SelectInput';
 import { PercentInput } from '@/components/purchasing/PercentInput';
 import { OCR_FILE_INPUT_ACCEPT } from '@/lib/utils/ocr-image';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -42,11 +38,12 @@ import { DecimalQtyInput } from './DecimalQtyInput';
 import { OcrImagePreview } from './OcrImagePreview';
 import { OcrMobileLightbox } from './OcrMobileLightbox';
 import {
+  OcrCatalogMatchingSection,
   OcrCompactRow,
   OcrCustomNotePanel,
   OcrHeaderSummaryEditor,
   OcrHighlightBar,
-  OcrNewItemForm,
+  OcrMobileFocusNavBar,
 } from './OcrReviewSubcomponents';
 
 export interface OcrHeaderState {
@@ -1392,189 +1389,52 @@ export function OcrReviewStep({
 
                         {/* Catalog Matching */}
                         {row.included && (
-                          <div className="space-y-2 rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/60">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
-                                Pencocokan Katalog
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextRes = row.resolution === 'new' ? 'pending' : 'new';
-                                  if (nextRes === 'new' && reviewTab === 'needs_check') {
-                                    // Always pin "Barang Baru" so user can review Name/Category/Price/Barcode
-                                    setPinnedInCheckIds((prev) => new Set(prev).add(row.rowId));
-                                  } else if (nextRes === 'pending') {
-                                    setPinnedInCheckIds((prev) => {
-                                      if (!prev.has(row.rowId)) return prev;
-                                      const next = new Set(prev);
-                                      next.delete(row.rowId);
-                                      return next;
-                                    });
-                                  }
-                                  onUpdateRow(
-                                    row.rowId,
-                                    {
-                                      resolution: nextRes,
-                                      selectedInventoryId: null,
-                                    },
-                                    true,
-                                  );
-                                }}
-                                className={`inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] sm:min-h-8 sm:px-2.5 sm:text-[11px] ${
-                                  row.resolution === 'new'
-                                    ? 'bg-brand-600 text-white'
-                                    : 'border border-neutral-300 bg-white text-neutral-700 hover:border-brand-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200'
-                                }`}
-                              >
-                                <IconPlus size={12} /> Barang Baru
-                              </button>
-                            </div>
-
-                            {row.resolution !== 'new' ? (
-                              <>
-                                <SelectInput
-                                  triggerId={`ocr-select-${row.rowId}`}
-                                  ariaLabel={`Pilih barang katalog untuk ${row.nama_barang}`}
-                                  value={row.selectedInventoryId || ''}
-                                  onChange={(val) => {
-                                    const picked = val ? catalog.find((c) => c.id === val) : null;
-                                    handleResolveCatalogMatch(
-                                      row,
-                                      val || null,
-                                      picked?.nama_barang || row.nama_barang,
-                                      false,
-                                    );
-                                  }}
-                                  options={catalogOptions}
-                                  placeholder="Cari & pilih barang katalog..."
-                                  inputSize="sm"
-                                  searchable
-                                  clearable
-                                  usePortal
-                                />
-
-                                {row.matchResult.candidates.length > 0 &&
-                                  row.resolution !== 'existing' && (
-                                    <div className="space-y-1.5">
-                                      <p className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">
-                                        Mungkin maksud Anda:
-                                      </p>
-                                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:gap-1.5">
-                                        {row.matchResult.candidates.map((cand, candIdx) => (
-                                          <button
-                                            key={cand.item.id}
-                                            type="button"
-                                            onClick={() =>
-                                              handleResolveCatalogMatch(
-                                                row,
-                                                cand.item.id,
-                                                cand.item.nama_barang,
-                                                cand.matchReasons.some((r) =>
-                                                  r.toLowerCase().includes('alias'),
-                                                ),
-                                              )
-                                            }
-                                            className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] lg:min-h-10 lg:w-auto lg:rounded-lg lg:px-2.5 lg:py-1.5 ${
-                                              candIdx === 0
-                                                ? 'border-brand-300 bg-brand-50/40 ring-1 ring-brand-200/70 hover:border-brand-500 hover:bg-brand-50 dark:border-brand-700 dark:bg-brand-950/30 dark:ring-brand-800/60'
-                                                : 'border-neutral-200 bg-white hover:border-brand-400 hover:bg-brand-50/40 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-brand-600'
-                                            }`}
-                                          >
-                                            <div className="min-w-0 flex-1 space-y-0.5">
-                                              <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="text-sm leading-snug font-semibold text-neutral-900 lg:text-[11px] dark:text-neutral-100">
-                                                  {cand.item.nama_barang}
-                                                </span>
-                                                {candIdx === 0 && !cand.isDiscontinued && (
-                                                  <span className="rounded-md bg-brand-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-700 dark:bg-brand-900/60 dark:text-brand-300">
-                                                    Terbaik
-                                                  </span>
-                                                )}
-                                                {cand.isDiscontinued && (
-                                                  <span className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                                                    Discontinued
-                                                  </span>
-                                                )}
-                                              </div>
-                                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-neutral-500 lg:text-[10px] dark:text-neutral-400">
-                                                <span>
-                                                  HPP{' '}
-                                                  {formatCurrency(
-                                                    Number(cand.item.harga_beli_terakhir || 0),
-                                                  )}
-                                                </span>
-                                                {cand.matchReasons.map((reason, rIdx) => (
-                                                  <span
-                                                    key={rIdx}
-                                                    className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
-                                                  >
-                                                    {reason}
-                                                  </span>
-                                                ))}
-                                              </div>
-                                            </div>
-                                            <IconChevronRight
-                                              size={18}
-                                              className="shrink-0 text-neutral-400 lg:hidden"
-                                            />
-                                          </button>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  )}
-                              </>
-                            ) : (
-                              <OcrNewItemForm
-                                row={row}
-                                rowError={rowError}
-                                categories={categories}
-                                categoryOptions={categoryOptions}
-                                onUpdateRowNewDraft={onUpdateRowNewDraft}
-                                onClearValidationError={onClearValidationError}
-                              />
-                            )}
-                          </div>
+                          <OcrCatalogMatchingSection
+                            row={row}
+                            rowError={rowError}
+                            catalog={catalog}
+                            catalogOptions={catalogOptions}
+                            categories={categories}
+                            categoryOptions={categoryOptions}
+                            onToggleNewItem={() => {
+                              const nextRes = row.resolution === 'new' ? 'pending' : 'new';
+                              if (nextRes === 'new' && reviewTab === 'needs_check') {
+                                setPinnedInCheckIds((prev) => new Set(prev).add(row.rowId));
+                              } else if (nextRes === 'pending') {
+                                setPinnedInCheckIds((prev) => {
+                                  if (!prev.has(row.rowId)) return prev;
+                                  const next = new Set(prev);
+                                  next.delete(row.rowId);
+                                  return next;
+                                });
+                              }
+                              onUpdateRow(
+                                row.rowId,
+                                {
+                                  resolution: nextRes,
+                                  selectedInventoryId: null,
+                                },
+                                true,
+                              );
+                            }}
+                            onResolveCatalogMatch={handleResolveCatalogMatch}
+                            onUpdateRowNewDraft={onUpdateRowNewDraft}
+                            onClearValidationError={onClearValidationError}
+                          />
                         )}
                       </div>
                     );
                   })}
 
                   {/* Mobile 1-per-1 Card Navigation Bar (docked above footer via portal when host provided) */}
-                  {effectiveMobileView === 'focus' && focusedRow && visibleRows.length > 0 && (() => {
-                    const navBar = (
-                      <div
-                        className={`flex items-center justify-between gap-2 lg:hidden ${
-                          mobileNavHost
-                            ? 'border-t border-neutral-200 bg-white/95 px-4 py-2 backdrop-blur-sm dark:border-neutral-800 dark:bg-neutral-900/95'
-                            : 'pt-1'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          disabled={safeFocusIndex === 0}
-                          onClick={() => handleNavigateFocus(safeFocusIndex - 1)}
-                          className="btn-press inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-                        >
-                          <IconChevronLeft size={16} />
-                          Sebelumnya
-                        </button>
-                        <span className="shrink-0 px-1.5 text-xs font-bold tabular-nums text-neutral-600 dark:text-neutral-300">
-                          {safeFocusIndex + 1} / {visibleRows.length}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={safeFocusIndex >= visibleRows.length - 1}
-                          onClick={() => handleNavigateFocus(safeFocusIndex + 1)}
-                          className="btn-press inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40"
-                        >
-                          Berikutnya
-                          <IconChevronRight size={16} />
-                        </button>
-                      </div>
-                    );
-                    return mobileNavHost ? createPortal(navBar, mobileNavHost) : navBar;
-                  })()}
+                  {effectiveMobileView === 'focus' && focusedRow && visibleRows.length > 0 && (
+                    <OcrMobileFocusNavBar
+                      safeFocusIndex={safeFocusIndex}
+                      totalVisible={visibleRows.length}
+                      mobileNavHost={mobileNavHost}
+                      onNavigate={handleNavigateFocus}
+                    />
+                  )}
                 </div>
               )}
             </>

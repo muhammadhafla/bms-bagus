@@ -1477,69 +1477,29 @@ export default function ImportOCRWizard({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-
-      const hasOpenPortal = Boolean(
-        document.querySelector(
-          '[data-vaul-drawer]:not([data-ocr-root-drawer="true"]), [data-ocr-lightbox="true"], [role="listbox"], [data-date-input-popover="true"]',
-        ),
-      );
-
-      if (e.key === 'Escape') {
-        if (hasOpenPortal) return;
-        e.preventDefault();
-        if (pendingRescanConfirm) {
-          setPendingRescanConfirm(null);
-        } else if (showCloseConfirm) {
-          setShowCloseConfirm(false);
-        } else {
-          handleRequestClose();
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        if (isScanning || isSubmitting || hasOpenPortal) return;
-        e.preventDefault();
-        if (viewState === 'queued' && photosRef.current.length > 0) {
-          if (rows.length > 0 && !photosModifiedSinceReview) {
-            requestRescan(mode, 'full');
-          } else {
-            void runScan(mode, { scanMode: 'full' });
-          }
-        } else if (viewState === 'review' && rows.length > 0) {
-          if (pendingRowsCount > 0) {
-            handleJumpToNextPending();
-          } else if (pinnedNewCount > 0) {
-            handleFocusPinnedNewRow();
-          } else if (includedRows.length > 0) {
-            void handleConfirmImport();
-          }
-        }
-        return;
-      }
-
-      if (e.key === 'Tab' && !hasOpenPortal && modalRef.current) {
-        const focusable = getFocusableElements(modalRef.current);
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey) {
-          if (
-            document.activeElement === first ||
-            !modalRef.current.contains(document.activeElement)
-          ) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (
-          document.activeElement === last ||
-          !modalRef.current.contains(document.activeElement)
-        ) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
+      handleOcrWizardKeyDown(e, {
+        isScanning,
+        isSubmitting,
+        showCloseConfirm,
+        pendingRescanConfirm,
+        photosModifiedSinceReview,
+        photosLength: photosRef.current.length,
+        viewState,
+        mode,
+        rowsLength: rows.length,
+        pendingRowsCount,
+        pinnedNewCount,
+        includedRowsLength: includedRows.length,
+        modalEl: modalRef.current,
+        onClearPendingRescan: () => setPendingRescanConfirm(null),
+        onCloseConfirm: () => setShowCloseConfirm(false),
+        onRequestClose: handleRequestClose,
+        onRequestRescan: requestRescan,
+        onRunScan: runScan,
+        onJumpToNextPending: handleJumpToNextPending,
+        onFocusPinnedNewRow: handleFocusPinnedNewRow,
+        onConfirmImport: handleConfirmImport,
+      });
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -1596,78 +1556,27 @@ export default function ImportOCRWizard({
   );
 
   const confirmBanner = (
-    <>
-      {showCloseConfirm && (
-        <div
-          role="alert"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
-        >
-          <span>
-            {rows.length > 0
-              ? 'Hasil scan belum dimasukkan ke keranjang. Yakin ingin menutup dan membuang hasil?'
-              : `${photos.length} foto nota yang diantrekan akan dibuang. Yakin ingin menutup?`}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              ref={stayButtonRef}
-              type="button"
-              onClick={() => setShowCloseConfirm(false)}
-              className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-            >
-              Tetap di Sini
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowCloseConfirm(false);
-                onClose();
-              }}
-              className="btn-press min-h-9 rounded-lg bg-rose-600 px-3 font-semibold text-white hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none sm:min-h-8"
-            >
-              Tutup &amp; Buang
-            </button>
-          </div>
-        </div>
-      )}
-
-      {pendingRescanConfirm && (
-        <div
-          role="alert"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
-        >
-          <span>
-            {pendingRescanConfirm.scanMode === 'single_page' &&
-            typeof pendingRescanConfirm.pageIndex === 'number'
-              ? `Halaman ${pendingRescanConfirm.pageIndex + 1} sudah memiliki editan manual. Scan ulang akan menimpa baris halaman tersebut.`
-              : 'Hasil scan sudah memiliki editan manual. Scan ulang akan menimpa perubahan Anda.'}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              ref={rescanCancelRef}
-              type="button"
-              onClick={() => setPendingRescanConfirm(null)}
-              className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-            >
-              Tetap Gunakan Hasil
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const pending = pendingRescanConfirm;
-                setPendingRescanConfirm(null);
-                void runScan(pending.targetMode, {
-                  scanMode: pending.scanMode,
-                  pageIndex: pending.pageIndex,
-                });
-              }}
-              className="btn-press min-h-9 rounded-lg bg-amber-600 px-3 font-semibold text-white hover:bg-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none sm:min-h-8"
-            >
-              Scan Ulang &amp; Timpa
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+    <OcrWizardConfirmBanner
+      showCloseConfirm={showCloseConfirm}
+      rowsLength={rows.length}
+      photosLength={photos.length}
+      stayButtonRef={stayButtonRef}
+      onStayOpen={() => setShowCloseConfirm(false)}
+      onConfirmClose={() => {
+        setShowCloseConfirm(false);
+        onClose();
+      }}
+      pendingRescanConfirm={pendingRescanConfirm}
+      rescanCancelRef={rescanCancelRef}
+      onCancelRescan={() => setPendingRescanConfirm(null)}
+      onConfirmRescan={(pending) => {
+        setPendingRescanConfirm(null);
+        void runScan(pending.targetMode, {
+          scanMode: pending.scanMode,
+          pageIndex: pending.pageIndex,
+        });
+      }}
+    />
   );
 
   const errorBanner = (
@@ -2248,5 +2157,186 @@ function OcrPortalModalShell({
         </div>
       </div>
     </Portal>
+  );
+}
+
+type PendingRescanConfirm = {
+  targetMode: OcrMode;
+  scanMode: 'full' | 'single_page';
+  pageIndex?: number;
+};
+
+interface OcrWizardKeyDownContext {
+  isScanning: boolean;
+  isSubmitting: boolean;
+  showCloseConfirm: boolean;
+  pendingRescanConfirm: PendingRescanConfirm | null;
+  photosModifiedSinceReview: boolean;
+  photosLength: number;
+  viewState: 'empty' | 'queued' | 'review';
+  mode: OcrMode;
+  rowsLength: number;
+  pendingRowsCount: number;
+  pinnedNewCount: number;
+  includedRowsLength: number;
+  modalEl: HTMLDivElement | null;
+  onClearPendingRescan: () => void;
+  onCloseConfirm: () => void;
+  onRequestClose: () => void;
+  onRequestRescan: (targetMode: OcrMode, scanMode: 'full' | 'single_page') => void;
+  onRunScan: (targetMode: OcrMode, options?: RunScanOptions) => Promise<void>;
+  onJumpToNextPending: () => void;
+  onFocusPinnedNewRow: () => void;
+  onConfirmImport: () => Promise<void>;
+}
+
+function handleOcrWizardKeyDown(e: KeyboardEvent, ctx: OcrWizardKeyDownContext) {
+  if (e.defaultPrevented) return;
+
+  const hasOpenPortal = Boolean(
+    document.querySelector(
+      '[data-vaul-drawer]:not([data-ocr-root-drawer="true"]), [data-ocr-lightbox="true"], [role="listbox"], [data-date-input-popover="true"]',
+    ),
+  );
+
+  if (e.key === 'Escape') {
+    if (hasOpenPortal) return;
+    e.preventDefault();
+    if (ctx.pendingRescanConfirm) {
+      ctx.onClearPendingRescan();
+    } else if (ctx.showCloseConfirm) {
+      ctx.onCloseConfirm();
+    } else {
+      ctx.onRequestClose();
+    }
+    return;
+  }
+
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    if (ctx.isScanning || ctx.isSubmitting || hasOpenPortal) return;
+    e.preventDefault();
+    if (ctx.viewState === 'queued' && ctx.photosLength > 0) {
+      if (ctx.rowsLength > 0 && !ctx.photosModifiedSinceReview) {
+        ctx.onRequestRescan(ctx.mode, 'full');
+      } else {
+        void ctx.onRunScan(ctx.mode, { scanMode: 'full' });
+      }
+    } else if (ctx.viewState === 'review' && ctx.rowsLength > 0) {
+      if (ctx.pendingRowsCount > 0) {
+        ctx.onJumpToNextPending();
+      } else if (ctx.pinnedNewCount > 0) {
+        ctx.onFocusPinnedNewRow();
+      } else if (ctx.includedRowsLength > 0) {
+        void ctx.onConfirmImport();
+      }
+    }
+    return;
+  }
+
+  if (e.key === 'Tab' && !hasOpenPortal && ctx.modalEl) {
+    const focusable = getFocusableElements(ctx.modalEl);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !ctx.modalEl.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !ctx.modalEl.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+}
+
+interface OcrWizardConfirmBannerProps {
+  showCloseConfirm: boolean;
+  rowsLength: number;
+  photosLength: number;
+  stayButtonRef: React.RefObject<HTMLButtonElement | null>;
+  onStayOpen: () => void;
+  onConfirmClose: () => void;
+  pendingRescanConfirm: PendingRescanConfirm | null;
+  rescanCancelRef: React.RefObject<HTMLButtonElement | null>;
+  onCancelRescan: () => void;
+  onConfirmRescan: (pending: PendingRescanConfirm) => void;
+}
+
+function OcrWizardConfirmBanner({
+  showCloseConfirm,
+  rowsLength,
+  photosLength,
+  stayButtonRef,
+  onStayOpen,
+  onConfirmClose,
+  pendingRescanConfirm,
+  rescanCancelRef,
+  onCancelRescan,
+  onConfirmRescan,
+}: OcrWizardConfirmBannerProps) {
+  return (
+    <>
+      {showCloseConfirm && (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
+        >
+          <span>
+            {rowsLength > 0
+              ? 'Hasil scan belum dimasukkan ke keranjang. Yakin ingin menutup dan membuang hasil?'
+              : `${photosLength} foto nota yang diantrekan akan dibuang. Yakin ingin menutup?`}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              ref={stayButtonRef}
+              type="button"
+              onClick={onStayOpen}
+              className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+            >
+              Tetap di Sini
+            </button>
+            <button
+              type="button"
+              onClick={onConfirmClose}
+              className="btn-press min-h-9 rounded-lg bg-rose-600 px-3 font-semibold text-white hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none sm:min-h-8"
+            >
+              Tutup &amp; Buang
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pendingRescanConfirm && (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-5 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
+        >
+          <span>
+            {pendingRescanConfirm.scanMode === 'single_page' &&
+            typeof pendingRescanConfirm.pageIndex === 'number'
+              ? `Halaman ${pendingRescanConfirm.pageIndex + 1} sudah memiliki editan manual. Scan ulang akan menimpa baris halaman tersebut.`
+              : 'Hasil scan sudah memiliki editan manual. Scan ulang akan menimpa perubahan Anda.'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              ref={rescanCancelRef}
+              type="button"
+              onClick={onCancelRescan}
+              className="btn-press min-h-9 rounded-lg border border-neutral-300 bg-white px-3 font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+            >
+              Tetap Gunakan Hasil
+            </button>
+            <button
+              type="button"
+              onClick={() => onConfirmRescan(pendingRescanConfirm)}
+              className="btn-press min-h-9 rounded-lg bg-amber-600 px-3 font-semibold text-white hover:bg-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none sm:min-h-8"
+            >
+              Scan Ulang &amp; Timpa
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

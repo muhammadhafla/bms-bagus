@@ -1,29 +1,25 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import dynamic from 'next/dynamic';
-import { IconScan, IconPlus, IconBarcode, IconCamera } from '@tabler/icons-react';
+import { IconScan, IconPlus, IconBarcode } from '@tabler/icons-react';
 import { inventoryApi } from '@/lib/api';
 import { InventoryItem } from '@/types/inventory';
 import { debounce, normalizeBarcode } from '@/lib/utils';
-import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
-import { unlockScannerAudio } from '@/lib/utils/scannerBeep';
 import type {
   ScannerMode,
   ScanResultFeedback,
 } from '@/components/ui/MobileQrScannerModal';
+import {
+  type BaseMobileCameraScanConfig,
+  findInventoryItemByBarcode,
+  useBarcodeScannerShell,
+} from '@/components/barcode-search/useBarcodeScannerShell';
+import {
+  MobileCameraScanButton,
+  MobileScannerPortal,
+} from '@/components/barcode-search/BarcodeScannerControls';
 
-const MobileQrScannerModal = dynamic(
-  () => import('@/components/ui/MobileQrScannerModal'),
-  { ssr: false },
-);
-
-export interface MobileCameraScanConfig {
-  enabled: boolean;
-  defaultMode?: ScannerMode;
-  allowModeToggle?: boolean;
-  title?: string;
-  subtitle?: string;
+export interface MobileCameraScanConfig extends BaseMobileCameraScanConfig {
   duplicateMessage?: string;
 }
 
@@ -76,19 +72,27 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
     Array<InventoryItem & { similarity: number }>
   >([]);
   const [loading, setLoading] = useState(false);
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
 
-  const isMobileScanner = useIsMobileScannerDevice();
-  const showCameraButton = Boolean(mobileCameraScan?.enabled && isMobileScanner);
-  const hasTrailingButton = showCameraButton || Boolean(trailingAction);
+  const hasTrailingButtonRef = Boolean(trailingAction);
+  const getOptionElementId = useCallback((idx: number) => `shared-search-item-${idx}`, []);
+  const {
+    inputRef,
+    focusInput,
+    showCameraButton,
+    isScannerOpen,
+    setIsScannerOpen,
+    openCameraScanner,
+  } = useBarcodeScannerShell({
+    mobileCameraScan,
+    disabled,
+    loading,
+    activeIndex: searchSelectedIndex,
+    getOptionElementId,
+  });
+  const hasTrailingButton = showCameraButton || hasTrailingButtonRef;
 
   const searchSeqRef = useRef(0);
   const isProcessingBarcodeRef = useRef(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const focusInput = useCallback(() => {
-    setTimeout(() => inputRef.current?.focus(), 0);
-  }, []);
 
   React.useImperativeHandle(ref, () => ({
     clearInput: () => {
@@ -97,29 +101,13 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
       setSearchSelectedIndex(-1);
     },
     focus: focusInput,
-    openCameraScanner: () => {
-      if (showCameraButton && !disabled && !loading) {
-        unlockScannerAudio();
-        setIsScannerOpen(true);
-      } else {
-        focusInput();
-      }
-    },
+    openCameraScanner,
   }));
 
   // Expose focus to parent if needed, but for now we auto-focus on mount
   useEffect(() => {
     focusInput();
   }, [focusInput]);
-
-  useEffect(() => {
-    if (searchSelectedIndex >= 0) {
-      const el = document.getElementById(`shared-search-item-${searchSelectedIndex}`);
-      if (el) {
-        el.scrollIntoView({ block: 'nearest' });
-      }
-    }
-  }, [searchSelectedIndex]);
 
   const handleSearchInventory = useCallback(async (query: string) => {
     const seq = ++searchSeqRef.current;
@@ -172,30 +160,12 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
       setLoading(true);
 
       try {
-        const exactResult = await inventoryApi.getByExactBarcode(normalized);
-
-        if (exactResult.data) {
-          if (!filterPredicate || filterPredicate(exactResult.data)) {
-            onItemSelected(exactResult.data);
-            setBarcodeInput('');
-            setShowAddDropdown(false);
-            return;
-          }
-        }
-
-        const fuzzyResult = await inventoryApi.fuzzySearch(normalized, []);
-
-        if (fuzzyResult.data && fuzzyResult.data.length > 0) {
-          let fuzzyItems = fuzzyResult.data;
-          if (filterPredicate) fuzzyItems = fuzzyItems.filter(filterPredicate);
-          
-          const exactMatch = fuzzyItems.find((item) => item.similarity === 100);
-          if (exactMatch) {
-            onItemSelected(exactMatch);
-            setBarcodeInput('');
-            setShowAddDropdown(false);
-            return;
-          }
+        const matched = await findInventoryItemByBarcode(normalized, { filterPredicate });
+        if (matched) {
+          onItemSelected(matched);
+          setBarcodeInput('');
+          setShowAddDropdown(false);
+          return;
         }
 
         if (allowCreateNew && onCreateNew) {
@@ -224,18 +194,7 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
       }
 
       try {
-        let matchedItem: (InventoryItem & { similarity?: number }) | null = null;
-
-        const exactResult = await inventoryApi.getByExactBarcode(normalized);
-        if (exactResult.data) {
-          matchedItem = exactResult.data;
-        } else {
-          const fuzzyResult = await inventoryApi.fuzzySearch(normalized, []);
-          const exactMatch = fuzzyResult.data?.find((item) => item.similarity === 100);
-          if (exactMatch) {
-            matchedItem = exactMatch;
-          }
-        }
+        const matchedItem = await findInventoryItemByBarcode(normalized);
 
         if (matchedItem) {
           if (filterPredicate && !filterPredicate(matchedItem)) {
@@ -354,22 +313,10 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
         autoFocus
       />
       {showCameraButton && (
-        <button
-          type="button"
+        <MobileCameraScanButton
           disabled={loading || disabled}
-          onPointerDown={() => {
-            void import('@/components/ui/MobileQrScannerModal');
-          }}
-          onClick={() => {
-            unlockScannerAudio();
-            setIsScannerOpen(true);
-          }}
-          title="Pindai QR dengan kamera"
-          aria-label="Pindai QR dengan kamera"
-          className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 absolute top-1/2 right-2.5 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg border transition-all active:scale-95 disabled:opacity-50"
-        >
-          <IconCamera size={18} />
-        </button>
+          onOpen={() => setIsScannerOpen(true)}
+        />
       )}
       {!showCameraButton && trailingAction && (
         <button
@@ -447,24 +394,20 @@ export const SharedBarcodeSearch = React.forwardRef<SharedBarcodeSearchRef, Shar
           )}
         </div>
       )}
-      {showCameraButton && isScannerOpen && (
-        <MobileQrScannerModal
-          onClose={() => setIsScannerOpen(false)}
-          onScan={handleCameraScan}
-          onManualInput={(prefillCode) => {
-            setIsScannerOpen(false);
-            if (prefillCode) {
-              setBarcodeInput(prefillCode);
-              void handleSearchInventory(prefillCode);
-            }
-            focusInput();
-          }}
-          title={mobileCameraScan?.title}
-          subtitle={mobileCameraScan?.subtitle}
-          defaultMode={mobileCameraScan?.defaultMode}
-          allowModeToggle={mobileCameraScan?.allowModeToggle}
-        />
-      )}
+      <MobileScannerPortal
+        show={showCameraButton && isScannerOpen}
+        config={mobileCameraScan}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={handleCameraScan}
+        onManualInput={(prefillCode) => {
+          setIsScannerOpen(false);
+          if (prefillCode) {
+            setBarcodeInput(prefillCode);
+            void handleSearchInventory(prefillCode);
+          }
+          focusInput();
+        }}
+      />
     </form>
   );
 });

@@ -1,30 +1,24 @@
 'use client';
 
-import React, { useState, useRef, useCallback, useEffect, useMemo, useId } from 'react';
-import dynamic from 'next/dynamic';
-import { IconScan, IconX, IconCamera } from '@tabler/icons-react';
+import React, { useState, useCallback, useMemo, useId } from 'react';
+import { IconScan, IconX } from '@tabler/icons-react';
 import { AggregatedReturnItem } from '@/lib/api/return';
 import { formatCurrency, normalizeBarcode } from '@/lib/utils';
 import type { SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
-import { useIsMobileScannerDevice } from '@/hooks/useIsMobileScannerDevice';
-import { unlockScannerAudio } from '@/lib/utils/scannerBeep';
 import type {
   ScannerMode,
   ScanResultFeedback,
 } from '@/components/ui/MobileQrScannerModal';
+import {
+  type BaseMobileCameraScanConfig,
+  useBarcodeScannerShell,
+} from '@/components/barcode-search/useBarcodeScannerShell';
+import {
+  MobileCameraScanButton,
+  MobileScannerPortal,
+} from '@/components/barcode-search/BarcodeScannerControls';
 
-const MobileQrScannerModal = dynamic(
-  () => import('@/components/ui/MobileQrScannerModal'),
-  { ssr: false },
-);
-
-export interface SupplierMobileCameraScanConfig {
-  enabled: boolean;
-  defaultMode?: ScannerMode;
-  allowModeToggle?: boolean;
-  title?: string;
-  subtitle?: string;
-}
+export type SupplierMobileCameraScanConfig = BaseMobileCameraScanConfig;
 
 interface SupplierReturnSearchProps {
   items: AggregatedReturnItem[];
@@ -47,17 +41,24 @@ export const SupplierReturnSearch = React.forwardRef<
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
-
-  const isMobileScanner = useIsMobileScannerDevice();
-  const showCameraButton = Boolean(mobileCameraScan?.enabled && isMobileScanner);
-
-  const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
-
-  const focusInput = useCallback(() => {
-    setTimeout(() => inputRef.current?.focus(), 0);
-  }, []);
+  const getOptionElementId = useCallback(
+    (idx: number) => `${listboxId}-option-${idx}`,
+    [listboxId],
+  );
+  const {
+    inputRef,
+    focusInput,
+    showCameraButton,
+    isScannerOpen,
+    setIsScannerOpen,
+    openCameraScanner,
+  } = useBarcodeScannerShell({
+    mobileCameraScan,
+    disabled,
+    activeIndex: highlightedIndex,
+    getOptionElementId,
+  });
 
   React.useImperativeHandle(ref, () => ({
     clearInput: () => {
@@ -66,22 +67,8 @@ export const SupplierReturnSearch = React.forwardRef<
       setHighlightedIndex(-1);
     },
     focus: focusInput,
-    openCameraScanner: () => {
-      if (showCameraButton && !disabled) {
-        unlockScannerAudio();
-        setIsScannerOpen(true);
-      } else {
-        focusInput();
-      }
-    },
+    openCameraScanner,
   }));
-
-  useEffect(() => {
-    if (highlightedIndex >= 0) {
-      const el = document.getElementById(`${listboxId}-option-${highlightedIndex}`);
-      el?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [highlightedIndex, listboxId]);
 
   const { visibleItems, totalMatches } = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -289,23 +276,13 @@ export const SupplierReturnSearch = React.forwardRef<
           F2
         </kbd>
         {showCameraButton && (
-          <button
-            type="button"
+          <MobileCameraScanButton
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
-            onPointerDown={() => {
-              void import('@/components/ui/MobileQrScannerModal');
-            }}
-            onClick={() => {
-              unlockScannerAudio();
-              setIsScannerOpen(true);
-            }}
-            title="Pindai QR dengan kamera"
-            aria-label="Pindai QR dengan kamera"
+            onOpen={() => setIsScannerOpen(true)}
+            iconSize={17}
             className="border-brand-200/80 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300 flex h-8 w-8 items-center justify-center rounded-lg border transition-all active:scale-95 disabled:opacity-50"
-          >
-            <IconCamera size={17} />
-          </button>
+          />
         )}
       </div>
 
@@ -387,24 +364,20 @@ export const SupplierReturnSearch = React.forwardRef<
           )}
         </div>
       )}
-      {showCameraButton && isScannerOpen && (
-        <MobileQrScannerModal
-          onClose={() => setIsScannerOpen(false)}
-          onScan={handleCameraScan}
-          onManualInput={(prefillCode) => {
-            setIsScannerOpen(false);
-            if (prefillCode) {
-              setQuery(prefillCode);
-              setIsOpen(true);
-            }
-            focusInput();
-          }}
-          title={mobileCameraScan?.title}
-          subtitle={mobileCameraScan?.subtitle}
-          defaultMode={mobileCameraScan?.defaultMode}
-          allowModeToggle={mobileCameraScan?.allowModeToggle}
-        />
-      )}
+      <MobileScannerPortal
+        show={showCameraButton && isScannerOpen}
+        config={mobileCameraScan}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={handleCameraScan}
+        onManualInput={(prefillCode) => {
+          setIsScannerOpen(false);
+          if (prefillCode) {
+            setQuery(prefillCode);
+            setIsOpen(true);
+          }
+          focusInput();
+        }}
+      />
     </form>
   );
 });

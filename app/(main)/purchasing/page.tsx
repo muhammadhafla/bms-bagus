@@ -244,8 +244,6 @@ function PembelianPageContent() {
   const [showSaveConfirmDialog, setShowSaveConfirmDialog] = useState(false);
   const [showBulkRemoveConfirm, setShowBulkRemoveConfirm] = useState(false);
   const [pendingRemoveItem, setPendingRemoveItem] = useState<CartItem | null>(null);
-  const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(new Set());
-  const lastClickedIndexRef = useRef<number | null>(null);
 
   const [supplier, setSupplier] = useState('');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
@@ -293,41 +291,8 @@ function PembelianPageContent() {
     [gudangList, effectiveGudangId],
   );
 
-  const { data: availableReturnCredits = [] } = useQuery<AvailableReturnCredit[]>({
-    queryKey: queryKeys.transactions.availableReturnCredits(
-      selectedSupplierId,
-      effectiveGudangId,
-      editId,
-    ),
-    queryFn: async () => {
-      if (!selectedSupplierId) return [];
-      const res = await returnApi.getAvailableReturnCredits(
-        selectedSupplierId,
-        effectiveGudangId || undefined,
-        editId || undefined,
-      );
-      if (res.error) return [];
-      return res.data || [];
-    },
-    enabled: Boolean(selectedSupplierId) && canViewHpp,
-  });
-
   const handleSelectSupplierChange = useCallback((id: string | null) => {
     setSelectedSupplierId(id);
-    setSelectedReturnIds([]);
-  }, []);
-
-  const handleToggleReturnId = useCallback((returnId: string) => {
-    setSelectedReturnIds((prev) =>
-      prev.includes(returnId) ? prev.filter((id) => id !== returnId) : [...prev, returnId],
-    );
-  }, []);
-
-  const handleSelectAllReturns = useCallback(() => {
-    setSelectedReturnIds(availableReturnCredits.map((c) => c.return_id));
-  }, [availableReturnCredits]);
-
-  const handleClearReturns = useCallback(() => {
     setSelectedReturnIds([]);
   }, []);
 
@@ -351,99 +316,23 @@ function PembelianPageContent() {
     searchRef.current?.focus();
   }, []);
 
-  // Sinkronkan selectedLineIds jika item dihapus/di-reset
-  useEffect(() => {
-    const validKeys = new Set(items.map((it) => it.lineId ?? it.id));
-    setSelectedLineIds((prev) => {
-      let changed = false;
-      const next = new Set<string>();
-      prev.forEach((id) => {
-        if (validKeys.has(id)) {
-          next.add(id);
-        } else {
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-  }, [items]);
-
-  const handleToggleSelectRow = useCallback(
-    (lineId: string, index: number, shiftKey: boolean) => {
-      setSelectedLineIds((prev) => {
-        const next = new Set(prev);
-        if (shiftKey && lastClickedIndexRef.current !== null && items[lastClickedIndexRef.current]) {
-          const start = Math.min(lastClickedIndexRef.current, index);
-          const end = Math.max(lastClickedIndexRef.current, index);
-          const shouldSelect = !prev.has(lineId);
-          for (let i = start; i <= end; i++) {
-            const key = items[i]?.lineId ?? items[i]?.id;
-            if (key) {
-              if (shouldSelect) next.add(key);
-              else next.delete(key);
-            }
-          }
-        } else {
-          if (next.has(lineId)) next.delete(lineId);
-          else next.add(lineId);
-        }
-        return next;
-      });
-      lastClickedIndexRef.current = index;
-    },
-    [items],
-  );
-
-  const handleToggleSelectAll = useCallback(() => {
-    setSelectedLineIds((prev) => {
-      const allKeys = items.map((it) => it.lineId ?? it.id);
-      if (allKeys.length > 0 && allKeys.every((k) => prev.has(k))) {
-        return new Set();
-      }
-      return new Set(allKeys);
-    });
-  }, [items]);
-
-  const handleBulkApplyDiscount = useCallback(
-    (value: number, mode: DiscountMode) => {
-      const targetIds = Array.from(selectedLineIds);
-      if (targetIds.length === 0) return;
-
-      const { appliedCount, skippedIds, skippedNames } = bulkUpdateDiskon(targetIds, value, mode);
-      setSelectedLineIds(new Set(skippedIds));
-
-      if (skippedIds.length > 0 && appliedCount > 0) {
-        toast.warning(
-          `Diskon diterapkan ke ${appliedCount} barang. ${skippedIds.length} barang dilewati karena harga beli < diskon (${skippedNames.slice(0, 2).join(', ')}${skippedNames.length > 2 ? ', ...' : ''}).`,
-        );
-      } else if (skippedIds.length > 0) {
-        toast.warning(
-          `${skippedIds.length} barang dilewati karena harga beli lebih kecil dari diskon.`,
-        );
-      } else if (appliedCount > 0) {
-        toast.success(`Diskon berhasil diterapkan ke ${appliedCount} barang`);
-      }
-    },
-    [selectedLineIds, bulkUpdateDiskon],
-  );
-
-  const handleBulkResetDiscount = useCallback(() => {
-    const targetIds = Array.from(selectedLineIds);
-    if (targetIds.length === 0) return;
-    bulkUpdateDiskon(targetIds, 0, 'rp');
-    setSelectedLineIds(new Set());
-    toast.success(`Diskon direset untuk ${targetIds.length} barang`);
-  }, [selectedLineIds, bulkUpdateDiskon]);
-
-  const executeBulkRemove = useCallback(() => {
-    const targetIds = Array.from(selectedLineIds);
-    if (targetIds.length === 0) return;
-    bulkRemoveItems(targetIds);
-    setSelectedLineIds(new Set());
-    setShowBulkRemoveConfirm(false);
-    toast.info(`${targetIds.length} barang dihapus dari keranjang`);
-    focusInput();
-  }, [selectedLineIds, bulkRemoveItems, focusInput]);
+  const {
+    selectedLineIds,
+    clearSelection,
+    handleToggleSelectRow,
+    handleToggleSelectAll,
+    handleBulkApplyDiscount,
+    handleBulkResetDiscount,
+    executeBulkRemove,
+    handleRequestBulkRemove,
+    singleBulkRemoveItem,
+  } = usePurchasingSelection({
+    items,
+    bulkUpdateDiskon,
+    bulkRemoveItems,
+    setShowBulkRemoveConfirm,
+    focusInput,
+  });
 
   const requestRemoveItem = useCallback(
     (targetId: string) => {
@@ -456,16 +345,6 @@ function PembelianPageContent() {
     },
     [items],
   );
-
-  const handleRequestBulkRemove = useCallback(() => {
-    if (selectedLineIds.size === 0) return;
-    setShowBulkRemoveConfirm(true);
-  }, [selectedLineIds.size]);
-
-  const singleBulkRemoveItem = useMemo(() => {
-    if (selectedLineIds.size !== 1) return null;
-    return items.find((it) => selectedLineIds.has(it.lineId ?? it.id)) ?? null;
-  }, [items, selectedLineIds]);
 
   const itemsNaikCount = useMemo(() => {
     return items.filter((it) => {
@@ -526,20 +405,24 @@ function PembelianPageContent() {
   const diskonGlobalPersenPayload =
     diskonGlobalMode === 'persen' ? diskonGlobalValue : 0;
   const totalSistem = getTotalSistem();
-  const returnAllocationSummary = useMemo(
-    () => computeReturnCreditAllocations(availableReturnCredits, selectedReturnIds, totalSistem),
-    [availableReturnCredits, selectedReturnIds, totalSistem],
-  );
-  const totalPotonganRetur = returnAllocationSummary.totalPotongan;
-  const totalBayarSistem = returnAllocationSummary.totalBayarBersih;
-  const returnAllocationsPayload = useMemo(
-    () =>
-      returnAllocationSummary.allocations.map((a) => ({
-        pembelian_return_id: a.pembelian_return_id,
-        nominal: a.nominal,
-      })),
-    [returnAllocationSummary.allocations],
-  );
+  const {
+    availableReturnCredits,
+    handleToggleReturnId,
+    handleSelectAllReturns,
+    handleClearReturns,
+    returnAllocationSummary,
+    totalPotonganRetur,
+    totalBayarSistem,
+    returnAllocationsPayload,
+  } = usePurchasingReturnCredits({
+    selectedSupplierId,
+    effectiveGudangId,
+    editId,
+    canViewHpp,
+    totalSistem,
+    selectedReturnIds,
+    setSelectedReturnIds,
+  });
   const selisih = totalSupplier > 0 ? totalSupplier - totalBayarSistem : 0;
   const isValid = totalSupplier === 0 || selisih === 0;
 
@@ -569,7 +452,7 @@ function PembelianPageContent() {
           onSavedItems: setLastPurchaseItems,
           onResetAfterSubmit: () => {
             reset();
-            setSelectedLineIds(new Set());
+            clearSelection();
             setSelectedSupplierId(null);
             setSelectedReturnIds([]);
             setSupplier('');
@@ -981,7 +864,7 @@ function PembelianPageContent() {
               onApplyDiscount={handleBulkApplyDiscount}
               onResetDiscount={handleBulkResetDiscount}
               onRemoveSelected={handleRequestBulkRemove}
-              onClearSelection={() => setSelectedLineIds(new Set())}
+              onClearSelection={clearSelection}
             />
 
             {/* Main Table Area */}
@@ -1144,26 +1027,7 @@ function PembelianPageContent() {
             preparingTransfer={preparingTransfer}
             onTransfer={handleClickTransferAfterPurchase}
             onPrintLabels={() => {
-              resetBulkPrint();
-              lastPurchaseItems.forEach((item) => {
-                if (item.qty > 0) {
-                  addBulkPrintItem(
-                    {
-                      id: item.id,
-                      kode_barcode: item.kode_barcode || item.barcode,
-                      barcode: item.barcode || item.kode_barcode,
-                      nama_barang: item.nama_barang,
-                      harga_jual: item.harga_jual,
-                      harga_beli_terakhir: item.harga_beli_terakhir ?? item.harga_beli ?? 0,
-                      diskon: 0,
-                      stok: item.stok ?? null,
-                      minimum_stock: item.minimum_stock ?? null,
-                      kategori: item.kategori ?? null,
-                    },
-                    item.qty,
-                  );
-                }
-              });
+              queueBulkPrintLabels(lastPurchaseItems, resetBulkPrint, addBulkPrintItem);
               router.push('/bulk-print');
             }}
           />
@@ -1177,7 +1041,7 @@ function PembelianPageContent() {
             showResetConfirm={showResetConfirm}
             onConfirmReset={() => {
               reset();
-              setSelectedLineIds(new Set());
+              clearSelection();
               setSelectedReturnIds([]);
               setTotalSupplier(0);
               focusInput();
@@ -2166,4 +2030,243 @@ function ActiveEditTransfersNotice({ count }: { count: number }) {
       </div>
     </div>
   );
+}
+
+interface UsePurchasingSelectionParams {
+  items: CartItem[];
+  bulkUpdateDiskon: ReturnType<typeof usePembelianStore.getState>['bulkUpdateDiskon'];
+  bulkRemoveItems: ReturnType<typeof usePembelianStore.getState>['bulkRemoveItems'];
+  setShowBulkRemoveConfirm: React.Dispatch<React.SetStateAction<boolean>>;
+  focusInput: () => void;
+}
+
+function usePurchasingSelection({
+  items,
+  bulkUpdateDiskon,
+  bulkRemoveItems,
+  setShowBulkRemoveConfirm,
+  focusInput,
+}: UsePurchasingSelectionParams) {
+  const [rawSelectedLineIds, setSelectedLineIds] = useState<Set<string>>(new Set());
+  const lastClickedIndexRef = useRef<number | null>(null);
+
+  const selectedLineIds = useMemo(() => {
+    const validKeys = new Set(items.map((it) => it.lineId ?? it.id));
+    const next = new Set<string>();
+    rawSelectedLineIds.forEach((id) => {
+      if (validKeys.has(id)) next.add(id);
+    });
+    return next.size === rawSelectedLineIds.size ? rawSelectedLineIds : next;
+  }, [items, rawSelectedLineIds]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedLineIds(new Set());
+  }, []);
+
+  const handleToggleSelectRow = useCallback(
+    (lineId: string, index: number, shiftKey: boolean) => {
+      setSelectedLineIds((prev) => {
+        const next = new Set(prev);
+        if (shiftKey && lastClickedIndexRef.current !== null && items[lastClickedIndexRef.current]) {
+          const start = Math.min(lastClickedIndexRef.current, index);
+          const end = Math.max(lastClickedIndexRef.current, index);
+          const shouldSelect = !prev.has(lineId);
+          for (let i = start; i <= end; i++) {
+            const key = items[i]?.lineId ?? items[i]?.id;
+            if (key) {
+              if (shouldSelect) next.add(key);
+              else next.delete(key);
+            }
+          }
+        } else {
+          if (next.has(lineId)) next.delete(lineId);
+          else next.add(lineId);
+        }
+        return next;
+      });
+      lastClickedIndexRef.current = index;
+    },
+    [items],
+  );
+
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectedLineIds((prev) => {
+      const allKeys = items.map((it) => it.lineId ?? it.id);
+      if (allKeys.length > 0 && allKeys.every((k) => prev.has(k))) {
+        return new Set();
+      }
+      return new Set(allKeys);
+    });
+  }, [items]);
+
+  const handleBulkApplyDiscount = useCallback(
+    (value: number, mode: DiscountMode) => {
+      const targetIds = Array.from(selectedLineIds);
+      if (targetIds.length === 0) return;
+
+      const { appliedCount, skippedIds, skippedNames } = bulkUpdateDiskon(targetIds, value, mode);
+      setSelectedLineIds(new Set(skippedIds));
+
+      if (skippedIds.length > 0 && appliedCount > 0) {
+        toast.warning(
+          `Diskon diterapkan ke ${appliedCount} barang. ${skippedIds.length} barang dilewati karena harga beli < diskon (${skippedNames.slice(0, 2).join(', ')}${skippedNames.length > 2 ? ', ...' : ''}).`,
+        );
+      } else if (skippedIds.length > 0) {
+        toast.warning(
+          `${skippedIds.length} barang dilewati karena harga beli lebih kecil dari diskon.`,
+        );
+      } else if (appliedCount > 0) {
+        toast.success(`Diskon berhasil diterapkan ke ${appliedCount} barang`);
+      }
+    },
+    [selectedLineIds, bulkUpdateDiskon],
+  );
+
+  const handleBulkResetDiscount = useCallback(() => {
+    const targetIds = Array.from(selectedLineIds);
+    if (targetIds.length === 0) return;
+    bulkUpdateDiskon(targetIds, 0, 'rp');
+    setSelectedLineIds(new Set());
+    toast.success(`Diskon direset untuk ${targetIds.length} barang`);
+  }, [selectedLineIds, bulkUpdateDiskon]);
+
+  const executeBulkRemove = useCallback(() => {
+    const targetIds = Array.from(selectedLineIds);
+    if (targetIds.length === 0) return;
+    bulkRemoveItems(targetIds);
+    setSelectedLineIds(new Set());
+    setShowBulkRemoveConfirm(false);
+    toast.info(`${targetIds.length} barang dihapus dari keranjang`);
+    focusInput();
+  }, [selectedLineIds, bulkRemoveItems, setShowBulkRemoveConfirm, focusInput]);
+
+  const handleRequestBulkRemove = useCallback(() => {
+    if (selectedLineIds.size === 0) return;
+    setShowBulkRemoveConfirm(true);
+  }, [selectedLineIds.size, setShowBulkRemoveConfirm]);
+
+  const singleBulkRemoveItem = useMemo(() => {
+    if (selectedLineIds.size !== 1) return null;
+    return items.find((it) => selectedLineIds.has(it.lineId ?? it.id)) ?? null;
+  }, [items, selectedLineIds]);
+
+  return {
+    selectedLineIds,
+    clearSelection,
+    handleToggleSelectRow,
+    handleToggleSelectAll,
+    handleBulkApplyDiscount,
+    handleBulkResetDiscount,
+    executeBulkRemove,
+    handleRequestBulkRemove,
+    singleBulkRemoveItem,
+  };
+}
+
+interface UsePurchasingReturnCreditsParams {
+  selectedSupplierId: string | null;
+  effectiveGudangId: string;
+  editId: string | null;
+  canViewHpp: boolean;
+  totalSistem: number;
+  selectedReturnIds: string[];
+  setSelectedReturnIds: React.Dispatch<React.SetStateAction<string[]>>;
+}
+
+function usePurchasingReturnCredits({
+  selectedSupplierId,
+  effectiveGudangId,
+  editId,
+  canViewHpp,
+  totalSistem,
+  selectedReturnIds,
+  setSelectedReturnIds,
+}: UsePurchasingReturnCreditsParams) {
+  const { data: availableReturnCredits = [] } = useQuery<AvailableReturnCredit[]>({
+    queryKey: queryKeys.transactions.availableReturnCredits(
+      selectedSupplierId,
+      effectiveGudangId,
+      editId,
+    ),
+    queryFn: async () => {
+      if (!selectedSupplierId) return [];
+      const res = await returnApi.getAvailableReturnCredits(
+        selectedSupplierId,
+        effectiveGudangId || undefined,
+        editId || undefined,
+      );
+      if (res.error) return [];
+      return res.data || [];
+    },
+    enabled: Boolean(selectedSupplierId) && canViewHpp,
+  });
+
+  const handleToggleReturnId = useCallback(
+    (returnId: string) => {
+      setSelectedReturnIds((prev) =>
+        prev.includes(returnId) ? prev.filter((id) => id !== returnId) : [...prev, returnId],
+      );
+    },
+    [setSelectedReturnIds],
+  );
+
+  const handleSelectAllReturns = useCallback(() => {
+    setSelectedReturnIds(availableReturnCredits.map((c) => c.return_id));
+  }, [availableReturnCredits, setSelectedReturnIds]);
+
+  const handleClearReturns = useCallback(() => {
+    setSelectedReturnIds([]);
+  }, [setSelectedReturnIds]);
+
+  const returnAllocationSummary = useMemo(
+    () => computeReturnCreditAllocations(availableReturnCredits, selectedReturnIds, totalSistem),
+    [availableReturnCredits, selectedReturnIds, totalSistem],
+  );
+
+  const returnAllocationsPayload = useMemo(
+    () =>
+      returnAllocationSummary.allocations.map((a) => ({
+        pembelian_return_id: a.pembelian_return_id,
+        nominal: a.nominal,
+      })),
+    [returnAllocationSummary.allocations],
+  );
+
+  return {
+    availableReturnCredits,
+    handleToggleReturnId,
+    handleSelectAllReturns,
+    handleClearReturns,
+    returnAllocationSummary,
+    totalPotonganRetur: returnAllocationSummary.totalPotongan,
+    totalBayarSistem: returnAllocationSummary.totalBayarBersih,
+    returnAllocationsPayload,
+  };
+}
+
+function queueBulkPrintLabels(
+  lastPurchaseItems: CartItem[],
+  resetBulkPrint: ReturnType<typeof useBulkPrintStore.getState>['reset'],
+  addBulkPrintItem: ReturnType<typeof useBulkPrintStore.getState>['addItem'],
+) {
+  resetBulkPrint();
+  lastPurchaseItems.forEach((item) => {
+    if (item.qty > 0) {
+      addBulkPrintItem(
+        {
+          id: item.id,
+          kode_barcode: item.kode_barcode || item.barcode,
+          barcode: item.barcode || item.kode_barcode,
+          nama_barang: item.nama_barang,
+          harga_jual: item.harga_jual,
+          harga_beli_terakhir: item.harga_beli_terakhir ?? item.harga_beli ?? 0,
+          diskon: 0,
+          stok: item.stok ?? null,
+          minimum_stock: item.minimum_stock ?? null,
+          kategori: item.kategori ?? null,
+        },
+        item.qty,
+      );
+    }
+  });
 }

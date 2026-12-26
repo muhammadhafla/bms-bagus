@@ -6,14 +6,10 @@ import {
   IconAlertTriangle,
   IconCheck,
   IconHighlight,
-  IconPlus,
   IconTrash,
   IconRefresh,
   IconChevronDown,
   IconEye,
-  IconRestore,
-  IconLayoutList,
-  IconCards,
   IconSparkles,
   IconPhoto,
   IconAdjustmentsHorizontal,
@@ -44,6 +40,10 @@ import {
   OcrHeaderSummaryEditor,
   OcrHighlightBar,
   OcrMobileFocusNavBar,
+  OcrMobileStickyStrip,
+  OcrReviewErrorRetry,
+  OcrReviewFilterToolbar,
+  OcrReviewSkeleton,
 } from './OcrReviewSubcomponents';
 
 export interface OcrHeaderState {
@@ -606,120 +606,32 @@ export function OcrReviewStep({
       />
 
       {/* Mobile Sticky Thumbnail Strip (< lg) — 2 thin rows so thumbnails never get crushed */}
-      <div className="sticky top-0 z-20 -mx-3 -mt-3 mb-3 flex flex-col border-b border-neutral-200 bg-white/95 backdrop-blur-sm sm:-mx-5 sm:-mt-5 lg:hidden dark:border-neutral-800 dark:bg-neutral-900/95">
-        <div className="flex items-center gap-2 px-3 py-2 sm:px-5">
-          <div className="flex flex-1 items-center gap-2 overflow-x-auto py-0.5">
-            {photos.map((photo, idx) => (
-              <button
-                key={photo.id}
-                type="button"
-                onClick={() => {
-                  onActivePageChange(idx);
-                  setLightboxOpen(true);
-                }}
-                aria-label={`Perbesar foto halaman ${idx + 1}`}
-                className={`relative h-12 w-9 shrink-0 overflow-hidden rounded-lg border bg-neutral-100 transition-all dark:bg-neutral-800 ${
-                  idx === safePage
-                    ? 'border-brand-500 ring-2 ring-brand-500/40'
-                    : 'border-neutral-300 dark:border-neutral-700'
-                }`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photo.prepared.dataUrl}
-                  alt={`Thumbnail halaman ${idx + 1}`}
-                  className="h-full w-full object-cover"
-                />
-                <span className="absolute right-0 bottom-0 left-0 bg-neutral-900/75 text-center text-[9px] font-bold text-white">
-                  {idx + 1}
-                </span>
-              </button>
-            ))}
-
-            {canAddMore && (
-              <button
-                type="button"
-                disabled={isScanning || isProcessingImages}
-                onClick={() => addFileInputRef.current?.click()}
-                aria-label="Tambah halaman nota"
-                className="flex h-12 w-10 shrink-0 flex-col items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-neutral-600 transition-colors hover:border-brand-400 hover:text-brand-600 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800/50 dark:text-neutral-300"
-              >
-                <IconPlus size={16} />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setLightboxOpen(true)}
-            disabled={!currentPhoto}
-            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-neutral-200 bg-neutral-50 px-2.5 text-[11px] font-semibold text-neutral-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-          >
-            <IconEye size={15} />
-            Perbesar
-          </button>
-        </div>
-
-        {rows.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-neutral-100 px-3 py-1.5 sm:px-5 dark:border-neutral-800/80">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                disabled={isScanning}
-                onClick={onBackToUpload}
-                className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-              >
-                <IconPhoto size={13} />
-                Kelola Foto
-              </button>
-              {onCustomNoteChange && (
-                <button
-                  type="button"
-                  aria-expanded={showCustomNotePanel}
-                  onClick={() => setShowCustomNotePanel((v) => !v)}
-                  className={`inline-flex min-h-10 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
-                    customNote.trim()
-                      ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-950/50 dark:text-brand-300'
-                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200'
-                  }`}
-                >
-                  <IconAdjustmentsHorizontal size={13} />
-                  Aturan
-                </button>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                disabled={isScanning}
-                onClick={() =>
-                  photos.length > 1 && onRescanPage
-                    ? onRescanPage(safePage, 'accurate')
-                    : onRescan('accurate')
-                }
-                className="btn-press inline-flex min-h-10 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-              >
-                {isScanning ? (
-                  <IconRefresh size={13} className="animate-spin" />
-                ) : (
-                  <IconSparkles size={13} />
-                )}
-                {photos.length > 1 ? `Scan Teliti Hal. ${safePage + 1}` : 'Scan Teliti'}
-              </button>
-              {photos.length > 1 && (
-                <button
-                  type="button"
-                  disabled={isScanning}
-                  onClick={() => onRescan()}
-                  className="inline-flex min-h-10 items-center rounded-lg px-2.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-40 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                >
-                  Scan Semua
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+      <OcrMobileStickyStrip
+        photos={photos}
+        safePage={safePage}
+        currentPhoto={currentPhoto}
+        canAddMore={canAddMore}
+        isScanning={isScanning}
+        isProcessingImages={isProcessingImages}
+        rowsLength={rows.length}
+        showCustomNotePanel={showCustomNotePanel}
+        customNote={customNote}
+        hasCustomNoteHandler={Boolean(onCustomNoteChange)}
+        onSelectPhoto={(idx) => {
+          onActivePageChange(idx);
+          setLightboxOpen(true);
+        }}
+        onAddPageClick={() => addFileInputRef.current?.click()}
+        onOpenLightbox={() => setLightboxOpen(true)}
+        onBackToUpload={onBackToUpload}
+        onToggleCustomNote={() => setShowCustomNotePanel((v) => !v)}
+        onRescanAccurate={() =>
+          photos.length > 1 && onRescanPage
+            ? onRescanPage(safePage, 'accurate')
+            : onRescan('accurate')
+        }
+        onRescanAll={() => onRescan()}
+      />
 
       {/* Main Split-View Grid */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -744,58 +656,14 @@ export function OcrReviewStep({
         {/* Right Panel: Skeleton | Error Retry | Compact Review */}
         <div className="space-y-3 lg:col-span-7 xl:col-span-8">
           {isScanning && rows.length === 0 ? (
-            <div className="space-y-3" aria-live="polite">
-              <div className="flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2.5 text-xs font-semibold text-brand-700 dark:border-brand-900/60 dark:bg-brand-950/40 dark:text-brand-300">
-                <IconRefresh size={16} className="animate-spin shrink-0" />
-                <span>Membaca {photos.length} halaman nota dengan AI...</span>
-              </div>
-              <div className="h-12 animate-pulse rounded-xl bg-neutral-200/70 dark:bg-neutral-800" />
-              <div className="space-y-2">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-14 animate-pulse rounded-xl bg-neutral-200/60 dark:bg-neutral-800/80"
-                  />
-                ))}
-              </div>
-            </div>
+            <OcrReviewSkeleton photosCount={photos.length} />
           ) : !isScanning && rows.length === 0 && scanError ? (
-            <div
-              role="alert"
-              className="space-y-3 rounded-2xl border border-dashed border-rose-300 bg-rose-50/40 p-5 text-center dark:border-rose-900/60 dark:bg-rose-950/20"
-            >
-              <p className="text-sm font-bold text-rose-700 dark:text-rose-300">
-                Scan belum berhasil
-              </p>
-              <p className="mx-auto max-w-md text-xs text-neutral-600 dark:text-neutral-300">
-                {scanError}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => onRescan('default')}
-                  className="btn-press inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-xs font-semibold text-white hover:bg-brand-700"
-                >
-                  <IconRefresh size={15} />
-                  Coba Lagi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRescan('accurate')}
-                  className="btn-press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-                >
-                  <IconSparkles size={15} />
-                  Scan Ulang (Teliti)
-                </button>
-                <button
-                  type="button"
-                  onClick={onBackToUpload}
-                  className="btn-press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-4 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-                >
-                  Ubah Foto
-                </button>
-              </div>
-            </div>
+            <OcrReviewErrorRetry
+              scanError={scanError}
+              onRescanDefault={() => onRescan('default')}
+              onRescanAccurate={() => onRescan('accurate')}
+              onBackToUpload={onBackToUpload}
+            />
           ) : (
             <>
               {/* Sticky Rescan / Append Loading Banner (visible on BOTH mobile & desktop) */}
@@ -902,149 +770,23 @@ export function OcrReviewStep({
               )}
 
               {/* Filter Tabs + Mobile 1-per-1 / Daftar Toggle + Excluded restore chip */}
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <div
-                  role="tablist"
-                  aria-label="Filter daftar barang OCR"
-                  onKeyDown={handleTabListKeyDown}
-                  className="grid w-full grid-cols-3 rounded-xl border border-neutral-200 bg-neutral-100/80 p-0.5 text-xs sm:inline-flex sm:w-auto dark:border-neutral-800 dark:bg-neutral-800/60"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    tabIndex={reviewTab === 'all' ? 0 : -1}
-                    aria-selected={reviewTab === 'all'}
-                    onClick={() => handleTabChange('all')}
-                    className={`min-h-10 rounded-lg px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 sm:px-2.5 sm:text-xs ${
-                      reviewTab === 'all'
-                        ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-white'
-                        : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
-                    }`}
-                  >
-                    Semua ({includedRows.length})
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    tabIndex={reviewTab === 'needs_check' ? 0 : -1}
-                    aria-selected={reviewTab === 'needs_check'}
-                    onClick={() => handleTabChange('needs_check')}
-                    className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 sm:px-2.5 sm:text-xs ${
-                      reviewTab === 'needs_check'
-                        ? 'bg-white text-amber-700 shadow-sm dark:bg-neutral-900 dark:text-amber-300'
-                        : needsCheckRows.length > 0
-                          ? 'text-amber-700 hover:text-amber-800 dark:text-amber-400'
-                          : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400'
-                    }`}
-                  >
-                    Perlu Dicek ({needsCheckRows.length})
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    tabIndex={reviewTab === 'ready' ? 0 : -1}
-                    aria-selected={reviewTab === 'ready'}
-                    onClick={() => handleTabChange('ready')}
-                    className={`min-h-10 rounded-lg px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 sm:px-2.5 sm:text-xs ${
-                      reviewTab === 'ready'
-                        ? 'bg-white text-emerald-700 shadow-sm dark:bg-neutral-900 dark:text-emerald-300'
-                        : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
-                    }`}
-                  >
-                    Siap ({readyRows.length})
-                  </button>
-                </div>
-
-                <div className="relative flex items-center justify-between gap-2 sm:justify-end">
-                  {/* Mobile View Mode Toggle: 1-per-1 vs Daftar */}
-                  {rows.length > 0 && (
-                    <div
-                      role="group"
-                      aria-label="Mode tampilan review mobile"
-                      className="inline-flex rounded-xl border border-neutral-200 bg-neutral-100/80 p-0.5 text-[11px] lg:hidden dark:border-neutral-800 dark:bg-neutral-800/60"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={effectiveMobileView === 'focus'}
-                        onClick={() => setMobileViewMode('focus')}
-                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
-                          effectiveMobileView === 'focus'
-                            ? 'bg-white text-brand-700 shadow-sm dark:bg-neutral-900 dark:text-brand-300'
-                            : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400'
-                        }`}
-                      >
-                        <IconCards size={14} />
-                        1-per-1
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={effectiveMobileView === 'list'}
-                        onClick={() => setMobileViewMode('list')}
-                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none ${
-                          effectiveMobileView === 'list'
-                            ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-white'
-                            : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400'
-                        }`}
-                      >
-                        <IconLayoutList size={14} />
-                        Daftar
-                      </button>
-                    </div>
-                  )}
-
-                  {excludedCount > 0 && (
-                    <div className="relative">
-                      <button
-                        type="button"
-                        aria-expanded={showExcludedMenu}
-                        onClick={() => {
-                          if (excludedCount === 1 || !onRestoreRow) {
-                            onRestoreAllExcluded();
-                          } else {
-                            setShowExcludedMenu((v) => !v);
-                          }
-                        }}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-neutral-100 px-2.5 text-[11px] font-semibold text-neutral-700 hover:bg-neutral-200 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none sm:min-h-8 dark:bg-neutral-800 dark:text-neutral-200"
-                      >
-                        <IconRestore size={13} />
-                        Pulihkan {excludedCount}
-                      </button>
-                      {showExcludedMenu && excludedCount > 1 && onRestoreRow && (
-                        <div className="absolute right-0 z-30 mt-1.5 w-64 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
-                          <div className="max-h-48 space-y-0.5 overflow-y-auto">
-                            {excludedRows.map((er) => (
-                              <button
-                                key={er.rowId}
-                                type="button"
-                                onClick={() => {
-                                  onRestoreRow(er.rowId);
-                                  if (excludedRows.length <= 2) setShowExcludedMenu(false);
-                                }}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-neutral-700 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:text-neutral-200 dark:hover:bg-neutral-800"
-                              >
-                                <span className="truncate font-medium">{er.nama_barang}</span>
-                                <span className="shrink-0 font-semibold text-brand-600 dark:text-brand-400">
-                                  Pulihkan
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowExcludedMenu(false);
-                              onRestoreAllExcluded();
-                            }}
-                            className="mt-1 flex w-full items-center justify-center rounded-lg border-t border-neutral-100 pt-1.5 pb-0.5 text-[11px] font-bold text-brand-700 hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:border-neutral-800 dark:text-brand-400"
-                          >
-                            Pulihkan Semua ({excludedCount})
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <OcrReviewFilterToolbar
+                reviewTab={reviewTab}
+                includedCount={includedRows.length}
+                needsCheckCount={needsCheckRows.length}
+                readyCount={readyRows.length}
+                rowsLength={rows.length}
+                effectiveMobileView={effectiveMobileView}
+                excludedRows={excludedRows}
+                showExcludedMenu={showExcludedMenu}
+                onTabChange={handleTabChange}
+                onTabListKeyDown={handleTabListKeyDown}
+                onSetMobileViewMode={setMobileViewMode}
+                onToggleExcludedMenu={() => setShowExcludedMenu((v) => !v)}
+                onCloseExcludedMenu={() => setShowExcludedMenu(false)}
+                onRestoreRow={onRestoreRow}
+                onRestoreAllExcluded={onRestoreAllExcluded}
+              />
 
               {/* Hybrid Compact Rows */}
               {rows.length === 0 ? (

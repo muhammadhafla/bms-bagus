@@ -15,8 +15,10 @@ exclude_paths:
   - "doc/**"
   - "docs/**"
   - "supabase/docs/**"
+  - "*.md"
   - "**/*.md"
   - "e2e/**"
+  - "playwright.config.ts"
 
 engines:
   # Exclude lockfiles and test files from complexity/length checks (Lizard),
@@ -24,6 +26,10 @@ engines:
   lizard:
     exclude_paths:
       - "package-lock.json"
+      - "*.test.ts"
+      - "*.test.tsx"
+      - "*.spec.ts"
+      - "*.spec.tsx"
       - "**/*.test.ts"
       - "**/*.test.tsx"
       - "**/*.spec.ts"
@@ -32,6 +38,10 @@ engines:
   duplication:
     exclude_paths:
       - "package-lock.json"
+      - "*.test.ts"
+      - "*.test.tsx"
+      - "*.spec.ts"
+      - "*.spec.tsx"
       - "**/*.test.ts"
       - "**/*.test.tsx"
       - "**/*.spec.ts"
@@ -40,6 +50,10 @@ engines:
   metric:
     exclude_paths:
       - "package-lock.json"
+      - "*.test.ts"
+      - "*.test.tsx"
+      - "*.spec.ts"
+      - "*.spec.tsx"
       - "**/*.test.ts"
       - "**/*.test.tsx"
       - "**/*.spec.ts"

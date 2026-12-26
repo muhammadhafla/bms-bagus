@@ -1,87 +1,30 @@
-/* eslint-disable jsx-a11y/alt-text */
 import React from 'react';
-import path from 'path';
-import fs from 'fs';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { renderToStream, Document, Page, Text, View, Image, StyleSheet } from '@react-pdf/renderer';
+import { renderToStream, Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
-import { generateCode128DataUrl, generateQrCodeDataUrl } from '@/lib/utils/barcode-generator';
 import {
   buildInquiryPdfFilename,
   INQUIRY_ITEM_STATUS_META,
   INQUIRY_STATUS_META,
 } from '@/lib/utils/inquiry';
 import type { InquiryItemStatus, InquiryStatus } from '@/types/inquiry';
+import {
+  createPdfInlineResponse,
+  generateDocumentBarcodes,
+  loadCompanyLogoDataUrl,
+  PdfDocumentHeader,
+  PdfInfoCard,
+  PdfMetaBar,
+  sharedPdfStyles,
+} from './_pdf-shared';
 
 export const dynamic = 'force-dynamic';
 
 const styles = StyleSheet.create({
   page: {
-    flexDirection: 'column',
-    paddingTop: 24,
+    ...sharedPdfStyles.page,
     paddingBottom: 38,
-    paddingHorizontal: 28,
-    fontFamily: 'Helvetica',
-    fontSize: 9,
-    color: '#1f2937',
-  },
-  // Header (matching warehouse-surat-jalan-pdf.tsx)
-  headerContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    borderBottomWidth: 1.5,
-    borderBottomColor: '#2563eb',
-    paddingBottom: 10,
-    marginBottom: 12,
-  },
-  companyBrand: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    width: '28%',
-  },
-  logo: {
-    height: 36,
-    width: 30,
-    objectFit: 'contain',
-    marginBottom: 3,
-  },
-  brandFallback: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#1e3a8a',
-  },
-  companySubtitle: {
-    fontSize: 7.5,
-    color: '#6b7280',
-    marginTop: 2,
-  },
-  docTitleWrapper: {
-    width: '34%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  docTitle: {
-    fontSize: 13.5,
-    fontWeight: 'bold',
-    color: '#111827',
-    letterSpacing: 0.4,
-    textAlign: 'center',
-  },
-  docSubtitle: {
-    fontSize: 8,
-    color: '#4b5563',
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  docNumber: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: '#2563eb',
-    marginTop: 3,
-    textAlign: 'center',
   },
   modeBadge: {
     marginTop: 3,
@@ -93,184 +36,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#fef3c7',
     color: '#92400e',
   },
-  barcodesWrapper: {
-    width: '38%',
-    alignItems: 'flex-end',
-    justifyContent: 'flex-end',
-    flexDirection: 'row',
-    gap: 8,
-  },
-  barcode128Img: {
-    width: 128,
-    height: 36,
-    objectFit: 'contain',
-  },
-  qrCodeImg: {
-    width: 40,
-    height: 40,
-    objectFit: 'contain',
-  },
-  barcodeCaption: {
-    fontSize: 6,
-    color: '#6b7280',
-    textAlign: 'center',
-    marginTop: 2.5,
-  },
-  // Info Cards
-  infoSection: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 10,
-  },
-  infoCard: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 4,
-    padding: 8,
-    backgroundColor: '#f9fafb',
-  },
-  cardTitle: {
-    fontSize: 7.5,
-    fontWeight: 'bold',
-    color: '#2563eb',
-    textTransform: 'uppercase',
-    marginBottom: 4,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#dbeafe',
-    paddingBottom: 2,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    marginBottom: 2.5,
-  },
-  infoLabel: {
-    width: 62,
-    fontSize: 7.5,
-    color: '#6b7280',
-  },
-  infoValue: {
-    flex: 1,
-    fontSize: 7.8,
-    color: '#111827',
-    fontWeight: 'bold',
-  },
-  infoValueNormal: {
-    flex: 1,
-    fontSize: 7.8,
-    color: '#374151',
-    fontWeight: 'normal',
-  },
-  // Metadata Bar
-  metaBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 4,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    marginBottom: 10,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaItemLabel: {
-    fontSize: 7.8,
-    color: '#1e40af',
-  },
-  metaItemVal: {
-    fontSize: 7.8,
-    fontWeight: 'bold',
-    color: '#1e3a8a',
-  },
-  // Table (no color/fontFamily on shared width styles so header stays crisp white!)
-  table: {
-    width: '100%',
-    marginBottom: 6,
-  },
-  tableHeader: {
-    flexDirection: 'row',
-    backgroundColor: '#1f2937',
-    color: '#ffffff',
-    paddingVertical: 5.5,
-    paddingHorizontal: 6,
-    borderRadius: 2,
-    fontWeight: 'bold',
-    fontSize: 7.5,
-    alignItems: 'center',
-  },
-  tableRow: {
-    flexDirection: 'row',
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#e5e7eb',
-    paddingVertical: 5,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    fontSize: 7.8,
-  },
-  tableRowAlt: {
-    backgroundColor: '#f9fafb',
-  },
-  // Supplier mode widths (sum = 100%)
   colNo: { width: '5%', textAlign: 'center' },
   colNoSupplier: { width: '6%', textAlign: 'center' },
   colBarcode: { width: '24%', paddingRight: 8 },
   colNameSupplier: { width: '48%', paddingRight: 8 },
   colQtySupplier: { width: '12%', textAlign: 'center' },
   colUnitSupplier: { width: '10%', textAlign: 'center' },
-  // Internal mode widths (sum = 100%)
   colNameInternal: { width: '31%', paddingRight: 6 },
   colQty: { width: '7%', textAlign: 'center' },
   colUnit: { width: '6%', textAlign: 'center' },
   colPriceInternal: { width: '14%', paddingHorizontal: 3, textAlign: 'right' },
   colAvailInternal: { width: '9%', textAlign: 'center' },
   colStatus: { width: '14%', textAlign: 'center' },
-  // Row-specific typography
-  barcodeText: {
-    fontFamily: 'Courier',
-    fontSize: 7,
-    color: '#374151',
-  },
-  nameText: {
-    fontWeight: 'bold',
-    fontSize: 8,
-    color: '#111827',
-  },
-  itemNoteText: {
-    fontSize: 7,
-    color: '#6b7280',
-    fontStyle: 'italic',
-    marginTop: 1.5,
-  },
-  qtyText: {
-    fontWeight: 'bold',
-    fontSize: 8,
-    color: '#111827',
-  },
-  tableSummary: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    backgroundColor: '#f3f4f6',
-    borderRadius: 3,
-    marginTop: 2,
-  },
-  tableSummaryText: {
-    fontSize: 8.2,
-    fontWeight: 'bold',
-    color: '#111827',
-  },
-  tableSummaryHighlight: {
-    fontSize: 8.2,
-    fontWeight: 'bold',
-    color: '#1e40af',
-  },
-  // Notes card
+  barcodeText: { fontFamily: 'Courier', fontSize: 7, color: '#374151' },
+  nameText: { fontWeight: 'bold', fontSize: 8, color: '#111827' },
+  itemNoteText: { fontSize: 7, color: '#6b7280', fontStyle: 'italic', marginTop: 1.5 },
+  qtyText: { fontWeight: 'bold', fontSize: 8, color: '#111827' },
+  tableSummaryHighlight: { fontSize: 8.2, fontWeight: 'bold', color: '#1e40af' },
   notesBox: {
     marginTop: 10,
     padding: 8,
@@ -286,11 +68,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 2,
   },
-  notesText: {
-    fontSize: 7.8,
-    color: '#334155',
-  },
-  // Closing / Sender signature (supplier) & Paperless summary (internal)
+  notesText: { fontSize: 7.8, color: '#334155' },
   closingMessage: {
     marginTop: 14,
     paddingVertical: 8,
@@ -303,43 +81,14 @@ const styles = StyleSheet.create({
     lineHeight: 1.45,
     color: '#334155',
   },
-  closingBold: {
-    fontWeight: 'bold',
-    color: '#1e3a8a',
-  },
+  closingBold: { fontWeight: 'bold', color: '#1e3a8a' },
   senderSignWrap: {
     marginTop: 22,
     flexDirection: 'row',
     justifyContent: 'flex-end',
     paddingRight: 8,
   },
-  senderSignCol: {
-    width: 175,
-    alignItems: 'center',
-  },
-  auditSection: {
-    marginTop: 14,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 4,
-    padding: 9,
-    backgroundColor: '#f8fafc',
-  },
-  auditHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#cbd5e1',
-    paddingBottom: 4,
-    marginBottom: 6,
-  },
-  auditHeaderTitle: {
-    fontSize: 7.5,
-    fontWeight: 'bold',
-    color: '#0f172a',
-    letterSpacing: 0.4,
-  },
+  senderSignCol: { width: 175, alignItems: 'center' },
   auditBadgeInternal: {
     fontSize: 6.8,
     fontWeight: 'bold',
@@ -349,29 +98,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     borderRadius: 3,
   },
-  auditGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  auditCol: {
-    flex: 1,
-  },
-  auditLabel: {
-    fontSize: 6.8,
-    color: '#64748b',
-    textTransform: 'uppercase',
-  },
-  auditVal: {
-    fontSize: 8,
-    fontWeight: 'bold',
-    color: '#0f172a',
-    marginTop: 1.5,
-  },
-  signatureRole: {
-    fontSize: 8,
-    color: '#475569',
-  },
+  signatureRole: { fontSize: 8, color: '#475569' },
   signatureLine: {
     marginTop: 40,
     borderTopWidth: 0.8,
@@ -383,23 +110,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#0f172a',
   },
-  signatureSub: {
-    fontSize: 7,
-    color: '#64748b',
-    marginTop: 1.5,
-    textAlign: 'center',
-  },
-  disclaimer: {
-    fontSize: 6.8,
-    color: '#64748b',
-    fontStyle: 'italic',
-    textAlign: 'center',
-    borderTopWidth: 0.5,
-    borderTopColor: '#e2e8f0',
-    marginTop: 8,
-    paddingTop: 4,
-  },
-  // Fixed bottom footer
+  signatureSub: { fontSize: 7, color: '#64748b', marginTop: 1.5, textAlign: 'center' },
   footer: {
     position: 'absolute',
     bottom: 14,
@@ -469,21 +180,6 @@ const formatDateShortId = (dateStr: string) => {
   }
 };
 
-function loadLogoDataUrl(): string {
-  try {
-    const candidates = [
-      path.join(process.cwd(), 'public', 'images', 'logo.png'),
-      path.join(process.cwd(), 'public', 'icon-192x192.png'),
-    ];
-    const found = candidates.find((p) => fs.existsSync(p));
-    if (!found) return '';
-    const buf = fs.readFileSync(found);
-    return `data:image/png;base64,${buf.toString('base64')}`;
-  } catch {
-    return '';
-  }
-}
-
 export const PurchasingInquiryPdfDoc = ({
   inquiry,
   mode,
@@ -522,108 +218,68 @@ export const PurchasingInquiryPdfDoc = ({
     ? INQUIRY_STATUS_META[inquiry.status]?.label || inquiry.status
     : 'Permintaan Penawaran';
 
+  const picValue = inquiry.gudang?.penanggung_jawab
+    ? inquiry.gudang.kontak_pj
+      ? `${inquiry.gudang.penanggung_jawab} (${inquiry.gudang.kontak_pj})`
+      : inquiry.gudang.penanggung_jawab
+    : inquiry.gudang?.kontak_pj || '-';
+
   return (
     <Document>
       <Page size="A4" style={styles.page}>
-        {/* HEADER SECTION */}
-        <View style={styles.headerContainer}>
-          <View style={styles.companyBrand}>
-            {logoDataUrl ? (
-              <Image src={logoDataUrl} style={styles.logo} />
-            ) : (
-              <Text style={styles.brandFallback}>BMS INVENTORY</Text>
-            )}
-            <Text style={styles.companySubtitle}>Pengadaan &amp; Pembelian Stok</Text>
-          </View>
+        <PdfDocumentHeader
+          logoDataUrl={logoDataUrl}
+          companySubtitle="Pengadaan & Pembelian Stok"
+          docTitle={isInternal ? 'REKAP INQUIRY' : 'SURAT INQUIRY'}
+          docSubtitle={isInternal ? 'ARSIP INTERNAL PEMBELIAN' : 'PERMINTAAN HARGA SUPPLIER'}
+          docNumber={inquiry.nomor_inquiry}
+          barcode128Url={barcode128Url}
+          barcode128Caption="No. Dokumen"
+          qrCodeUrl={isInternal ? qrCodeUrl : undefined}
+          qrCodeCaption="Buka Detail"
+          badge={isInternal ? <Text style={styles.modeBadge}>DOKUMEN INTERNAL</Text> : undefined}
+          brandStyle={{ width: '28%', alignItems: 'flex-start' }}
+          logoStyle={{ width: 30, height: 36 }}
+          titleWrapperStyle={{ width: '34%', paddingHorizontal: 4 }}
+          barcodesStyle={{ width: '38%', justifyContent: 'flex-end' }}
+        />
 
-          <View style={styles.docTitleWrapper}>
-            <Text style={styles.docTitle}>{isInternal ? 'REKAP INQUIRY' : 'SURAT INQUIRY'}</Text>
-            <Text style={styles.docSubtitle}>
-              {isInternal ? 'ARSIP INTERNAL PEMBELIAN' : 'PERMINTAAN HARGA SUPPLIER'}
-            </Text>
-            <Text style={styles.docNumber}>{inquiry.nomor_inquiry}</Text>
-            {isInternal ? <Text style={styles.modeBadge}>DOKUMEN INTERNAL</Text> : null}
-          </View>
-
-          <View style={styles.barcodesWrapper}>
-            {barcode128Url ? (
-              <View style={{ alignItems: 'center' }}>
-                <Image src={barcode128Url} style={styles.barcode128Img} />
-                <Text style={styles.barcodeCaption}>No. Dokumen</Text>
-              </View>
-            ) : null}
-            {isInternal && qrCodeUrl ? (
-              <View style={{ alignItems: 'center' }}>
-                <Image src={qrCodeUrl} style={styles.qrCodeImg} />
-                <Text style={styles.barcodeCaption}>Buka Detail</Text>
-              </View>
-            ) : null}
-          </View>
+        <View style={sharedPdfStyles.infoSection}>
+          <PdfInfoCard
+            title="Kepada Supplier"
+            labelWidth={62}
+            rows={[
+              { label: 'Nama', value: inquiry.supplier?.nama || 'Belum Ditentukan' },
+              { label: 'Kontak', value: inquiry.supplier?.kontak || '-', bold: false },
+              { label: 'Alamat', value: inquiry.supplier?.alamat || '-', bold: false },
+            ]}
+          />
+          <PdfInfoCard
+            title="Tujuan Kirim / Cabang"
+            labelWidth={62}
+            rows={[
+              {
+                label: 'Gudang',
+                value: inquiry.gudang
+                  ? `${inquiry.gudang.nama} (${inquiry.gudang.kode_gudang})`
+                  : 'Menyusul',
+              },
+              { label: 'PIC / Kontak', value: picValue, bold: false },
+              { label: 'Alamat', value: inquiry.gudang?.alamat || '-', bold: false },
+            ]}
+          />
         </View>
 
-        {/* SUPPLIER & DESTINATION CARDS */}
-        <View style={styles.infoSection}>
-          <View style={styles.infoCard}>
-            <Text style={styles.cardTitle}>Kepada Supplier</Text>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Nama</Text>
-              <Text style={styles.infoValue}>: {inquiry.supplier?.nama || 'Belum Ditentukan'}</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Kontak</Text>
-              <Text style={styles.infoValueNormal}>: {inquiry.supplier?.kontak || '-'}</Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Alamat</Text>
-              <Text style={styles.infoValueNormal}>: {inquiry.supplier?.alamat || '-'}</Text>
-            </View>
-          </View>
+        <PdfMetaBar
+          items={[
+            { label: 'Tanggal:', value: formatDateShortId(inquiry.tanggal) },
+            { label: 'Total Item:', value: `${rows.length} jenis barang` },
+            { label: 'Status:', value: statusText },
+          ]}
+        />
 
-          <View style={styles.infoCard}>
-            <Text style={styles.cardTitle}>Tujuan Kirim / Cabang</Text>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Gudang</Text>
-              <Text style={styles.infoValue}>
-                : {inquiry.gudang ? `${inquiry.gudang.nama} (${inquiry.gudang.kode_gudang})` : 'Menyusul'}
-              </Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>PIC / Kontak</Text>
-              <Text style={styles.infoValueNormal}>
-                :{' '}
-                {inquiry.gudang?.penanggung_jawab
-                  ? inquiry.gudang.kontak_pj
-                    ? `${inquiry.gudang.penanggung_jawab} (${inquiry.gudang.kontak_pj})`
-                    : inquiry.gudang.penanggung_jawab
-                  : inquiry.gudang?.kontak_pj || '-'}
-              </Text>
-            </View>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Alamat</Text>
-              <Text style={styles.infoValueNormal}>: {inquiry.gudang?.alamat || '-'}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* METADATA BAR */}
-        <View style={styles.metaBar}>
-          <View style={styles.metaItem}>
-            <Text style={styles.metaItemLabel}>Tanggal:</Text>
-            <Text style={styles.metaItemVal}>{formatDateShortId(inquiry.tanggal)}</Text>
-          </View>
-          <View style={styles.metaItem}>
-            <Text style={styles.metaItemLabel}>Total Item:</Text>
-            <Text style={styles.metaItemVal}>{rows.length} jenis barang</Text>
-          </View>
-          <View style={styles.metaItem}>
-            <Text style={styles.metaItemLabel}>Status:</Text>
-            <Text style={styles.metaItemVal}>{statusText}</Text>
-          </View>
-        </View>
-
-        {/* ITEMS TABLE */}
-        <View style={styles.table}>
-          <View style={styles.tableHeader} fixed>
+        <View style={sharedPdfStyles.table}>
+          <View style={sharedPdfStyles.tableHeader} fixed>
             <Text style={isInternal ? styles.colNo : styles.colNoSupplier}>No</Text>
             {!isInternal ? <Text style={styles.colBarcode}>Kode / Barcode</Text> : null}
             <Text style={isInternal ? styles.colNameInternal : styles.colNameSupplier}>
@@ -644,7 +300,7 @@ export const PurchasingInquiryPdfDoc = ({
           {rows.map((item, idx) => (
             <View
               key={item.id}
-              style={[styles.tableRow, idx % 2 === 1 ? styles.tableRowAlt : {}]}
+              style={[sharedPdfStyles.tableRow, idx % 2 === 1 ? sharedPdfStyles.tableRowAlt : {}]}
               wrap={false}
             >
               <Text style={isInternal ? styles.colNo : styles.colNoSupplier}>{idx + 1}</Text>
@@ -681,13 +337,13 @@ export const PurchasingInquiryPdfDoc = ({
           ))}
         </View>
 
-        {/* SUMMARY BAR */}
-        <View style={styles.tableSummary} wrap={false}>
-          <Text style={styles.tableSummaryText}>Total Item: {rows.length} jenis barang</Text>
+        <View style={sharedPdfStyles.tableSummary} wrap={false}>
+          <Text style={sharedPdfStyles.tableSummaryText}>
+            Total Item: {rows.length} jenis barang
+          </Text>
           <Text style={styles.tableSummaryHighlight}>Total Qty Diminta: {totalQtyLabel}</Text>
         </View>
 
-        {/* NOTES */}
         {inquiry.catatan ? (
           <View style={styles.notesBox} wrap={false}>
             <Text style={styles.notesLabel}>Catatan Tambahan</Text>
@@ -695,35 +351,35 @@ export const PurchasingInquiryPdfDoc = ({
           </View>
         ) : null}
 
-        {/* CLOSING & SENDER (supplier) OR PAPERLESS ARCHIVE SUMMARY (internal) */}
         {isInternal ? (
-          <View style={styles.auditSection} wrap={false}>
-            <View style={styles.auditHeader}>
-              <Text style={styles.auditHeaderTitle}>RINGKASAN ARSIP INTERNAL</Text>
+          <View style={sharedPdfStyles.auditSection} wrap={false}>
+            <View style={sharedPdfStyles.auditHeader}>
+              <Text style={sharedPdfStyles.auditTitle}>RINGKASAN ARSIP INTERNAL</Text>
               <Text style={styles.auditBadgeInternal}>RAHASIA INTERNAL</Text>
             </View>
-            <View style={styles.auditGrid}>
-              <View style={styles.auditCol}>
-                <Text style={styles.auditLabel}>No. Inquiry</Text>
-                <Text style={styles.auditVal}>{inquiry.nomor_inquiry}</Text>
+            <View style={sharedPdfStyles.auditGrid}>
+              <View style={sharedPdfStyles.auditCol}>
+                <Text style={sharedPdfStyles.auditLabel}>No. Inquiry</Text>
+                <Text style={sharedPdfStyles.auditName}>{inquiry.nomor_inquiry}</Text>
               </View>
-              <View style={styles.auditCol}>
-                <Text style={styles.auditLabel}>Status Dokumen</Text>
-                <Text style={styles.auditVal}>
+              <View style={sharedPdfStyles.auditCol}>
+                <Text style={sharedPdfStyles.auditLabel}>Status Dokumen</Text>
+                <Text style={sharedPdfStyles.auditName}>
                   {INQUIRY_STATUS_META[inquiry.status]?.label || inquiry.status}
                 </Text>
               </View>
-              <View style={styles.auditCol}>
-                <Text style={styles.auditLabel}>Tujuan Cabang</Text>
-                <Text style={styles.auditVal}>
+              <View style={sharedPdfStyles.auditCol}>
+                <Text style={sharedPdfStyles.auditLabel}>Tujuan Cabang</Text>
+                <Text style={sharedPdfStyles.auditName}>
                   {inquiry.gudang
                     ? `${inquiry.gudang.nama} (${inquiry.gudang.kode_gudang})`
                     : 'Menyusul'}
                 </Text>
               </View>
             </View>
-            <Text style={styles.disclaimer}>
-              * Dokumen internal — memuat harga referensi pembelian. Jangan dikirim langsung ke supplier.
+            <Text style={{ ...sharedPdfStyles.disclaimer, marginTop: 8 }}>
+              * Dokumen internal — memuat harga referensi pembelian. Jangan dikirim langsung ke
+              supplier.
             </Text>
           </View>
         ) : (
@@ -752,7 +408,6 @@ export const PurchasingInquiryPdfDoc = ({
           </View>
         )}
 
-        {/* FIXED FOOTER */}
         <View style={styles.footer} fixed>
           <Text>
             {isInternal
@@ -852,7 +507,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       return new NextResponse('Inquiry tidak ditemukan', { status: 404 });
     }
 
-    if (!isAdminOrFinance && (!profile?.default_gudang_id || inquiry.gudang_id !== profile.default_gudang_id)) {
+    if (
+      !isAdminOrFinance &&
+      (!profile?.default_gudang_id || inquiry.gudang_id !== profile.default_gudang_id)
+    ) {
       return new NextResponse('Forbidden: Anda tidak memiliki akses ke cabang ini.', {
         status: 403,
       });
@@ -879,41 +537,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       items: sortedItems,
     };
 
-    const logoDataUrl = loadLogoDataUrl();
-
-    // Generate Code 128 barcode for document lookup (graceful fallback if generation fails)
-    let barcode128Url = '';
-    try {
-      barcode128Url = await generateCode128DataUrl(inquiry.nomor_inquiry, {
-        scale: 3,
-        height: 11,
-        includeText: true,
-      });
-    } catch (barcodeErr) {
-      console.warn('Could not generate inquiry barcode:', barcodeErr);
-    }
-
-    // Generate QR Code only for internal archive PDF (avoids exposing login-walled URL to suppliers)
-    let qrCodeUrl = '';
-    if (mode === 'internal') {
-      try {
-        let appOrigin = 'https://bms.bagusin.sbs';
-        const rawAppUrl = process.env.NEXT_PUBLIC_APP_URL;
-        if (rawAppUrl) {
-          try {
-            const parsedAppUrl = new URL(rawAppUrl);
-            if (parsedAppUrl.protocol === 'http:' || parsedAppUrl.protocol === 'https:') {
-              appOrigin = parsedAppUrl.origin;
-            }
-          } catch {
-            // fallback ke default appOrigin
-          }
-        }
-        qrCodeUrl = await generateQrCodeDataUrl(`${appOrigin}/inquiry/${id}`, { scale: 3 });
-      } catch (qrErr) {
-        console.warn('Could not generate internal inquiry QR code:', qrErr);
-      }
-    }
+    const logoDataUrl = loadCompanyLogoDataUrl(true);
+    const { barcode128Url, qrCodeUrl } = await generateDocumentBarcodes(
+      inquiry.nomor_inquiry,
+      mode === 'internal' ? `/inquiry/${id}` : undefined,
+    );
 
     const stream = await renderToStream(
       <PurchasingInquiryPdfDoc
@@ -931,13 +559,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       mode,
     );
 
-    return new Response(stream as unknown as BodyInit, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="${filename}"`,
-      },
-    });
+    return createPdfInlineResponse(stream, filename);
   } catch (err: unknown) {
     console.error('Export inquiry PDF error:', err);
     return new NextResponse('Internal Server Error', { status: 500 });

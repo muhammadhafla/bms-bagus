@@ -1,4 +1,12 @@
 import { supabase } from '../client';
+import {
+  CASHIER_SHIFT_REQUIRED_MESSAGE,
+  executeCashierDisbursement,
+  getPaginationRange,
+  insertAndOptionallyDisburseMutasi,
+  requireCurrentUserId,
+  type CashierDisburseOptions,
+} from './_shared';
 
 export type PayrollMutasiJenis = 'kredit' | 'debit';
 export type PayrollMutasiKategori = 'gaji' | 'kasbon' | 'pencairan' | 'lainnya';
@@ -96,39 +104,15 @@ function formatJabatan(roles?: string[] | null): string {
 export const mutasiApi = {
   // Get all mutasi for the current user
   async getMine(params?: { page?: number; limit?: number }) {
-    const page = params?.page || 1;
-    const limit = params?.limit || 20;
-    const offset = (page - 1) * limit;
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
-
-    const { data, error, count } = await supabase
-      .from('payroll_mutasi')
-      .select('*, profiles(nama, avatar_url, roles)', { count: 'exact' })
-      .eq('user_id', user.id)
-      .order('tanggal', { ascending: false })
-      .range(offset, offset + limit - 1);
-
-    if (error) throw error;
-    return { data: data as PayrollMutasi[], total: count || 0 };
+    const userId = await requireCurrentUserId();
+    return this.getByUserId(userId, params);
   },
 
   // Get current user mutasi by date range
   async getMyMutasiByRange(startDate: string, endDate: string) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
-
-    const { data, error } = await supabase
-      .from('payroll_mutasi')
-      .select('*')
-      .eq('user_id', user.id)
-      .gte('tanggal', toWibRangeStart(startDate))
-      .lte('tanggal', toWibRangeEnd(endDate))
-      .order('tanggal', { ascending: false });
-
-    if (error) throw error;
-    return { data: data as PayrollMutasi[] };
+    const userId = await requireCurrentUserId();
+    const data = await this.getByUserIdByRange(userId, startDate, endDate);
+    return { data };
   },
 
   // Get mutasi for a specific user by date range (Admin only)
@@ -177,16 +161,14 @@ export const mutasiApi = {
 
   // Get mutasi for a specific user (Admin only)
   async getByUserId(userId: string, params?: { page?: number; limit?: number }) {
-    const page = params?.page || 1;
-    const limit = params?.limit || 20;
-    const offset = (page - 1) * limit;
+    const { from, to } = getPaginationRange(params?.page || 1, params?.limit || 20);
 
     const { data, error, count } = await supabase
       .from('payroll_mutasi')
       .select('*, profiles(nama, avatar_url, roles)', { count: 'exact' })
       .eq('user_id', userId)
       .order('tanggal', { ascending: false })
-      .range(offset, offset + limit - 1);
+      .range(from, to);
 
     if (error) throw error;
     return { data: data as PayrollMutasi[], total: count || 0 };
@@ -194,17 +176,8 @@ export const mutasiApi = {
 
   // Get current user's saldo
   async getMySaldo() {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
-
-    const { data, error } = await supabase
-      .from('vw_payroll_saldo')
-      .select('total_saldo')
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (error) throw error;
-    return (data?.total_saldo as number) || 0;
+    const userId = await requireCurrentUserId();
+    return this.getSaldoByUserId(userId);
   },
 
   // Get saldo for a specific user (Admin only)
@@ -271,18 +244,17 @@ export const mutasiApi = {
 
   // Submit withdrawal / kasbon (Non-Admin)
   async requestPenarikan(nominal: number, keterangan: string) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const userId = await requireCurrentUserId();
 
     const { data, error } = await supabase
       .from('payroll_mutasi')
       .insert({
-        user_id: user.id,
+        user_id: userId,
         jenis: 'debit',
         kategori: 'kasbon',
         nominal,
         keterangan,
-        status: 'pending'
+        status: 'pending',
       })
       .select()
       .single();
@@ -294,16 +266,14 @@ export const mutasiApi = {
   },
 
   // Approve withdrawal / pencairan (Admin)
-  async approvePenarikan(id: string, options?: { disburseViaCashier?: boolean; gudangId?: string | null; shiftId?: string | null }) {
+  async approvePenarikan(id: string, options?: CashierDisburseOptions) {
     if (options?.disburseViaCashier) {
-      if (!options.shiftId) {
-        throw new Error('Pilih shift kasir aktif terlebih dahulu untuk pencairan tunai laci.');
-      }
-      const { data, error } = await (supabase.rpc as any)('disburse_payroll_via_cashier', {
-        p_mutasi_id: id,
-        p_shift_id: options.shiftId,
-        p_gudang_id: options.gudangId || null,
-      });
+      if (!options.shiftId) throw new Error(CASHIER_SHIFT_REQUIRED_MESSAGE);
+      const { data, error } = await executeCashierDisbursement(
+        id,
+        options.shiftId,
+        options.gudangId,
+      );
       if (error) throw error;
       return data;
     }
@@ -318,7 +288,7 @@ export const mutasiApi = {
     if (error) throw error;
     return data;
   },
-  
+
   // Reject withdrawal
   async rejectPenarikan(id: string) {
     const { data, error } = await supabase
@@ -347,35 +317,11 @@ export const mutasiApi = {
     const { disburseViaCashier, gudangId, shiftId, ...payload } = args;
     const targetStatus = payload.status || 'disetujui';
     const shouldDisburseViaCashier = Boolean(disburseViaCashier && targetStatus === 'disetujui');
-
-    if (shouldDisburseViaCashier && !shiftId) {
-      throw new Error('Pilih shift kasir aktif terlebih dahulu untuk pencairan tunai laci.');
-    }
-
-    const { data, error } = await supabase
-      .from('payroll_mutasi')
-      .insert({
-        ...payload,
-        status: shouldDisburseViaCashier ? 'pending' : targetStatus
-      })
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    if (shouldDisburseViaCashier && data?.id && shiftId) {
-      const { error: rpcErr } = await (supabase.rpc as any)('disburse_payroll_via_cashier', {
-        p_mutasi_id: data.id,
-        p_shift_id: shiftId,
-        p_gudang_id: gudangId || null,
-      });
-      if (rpcErr) {
-        await supabase.from('payroll_mutasi').delete().eq('id', data.id);
-        throw new Error(rpcErr.message || 'Gagal mencairkan mutasi melalui laci kasir.');
-      }
-      data.status = 'disetujui';
-    }
-
-    return data;
+    return insertAndOptionallyDisburseMutasi(
+      { ...payload, status: targetStatus },
+      shouldDisburseViaCashier,
+      { disburseViaCashier, gudangId, shiftId },
+      'Gagal mencairkan mutasi melalui laci kasir.',
+    );
   }
 };

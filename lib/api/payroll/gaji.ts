@@ -1,6 +1,12 @@
 import { supabase } from '../client';
-import { safeQuery } from '../utils';
 import type { Database } from '@/types/supabase';
+import {
+  getPaginationRange,
+  requireCurrentUserId,
+  runPayrollPaginatedQuery,
+  runPayrollQuery,
+  toErrorMessage,
+} from './_shared';
 
 export interface SlipGaji {
   id: string;
@@ -74,38 +80,61 @@ export interface TutupBukuPreviewSummary {
   blockers: TutupBukuBlockerEmployee[];
 }
 
+function formatPreviewRows(
+  rows: Record<string, any>[],
+  search: string,
+  sortBy: string,
+  sortDir: 'asc' | 'desc',
+  offset: number,
+  limit: number,
+) {
+  let previewData = rows;
+  if (search) {
+    const lowerSearch = search.toLowerCase();
+    previewData = previewData.filter((d) =>
+      (d.nama_karyawan || d.nama || '').toLowerCase().includes(lowerSearch),
+    );
+  }
+
+  previewData = previewData.map((d) => ({
+    ...d,
+    profiles: { nama: d.nama_karyawan || d.nama || 'Tanpa Nama' },
+  }));
+
+  previewData.sort((a, b) => {
+    const valA = a[sortBy];
+    const valB = b[sortBy];
+    if (valA < valB) return sortDir === 'asc' ? -1 : 1;
+    if (valA > valB) return sortDir === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  return {
+    total: previewData.length,
+    data: previewData.slice(offset, offset + limit) as SlipGaji[],
+  };
+}
+
 export const gajiApi = {
   /**
    * Ambil slip gaji saya (Untuk Karyawan)
    */
   async getMine(params: GetGajiParams = {}): Promise<GajiPaginatedResponse> {
     try {
-      const { data: authData } = await supabase.auth.getUser();
-      const userId = authData.user?.id;
-      if (!userId) throw new Error('Not authenticated');
+      const userId = await requireCurrentUserId();
+      const { page = 1, limit = 12, sortBy = 'periode_bulan', sortDir = 'desc' } = params;
+      const { from, to } = getPaginationRange(page, limit);
 
-      const {
-        page = 1,
-        limit = 12,
-        sortBy = 'periode_bulan',
-        sortDir = 'desc'
-      } = params;
-      const offset = (page - 1) * limit;
-
-      let query = supabase
-        .from('slip_gaji')
-        .select(`*, profiles(nama)`, { count: 'exact' })
-        .eq('user_id', userId)
-        .order(sortBy, { ascending: sortDir === 'asc' })
-        .range(offset, offset + limit - 1);
-
-      const result = await safeQuery(async () => {
-        const res = await query;
-        return { data: { items: res.data as SlipGaji[], total: res.count || 0 } as any, error: res.error as Error | null };
-      });
-      return { data: result.data?.items || [], total: result.data?.total || 0, error: result.error };
-    } catch (err: any) {
-      return { data: null, total: 0, error: { message: err.message || 'Terjadi kesalahan' } };
+      return await runPayrollPaginatedQuery<SlipGaji>(() =>
+        supabase
+          .from('slip_gaji')
+          .select('*, profiles(nama)', { count: 'exact' })
+          .eq('user_id', userId)
+          .order(sortBy, { ascending: sortDir === 'asc' })
+          .range(from, to),
+      );
+    } catch (err) {
+      return { data: null, total: 0, error: { message: toErrorMessage(err) } };
     }
   },
 
@@ -121,83 +150,68 @@ export const gajiApi = {
         search = '',
         status_pembayaran = 'all',
         sortBy = 'created_at',
-        sortDir = 'desc'
+        sortDir = 'desc',
       } = params;
-      const offset = (page - 1) * limit;
+      const { from, to } = getPaginationRange(page, limit);
 
-      let query = supabase
-        .from('slip_gaji')
-        .select(`*, profiles!inner(nama)`, { count: 'exact' });
-      
-      if (periode) {
-        query = query.eq('periode_bulan', periode);
-      }
-      
+      let query = supabase.from('slip_gaji').select('*, profiles!inner(nama)', { count: 'exact' });
+      if (periode) query = query.eq('periode_bulan', periode);
       if (status_pembayaran && status_pembayaran !== 'all') {
         query = query.eq('status_pembayaran', status_pembayaran);
       }
+      if (search) query = query.ilike('profiles.nama', `%${search}%`);
 
-      if (search) {
-        query = query.ilike('profiles.nama', `%${search}%`);
-      }
+      const result = await runPayrollPaginatedQuery<SlipGaji>(() =>
+        query.order(sortBy, { ascending: sortDir === 'asc' }).range(from, to),
+      );
 
-      query = query.order(sortBy, { ascending: sortDir === 'asc' });
-      query = query.range(offset, offset + limit - 1);
-
-      const result = await safeQuery(async () => {
-        const res = await query;
-        return { data: { items: res.data as SlipGaji[], total: res.count || 0 } as any, error: res.error as Error | null };
-      });
-      
-      let data = result.data?.items || [];
-      let total = result.data?.total || 0;
+      let data = result.data || [];
+      let total = result.total;
       let isPreview = false;
 
-      if (data.length === 0 && periode && (!status_pembayaran || status_pembayaran === 'all' || status_pembayaran === 'draft')) {
+      if (
+        data.length === 0 &&
+        periode &&
+        (!status_pembayaran || status_pembayaran === 'all' || status_pembayaran === 'draft')
+      ) {
         const previewRes = await supabase.rpc('preview_gaji', { p_periode: periode });
         if (previewRes.data && previewRes.data.length > 0) {
-           let previewData = previewRes.data as any[];
-           
-           if (search) {
-              previewData = previewData.filter((d) =>
-                (d.nama_karyawan || d.nama || '').toLowerCase().includes(search.toLowerCase()),
-              );
-           }
-           
-           previewData = previewData.map((d) => ({
-              ...d,
-              profiles: { nama: d.nama_karyawan || d.nama || 'Tanpa Nama' },
-           }));
-
-           previewData.sort((a, b) => {
-             const valA = a[sortBy];
-             const valB = b[sortBy];
-             if (valA < valB) return sortDir === 'asc' ? -1 : 1;
-             if (valA > valB) return sortDir === 'asc' ? 1 : -1;
-             return 0;
-           });
-
-           total = previewData.length;
-           data = previewData.slice(offset, offset + limit);
-           isPreview = true;
+          const formatted = formatPreviewRows(
+            previewRes.data as Record<string, any>[],
+            search,
+            sortBy,
+            sortDir,
+            from,
+            limit,
+          );
+          data = formatted.data;
+          total = formatted.total;
+          isPreview = true;
         }
       }
 
       return { data, total, error: result.error, isPreview };
-    } catch (err: any) {
-      return { data: null, total: 0, error: { message: err.message || 'Terjadi kesalahan' }, isPreview: false };
+    } catch (err) {
+      return {
+        data: null,
+        total: 0,
+        error: { message: toErrorMessage(err) },
+        isPreview: false,
+      };
     }
   },
 
   /**
    * Ambil atau generate slip gaji on-demand untuk karyawan tertentu (Admin)
    */
-  async getOrGenerateSlip(userId: string, periode: string): Promise<{ data: SlipGaji | null; error: { message: string } | null }> {
+  async getOrGenerateSlip(
+    userId: string,
+    periode: string,
+  ): Promise<{ data: SlipGaji | null; error: { message: string } | null }> {
     try {
-      // 1. Cek apakah slip sudah ada di database dan sudah dibayar
       const { data: existing } = await supabase
         .from('slip_gaji')
-        .select(`*, profiles(nama)`)
+        .select('*, profiles(nama)')
         .eq('user_id', userId)
         .eq('periode_bulan', periode)
         .maybeSingle();
@@ -206,7 +220,6 @@ export const gajiApi = {
         return { data: existing as SlipGaji, error: null };
       }
 
-      // 2. Jika belum ada, panggil RPC preview_gaji untuk mendapatkan kalkulasi
       const previewRes = await supabase.rpc('preview_gaji', { p_periode: periode });
       if (previewRes.error) {
         throw new Error(previewRes.error.message || 'Gagal menghitung slip gaji');
@@ -217,7 +230,6 @@ export const gajiApi = {
         throw new Error('Data slip gaji tidak ditemukan untuk karyawan ini pada periode tersebut.');
       }
 
-      // 3. Auto-persist sebagai draft ke slip_gaji
       const insertPayload = {
         user_id: match.user_id,
         periode_bulan: match.periode_bulan,
@@ -241,7 +253,7 @@ export const gajiApi = {
       const { data: savedSlip, error: insertError } = await supabase
         .from('slip_gaji')
         .upsert(insertPayload, { onConflict: 'user_id, periode_bulan' })
-        .select(`*, profiles(nama)`)
+        .select('*, profiles(nama)')
         .single();
 
       if (insertError) {
@@ -249,78 +261,62 @@ export const gajiApi = {
       }
 
       return { data: savedSlip as SlipGaji, error: null };
-    } catch (err: any) {
-      return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
+    } catch (err) {
+      return { data: null, error: { message: toErrorMessage(err) } };
     }
   },
 
   /**
    * Simpan Slip (Draft) / Generate (Admin)
    */
-  async upsertSlip(payload: Partial<SlipGaji> & { user_id: string, periode_bulan: string }) {
-    try {
-      const { profiles: _profiles, ...dbFields } = payload;
-      const upsertPayload: Database['public']['Tables']['slip_gaji']['Insert'] = dbFields;
-      const result = await safeQuery(
-        async () => {
-          const res = await supabase
-            .from('slip_gaji')
-            .upsert(upsertPayload, { onConflict: 'user_id, periode_bulan' })
-            .select()
-            .single();
-          return { data: res.data as SlipGaji, error: res.error as Error | null };
-        },
-        { isMutation: true }
-      );
-      return result;
-    } catch (err: any) {
-      return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
-    }
+  async upsertSlip(payload: Partial<SlipGaji> & { user_id: string; periode_bulan: string }) {
+    const { profiles: _profiles, ...dbFields } = payload;
+    const upsertPayload: Database['public']['Tables']['slip_gaji']['Insert'] = dbFields;
+    return runPayrollQuery<SlipGaji>(
+      async () => {
+        const res = await supabase
+          .from('slip_gaji')
+          .upsert(upsertPayload, { onConflict: 'user_id, periode_bulan' })
+          .select()
+          .single();
+        return { data: res.data as SlipGaji, error: res.error as Error | null };
+      },
+      { isMutation: true },
+    );
   },
 
   /**
    * Update status pembayaran slip (Admin)
    */
   async updateStatus(id: string, status: 'draft' | 'dibayar') {
-    try {
-      const result = await safeQuery(
-        async () => {
-          const payload = {
+    return runPayrollQuery<SlipGaji>(
+      async () => {
+        const res = await supabase
+          .from('slip_gaji')
+          .update({
             status_pembayaran: status,
-            dibayar_pada: status === 'dibayar' ? new Date().toISOString() : null
-          };
-          const res = await supabase
-            .from('slip_gaji')
-            .update(payload)
-            .eq('id', id)
-            .select()
-            .single();
-          return { data: res.data as SlipGaji, error: res.error as Error | null };
-        },
-        { isMutation: true }
-      );
-      return result;
-    } catch (err: any) {
-      return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
-    }
+            dibayar_pada: status === 'dibayar' ? new Date().toISOString() : null,
+          })
+          .eq('id', id)
+          .select()
+          .single();
+        return { data: res.data as SlipGaji, error: res.error as Error | null };
+      },
+      { isMutation: true },
+    );
   },
 
   /**
    * Proses kalkulasi gaji otomatis via RPC (Admin)
    */
   async prosesKalkulasi(periode: string) {
-    try {
-      const result = await safeQuery(
-        async () => {
-          const res = await supabase.rpc('proses_gaji', { p_periode: periode });
-          return { data: res.data, error: res.error as Error | null };
-        },
-        { isMutation: true }
-      );
-      return result;
-    } catch (err: any) {
-      return { data: null, error: { message: err.message || 'Terjadi kesalahan' } };
-    }
+    return runPayrollQuery(
+      async () => {
+        const res = await supabase.rpc('proses_gaji', { p_periode: periode });
+        return { data: res.data, error: res.error as Error | null };
+      },
+      { isMutation: true },
+    );
   },
 
   /**

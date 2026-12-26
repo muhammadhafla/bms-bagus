@@ -1,0 +1,46 @@
+---
+# Exclude non-source documentation, build/test artifacts, and local agent folders globally.
+# Keep package-lock.json OUT of global exclude_paths so Trivy SCA continues scanning it.
+exclude_paths:
+  - ".next/**"
+  - ".agents/**"
+  - "coverage/**"
+  - "graphify-out/**"
+  - "playwright-report/**"
+  - "test-results/**"
+  - "public/sw.js"
+  - "public/workbox-*.js"
+  - "public/worker-*.js"
+  - "public/fallback-*.js"
+  - "doc/**"
+  - "docs/**"
+  - "supabase/docs/**"
+  - "**/*.md"
+  - "e2e/**"
+
+engines:
+  # Exclude lockfiles and test files from complexity/length checks (Lizard),
+  # while keeping ESLint9 and Opengrep active on tests and Trivy active on lockfiles.
+  lizard:
+    exclude_paths:
+      - "package-lock.json"
+      - "**/*.test.ts"
+      - "**/*.test.tsx"
+      - "**/*.spec.ts"
+      - "**/*.spec.tsx"
+
+  duplication:
+    exclude_paths:
+      - "package-lock.json"
+      - "**/*.test.ts"
+      - "**/*.test.tsx"
+      - "**/*.spec.ts"
+      - "**/*.spec.tsx"
+
+  metric:
+    exclude_paths:
+      - "package-lock.json"
+      - "**/*.test.ts"
+      - "**/*.test.tsx"
+      - "**/*.spec.ts"
+      - "**/*.spec.tsx"

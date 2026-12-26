@@ -4,14 +4,12 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, subDays, addDays } from 'date-fns';
 import {
-  IconAlertTriangle,
   IconBuildingWarehouse,
   IconCheck,
   IconClipboardPlus,
   IconDownload,
   IconFilter,
   IconLoader2,
-  IconPackageOff,
   IconSearch,
   IconX,
 } from '@tabler/icons-react';
@@ -28,27 +26,17 @@ import { Gudang } from '@/types/warehouse';
 import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { exportToCSV, formatCurrency, formatDateWIB } from '@/lib/utils';
 import {
-  Badge,
   Button,
   DateRangePicker,
-  Modal,
   ModernPagination,
   SelectInput,
-  TextareaInput,
   TextInput,
 } from '@/components/ui';
+import { UncountedActionModal } from './uncounted-opname/UncountedActionModal';
+import { UncountedItemsView } from './uncounted-opname/UncountedItemsView';
 
 const ITEMS_PER_PAGE = 50;
 const MAX_BULK_ADD = 500;
-
-const REASON_OPTIONS = [
-  { value: 'hilang', label: 'Barang Hilang' },
-  { value: 'salah_hitung', label: 'Kesalahan Hitung' },
-  { value: 'salah_input', label: 'Kesalahan Input' },
-  { value: 'rusak', label: 'Barang Rusak' },
-  { value: 'kadaluarsa', label: 'Kadaluarsa' },
-  { value: 'lainnya', label: 'Lainnya' },
-];
 
 export interface UncountedOpnamePanelProps {
   mode: 'audit' | 'session';
@@ -794,176 +782,16 @@ export function UncountedOpnamePanel({
           </div>
         ) : (
           <>
-            {/* Desktop Table */}
-            <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-neutral-200/80 bg-neutral-50/80 text-xs font-semibold text-neutral-500 uppercase dark:border-neutral-800 dark:bg-neutral-950/60 dark:text-neutral-400">
-                  <tr>
-                    {canMutate && (
-                      <th className="w-10 px-4 py-3">
-                        <input
-                          type="checkbox"
-                          aria-label="Pilih semua di halaman ini"
-                          checked={pageAllSelected}
-                          onChange={toggleSelectCurrentPage}
-                          className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300"
-                        />
-                      </th>
-                    )}
-                    <th className="px-4 py-3">Barang</th>
-                    <th className="px-4 py-3">Kategori</th>
-                    <th className="px-4 py-3">Rak</th>
-                    <th className="px-4 py-3 text-right">Stok Sistem</th>
-                    <th className="px-4 py-3 text-right">Estimasi Nilai</th>
-                    <th className="px-4 py-3">Update Stok</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                  {items.map((item) => {
-                    const isChecked = selectedItemsMap.has(item.inventory_id);
-                    const updatedAfter = isUpdatedAfterPeriod(item.stock_updated_at);
-                    return (
-                      <tr
-                        key={item.inventory_id}
-                        className={`transition-colors hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40 ${
-                          isChecked ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''
-                        }`}
-                      >
-                        {canMutate && (
-                          <td className="px-4 py-3">
-                            <input
-                              type="checkbox"
-                              aria-label={`Pilih ${item.nama_barang}`}
-                              checked={isChecked}
-                              onChange={() => toggleSelectItem(item)}
-                              className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300"
-                            />
-                          </td>
-                        )}
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-neutral-900 dark:text-white">
-                              {item.nama_barang}
-                            </span>
-                            {item.is_discontinued && (
-                              <Badge variant="default" size="sm">
-                                Discontinued
-                              </Badge>
-                            )}
-                            {updatedAfter && (
-                              <Badge variant="warning" size="sm">
-                                Aktivitas setelah periode
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="mt-0.5 font-mono text-xs text-neutral-500 dark:text-neutral-400">
-                            {item.kode_barcode}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">
-                          {item.kategori_nama || '-'}
-                        </td>
-                        <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">
-                          {item.rak_lokasi || '-'}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold">
-                          <span
-                            className={
-                              item.stok_sistem < 0
-                                ? 'text-danger-600 dark:text-danger-400'
-                                : 'text-neutral-900 dark:text-white'
-                            }
-                          >
-                            {item.stok_sistem.toLocaleString('id-ID')} {item.unit || 'pcs'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right font-medium text-neutral-800 dark:text-neutral-200">
-                          {formatCurrency(item.estimasi_nilai)}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">
-                          {item.stock_updated_at ? formatDateWIB(item.stock_updated_at) : '-'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Cards */}
-            <div className="divide-y divide-neutral-100 lg:hidden dark:divide-neutral-800">
-              {canMutate && (
-                <div className="flex items-center justify-between bg-neutral-50/70 px-4 py-2.5 text-xs dark:bg-neutral-950/40">
-                  <label className="inline-flex items-center gap-2 font-medium text-neutral-700 dark:text-neutral-300">
-                    <input
-                      type="checkbox"
-                      checked={pageAllSelected}
-                      onChange={toggleSelectCurrentPage}
-                      className="text-brand-600 focus:ring-brand-500 h-4 w-4 rounded border-neutral-300"
-                    />
-                    <span>Pilih semua di halaman ini</span>
-                  </label>
-                  <span className="text-neutral-500">{filteredTotal} item</span>
-                </div>
-              )}
-
-              {items.map((item) => {
-                const isChecked = selectedItemsMap.has(item.inventory_id);
-                const updatedAfter = isUpdatedAfterPeriod(item.stock_updated_at);
-                return (
-                  <div
-                    key={item.inventory_id}
-                    className={`flex items-start gap-3 p-3.5 ${
-                      isChecked ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''
-                    }`}
-                  >
-                    {canMutate && (
-                      <input
-                        type="checkbox"
-                        aria-label={`Pilih ${item.nama_barang}`}
-                        checked={isChecked}
-                        onChange={() => toggleSelectItem(item)}
-                        className="text-brand-600 focus:ring-brand-500 mt-1 h-4 w-4 shrink-0 rounded border-neutral-300"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-semibold text-neutral-900 dark:text-white">
-                          {item.nama_barang}
-                        </span>
-                        {item.is_discontinued && (
-                          <Badge variant="default" size="sm">
-                            Discontinued
-                          </Badge>
-                        )}
-                        {updatedAfter && (
-                          <Badge variant="warning" size="sm">
-                            Aktivitas setelah periode
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="mt-0.5 font-mono text-xs text-neutral-500">
-                        {item.kode_barcode} • {item.kategori_nama || 'Tanpa Kategori'}
-                        {item.rak_lokasi ? ` • Rak ${item.rak_lokasi}` : ''}
-                      </div>
-                      <div className="mt-2 flex items-center justify-between text-xs">
-                        <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-                          Stok:{' '}
-                          <span
-                            className={item.stok_sistem < 0 ? 'text-danger-600' : ''}
-                          >
-                            {item.stok_sistem} {item.unit || 'pcs'}
-                          </span>
-                        </span>
-                        <span className="font-semibold text-danger-600 dark:text-danger-400">
-                          {formatCurrency(item.estimasi_nilai)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <UncountedItemsView
+              items={items}
+              filteredTotal={filteredTotal}
+              canMutate={canMutate}
+              pageAllSelected={pageAllSelected}
+              selectedItemsMap={selectedItemsMap}
+              isUpdatedAfterPeriod={isUpdatedAfterPeriod}
+              onToggleSelectItem={toggleSelectItem}
+              onToggleSelectCurrentPage={toggleSelectCurrentPage}
+            />
 
             {/* Pagination */}
             {totalPages > 1 && (
@@ -982,134 +810,23 @@ export function UncountedOpnamePanel({
       </div>
 
       {/* Bulk Action Confirmation Modal */}
-      <Modal
+      <UncountedActionModal
         isOpen={showActionModal}
-        onClose={() => !submittingBulk && setShowActionModal(false)}
-        title={
-          mode === 'audit'
-            ? `Buat Draft Opname Susulan (${selectedCount} Barang)`
-            : `Masukkan ke Opname Ini (${selectedCount} Barang)`
-        }
-        size="md"
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setShowActionModal(false)}
-              disabled={submittingBulk}
-            >
-              Batal
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={handleConfirmBulkAction}
-              loading={submittingBulk}
-            >
-              {mode === 'audit' ? 'Buat Draft Susulan' : 'Masukkan Barang'}
-            </Button>
-          </div>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-              Mode Pengisian Stok Fisik
-            </span>
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-neutral-200 p-3 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800/50">
-              <input
-                type="radio"
-                name="bulkMode"
-                value="zero_physical"
-                checked={bulkMode === 'zero_physical'}
-                onChange={() => setBulkMode('zero_physical')}
-                className="mt-0.5"
-              />
-              <div>
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900 dark:text-white">
-                  <IconPackageOff className="text-danger-500 h-4 w-4" />
-                  <span>Set Fisik = 0 (Barang Tidak Ditemukan)</span>
-                </div>
-                <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                  Selisih dihitung otomatis menjadi minus sebesar stok sistem.
-                </p>
-              </div>
-            </label>
-
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-neutral-200 p-3 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800/50">
-              <input
-                type="radio"
-                name="bulkMode"
-                value="match_system"
-                checked={bulkMode === 'match_system'}
-                onChange={() => setBulkMode('match_system')}
-                className="mt-0.5"
-              />
-              <div>
-                <div className="text-sm font-semibold text-neutral-900 dark:text-white">
-                  Set Fisik = Stok Sistem (Untuk Cek Fisik Manual)
-                </div>
-                <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                  Barang masuk dengan jumlah fisik sementara sama dengan stok sistem agar dicek
-                  ulang di rak sebelum submit.
-                </p>
-              </div>
-            </label>
-          </div>
-
-          {bulkMode === 'zero_physical' && (
-            <SelectInput
-              label="Alasan Selisih"
-              value={bulkReason}
-              onChange={setBulkReason}
-              options={REASON_OPTIONS}
-            />
-          )}
-
-          {bulkMode === 'zero_physical' && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-              <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Saat disetujui, stok gudang akan ditimpa menjadi <strong>0</strong>. Pastikan fisik
-                barang benar-benar tidak ada dan segera selesaikan approval sebelum ada transaksi
-                pembelian/penjualan baru.
-              </span>
-            </div>
-          )}
-
-          {bulkMode === 'zero_physical' &&
-            selectedHasNegativeStock &&
-            bulkReason === 'hilang' && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-danger-200 bg-danger-50 p-3 text-xs text-danger-800 dark:border-danger-900/60 dark:bg-danger-950/40 dark:text-danger-200">
-                <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  Pilihan Anda memuat barang berstok negatif (&lt; 0). Men-set fisik = 0 akan
-                  menambah stok, sehingga alasan{' '}
-                  <strong>Kesalahan Hitung / Kesalahan Input</strong> lebih tepat daripada Barang
-                  Hilang.
-                </span>
-              </div>
-            )}
-
-          {mode === 'audit' && (
-            <TextInput
-              label="Catatan Sesi Opname Susulan"
-              value={sessionNote}
-              onChange={(e) => setSessionNote(e.target.value)}
-              placeholder="Contoh: Audit susulan barang belum diopname"
-            />
-          )}
-
-          <TextareaInput
-            label="Catatan Item (Opsional)"
-            value={itemNote}
-            onChange={(e) => setItemNote(e.target.value)}
-            rows={2}
-            placeholder="Catatan tambahan untuk item yang dimasukkan..."
-          />
-        </div>
-      </Modal>
+        mode={mode}
+        selectedCount={selectedCount}
+        bulkMode={bulkMode}
+        bulkReason={bulkReason}
+        sessionNote={sessionNote}
+        itemNote={itemNote}
+        selectedHasNegativeStock={selectedHasNegativeStock}
+        submitting={submittingBulk}
+        onClose={() => setShowActionModal(false)}
+        onBulkModeChange={setBulkMode}
+        onBulkReasonChange={setBulkReason}
+        onSessionNoteChange={setSessionNote}
+        onItemNoteChange={setItemNote}
+        onConfirm={handleConfirmBulkAction}
+      />
     </div>
   );
 }

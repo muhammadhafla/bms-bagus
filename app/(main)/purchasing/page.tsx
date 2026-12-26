@@ -98,7 +98,7 @@ import type {
 } from '@/components/purchasing/ImportOCRWizard';
 
 // Then the component:
-function PembelianPageContent() {
+function usePembelianPageState() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editIdParam = searchParams.get('editId');
@@ -805,99 +805,135 @@ function PembelianPageContent() {
     [handleAddResolvedItem],
   );
 
+  return {
+    router, editIdParam, initialSearchParam, editId, isRevisionMode,
+    sourceInquiry, clearSourceInquiry,
+    tanggal, setTanggal, handleChangeTanggal, nomorNota, setNomorNota,
+    searchRef, focusInput, loading, submitting, canViewHpp,
+    selectedSupplierId, handleSelectSupplierChange, selectableSuppliers, supplier, setSupplier,
+    totalSupplier, setTotalSupplier,
+    handleAddResolvedItem, setNewItemBarcode, setNewItemName, setShowNewItemDialog,
+    newItemBarcode, newItemName, showNewItemDialog, handleCreateNewItem,
+    setInitialOcrFiles, setShowOcrWizard, showOcrWizard, initialOcrFiles,
+    showImportWizard, setShowImportWizard, initialImportFile, setInitialImportFile,
+    activeEditTransfers,
+    selectedLineIds, clearSelection, handleBulkApplyDiscount, handleBulkResetDiscount, handleRequestBulkRemove,
+    isCsvDragging, handleTableDragEnter, handleTableDragOver, handleTableDragLeave, handleTableDrop, handleOpenCsvFile,
+    items, addItem, selectedIndex, setSelectedIndex, editMode, setEditMode, editValue, setEditValue,
+    handleEditSubmit, handleEditKeyDown, updateDiskon, handleToggleSelectRow, handleToggleSelectAll, requestRemoveItem,
+    totalBruto, totalDiskonItem, subtotalSebelumDiskon, diskonGlobalMode, diskonGlobalValue, diskonGlobalNominal,
+    setDiskonGlobal, totalSistem, selisih, isValid,
+    setShowResetConfirm, showResetConfirm, handleRequestSimpan, handleConfirmSimpan, itemsNaikCount, itemsTurunCount,
+    isBottomSheetOpen, setIsBottomSheetOpen, selectedGudangNama, gudangList,
+    availableReturnCredits, selectedReturnIds, setSelectedReturnIds,
+    handleToggleReturnId, handleSelectAllReturns, handleClearReturns,
+    returnAllocationSummary, totalPotonganRetur, returnAllocationsPayload, totalBayarSistem,
+    showSaveConfirmDialog, setShowSaveConfirmDialog, showSuccessDialog, setShowSuccessDialog,
+    lastSavedPurchase, lastPurchaseItems, canTransferLastPurchase, preparingTransfer,
+    handleClickTransferAfterPurchase, resetBulkPrint, addBulkPrintItem,
+    showTransferOverwriteConfirm, setShowTransferOverwriteConfirm, executeTransferFromLastPurchase,
+    reset, pendingRemoveItem, setPendingRemoveItem, handleConfirmRemoveItem,
+    showBulkRemoveConfirm, setShowBulkRemoveConfirm, singleBulkRemoveItem, executeBulkRemove,
+    confirmDiscontinuedItem, setConfirmDiscontinuedItem, handleConfirmDiscontinued,
+  };
+}
+
+function PembelianPageContent() {
+  const s = usePembelianPageState();
+
   return (
     <ErrorBoundary>
       <AmbientLayout>
         <RoleGuard roles={['kepala_gudang', 'kepala_cabang', 'finance']}>
           <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)]">
             {/* Source Inquiry Banner */}
-            {sourceInquiry && !editId && (
+            {s.sourceInquiry && !s.editId && (
               <SourceInquiryBanner
-                nomorInquiry={sourceInquiry.nomorInquiry}
-                itemCount={sourceInquiry.inquiryItemIds.length}
-                onClear={clearSourceInquiry}
+                nomorInquiry={s.sourceInquiry.nomorInquiry}
+                itemCount={s.sourceInquiry.inquiryItemIds.length}
+                onClear={s.clearSourceInquiry}
               />
             )}
 
             {/* Header Section */}
             <PurchasingHeaderSection
-              editId={editId}
-              isRevisionMode={isRevisionMode}
-              tanggal={tanggal}
-              nomorNota={nomorNota}
-              onChangeTanggal={handleChangeTanggal}
-              onChangeNomorNota={setNomorNota}
-              searchRef={searchRef}
-              initialSearchParam={initialSearchParam}
-              loading={loading}
-              submitting={submitting}
-              canViewHpp={canViewHpp}
-              selectedSupplierId={selectedSupplierId}
-              selectableSuppliers={selectableSuppliers}
-              totalSupplier={totalSupplier}
-              onItemSelected={handleAddResolvedItem}
+              editId={s.editId}
+              isRevisionMode={s.isRevisionMode}
+              tanggal={s.tanggal}
+              nomorNota={s.nomorNota}
+              onChangeTanggal={s.handleChangeTanggal}
+              onChangeNomorNota={s.setNomorNota}
+              searchRef={s.searchRef}
+              initialSearchParam={s.initialSearchParam}
+              loading={s.loading}
+              submitting={s.submitting}
+              canViewHpp={s.canViewHpp}
+              selectedSupplierId={s.selectedSupplierId}
+              selectableSuppliers={s.selectableSuppliers}
+              totalSupplier={s.totalSupplier}
+              onItemSelected={s.handleAddResolvedItem}
               onCreateNew={(barcode) => {
                 const isLikelyBarcode = /^[A-Z0-9]{4,}$/i.test(barcode);
-                setNewItemBarcode(isLikelyBarcode ? barcode : '');
-                setNewItemName(isLikelyBarcode ? '' : barcode);
-                setShowNewItemDialog(true);
+                s.setNewItemBarcode(isLikelyBarcode ? barcode : '');
+                s.setNewItemName(isLikelyBarcode ? '' : barcode);
+                s.setShowNewItemDialog(true);
               }}
               onOpenOcr={() => {
-                setInitialOcrFiles([]);
-                setShowOcrWizard(true);
+                s.setInitialOcrFiles([]);
+                s.setShowOcrWizard(true);
               }}
               onSelectSupplier={(id, nama) => {
-                handleSelectSupplierChange(id);
-                setSupplier(nama);
+                s.handleSelectSupplierChange(id);
+                s.setSupplier(nama);
               }}
-              onChangeTotalSupplier={setTotalSupplier}
-              onBack={() => navigateBackOrDashboard(router, '/dashboard')}
+              onChangeTotalSupplier={s.setTotalSupplier}
+              onBack={() => navigateBackOrDashboard(s.router, '/dashboard')}
             />
 
-            {editId && activeEditTransfers.length > 0 && (
-              <ActiveEditTransfersNotice count={activeEditTransfers.length} />
+            {s.editId && s.activeEditTransfers.length > 0 && (
+              <ActiveEditTransfersNotice count={s.activeEditTransfers.length} />
             )}
 
             <PurchasingBulkActionBar
-              selectedCount={selectedLineIds.size}
-              canViewHpp={canViewHpp}
-              onApplyDiscount={handleBulkApplyDiscount}
-              onResetDiscount={handleBulkResetDiscount}
-              onRemoveSelected={handleRequestBulkRemove}
-              onClearSelection={clearSelection}
+              selectedCount={s.selectedLineIds.size}
+              canViewHpp={s.canViewHpp}
+              onApplyDiscount={s.handleBulkApplyDiscount}
+              onResetDiscount={s.handleBulkResetDiscount}
+              onRemoveSelected={s.handleRequestBulkRemove}
+              onClearSelection={s.clearSelection}
             />
 
             {/* Main Table Area */}
             <PurchasingCartDropZone
-              isCsvDragging={isCsvDragging}
-              canViewHpp={canViewHpp}
-              onDragEnter={handleTableDragEnter}
-              onDragOver={handleTableDragOver}
-              onDragLeave={handleTableDragLeave}
-              onDrop={handleTableDrop}
+              isCsvDragging={s.isCsvDragging}
+              canViewHpp={s.canViewHpp}
+              onDragEnter={s.handleTableDragEnter}
+              onDragOver={s.handleTableDragOver}
+              onDragLeave={s.handleTableDragLeave}
+              onDrop={s.handleTableDrop}
             >
               <ItemCart
-                items={items}
-                selectedIndex={selectedIndex}
-                editMode={editMode}
-                editValue={editValue}
-                setSelectedIndex={setSelectedIndex}
-                setEditMode={setEditMode}
-                setEditValue={setEditValue}
-                handleEditSubmit={handleEditSubmit}
-                handleEditKeyDown={handleEditKeyDown}
-                onUpdateDiskon={updateDiskon}
-                selectedLineIds={selectedLineIds}
-                onToggleSelectRow={handleToggleSelectRow}
-                onToggleSelectAll={handleToggleSelectAll}
-                removeItem={requestRemoveItem}
-                canViewHpp={canViewHpp}
-                onCsvFileSelected={canViewHpp ? handleOpenCsvFile : undefined}
+                items={s.items}
+                selectedIndex={s.selectedIndex}
+                editMode={s.editMode}
+                editValue={s.editValue}
+                setSelectedIndex={s.setSelectedIndex}
+                setEditMode={s.setEditMode}
+                setEditValue={s.setEditValue}
+                handleEditSubmit={s.handleEditSubmit}
+                handleEditKeyDown={s.handleEditKeyDown}
+                onUpdateDiskon={s.updateDiskon}
+                selectedLineIds={s.selectedLineIds}
+                onToggleSelectRow={s.handleToggleSelectRow}
+                onToggleSelectAll={s.handleToggleSelectAll}
+                removeItem={s.requestRemoveItem}
+                canViewHpp={s.canViewHpp}
+                onCsvFileSelected={s.canViewHpp ? s.handleOpenCsvFile : undefined}
                 onOcrClick={
-                  canViewHpp
+                  s.canViewHpp
                     ? () => {
-                        setInitialOcrFiles([]);
-                        setShowOcrWizard(true);
+                        s.setInitialOcrFiles([]);
+                        s.setShowOcrWizard(true);
                       }
                     : undefined
                 }
@@ -905,163 +941,163 @@ function PembelianPageContent() {
             </PurchasingCartDropZone>
 
             <CheckoutPanel
-              totalSebelumDiskon={totalBruto}
-              totalDiskonItem={totalDiskonItem}
-              subtotalSebelumDiskon={subtotalSebelumDiskon}
-              diskonGlobalMode={diskonGlobalMode}
-              diskonGlobalValue={diskonGlobalValue}
-              diskonGlobalNominal={diskonGlobalNominal}
-              onChangeDiskonGlobal={setDiskonGlobal}
-              totalSistem={totalSistem}
-              totalSupplier={totalSupplier}
-              selisih={selisih}
-              isValid={isValid}
-              setShowResetConfirm={setShowResetConfirm}
-              handleSimpan={handleRequestSimpan}
-              submitting={submitting}
-              itemsCount={items.length}
-              itemsNaikCount={itemsNaikCount}
-              itemsTurunCount={itemsTurunCount}
-              editId={editId || editIdParam}
-              isBottomSheetOpen={isBottomSheetOpen}
-              setIsBottomSheetOpen={setIsBottomSheetOpen}
-              tanggal={tanggal}
-              setTanggal={handleChangeTanggal}
-              nomorNota={nomorNota}
-              setNomorNota={setNomorNota}
-              selectedSupplierId={selectedSupplierId}
-              setSelectedSupplierId={handleSelectSupplierChange}
-              setSupplierName={setSupplier}
-              supplierList={selectableSuppliers}
-              setTotalSupplier={setTotalSupplier}
-              canViewHpp={canViewHpp}
-              selectedGudangNama={selectedGudangNama}
-              availableReturnCredits={availableReturnCredits}
-              selectedReturnIds={selectedReturnIds}
-              onToggleReturnId={handleToggleReturnId}
-              onSelectAllReturns={handleSelectAllReturns}
-              onClearReturns={handleClearReturns}
-              returnAllocationSummary={returnAllocationSummary}
+              totalSebelumDiskon={s.totalBruto}
+              totalDiskonItem={s.totalDiskonItem}
+              subtotalSebelumDiskon={s.subtotalSebelumDiskon}
+              diskonGlobalMode={s.diskonGlobalMode}
+              diskonGlobalValue={s.diskonGlobalValue}
+              diskonGlobalNominal={s.diskonGlobalNominal}
+              onChangeDiskonGlobal={s.setDiskonGlobal}
+              totalSistem={s.totalSistem}
+              totalSupplier={s.totalSupplier}
+              selisih={s.selisih}
+              isValid={s.isValid}
+              setShowResetConfirm={s.setShowResetConfirm}
+              handleSimpan={s.handleRequestSimpan}
+              submitting={s.submitting}
+              itemsCount={s.items.length}
+              itemsNaikCount={s.itemsNaikCount}
+              itemsTurunCount={s.itemsTurunCount}
+              editId={s.editId || s.editIdParam}
+              isBottomSheetOpen={s.isBottomSheetOpen}
+              setIsBottomSheetOpen={s.setIsBottomSheetOpen}
+              tanggal={s.tanggal}
+              setTanggal={s.handleChangeTanggal}
+              nomorNota={s.nomorNota}
+              setNomorNota={s.setNomorNota}
+              selectedSupplierId={s.selectedSupplierId}
+              setSelectedSupplierId={s.handleSelectSupplierChange}
+              setSupplierName={s.setSupplier}
+              supplierList={s.selectableSuppliers}
+              setTotalSupplier={s.setTotalSupplier}
+              canViewHpp={s.canViewHpp}
+              selectedGudangNama={s.selectedGudangNama}
+              availableReturnCredits={s.availableReturnCredits}
+              selectedReturnIds={s.selectedReturnIds}
+              onToggleReturnId={s.handleToggleReturnId}
+              onSelectAllReturns={s.handleSelectAllReturns}
+              onClearReturns={s.handleClearReturns}
+              returnAllocationSummary={s.returnAllocationSummary}
             />
           </div>
 
           <NewItemDialog
-            open={showNewItemDialog}
-            initialBarcode={newItemBarcode}
-            initialName={newItemName}
+            open={s.showNewItemDialog}
+            initialBarcode={s.newItemBarcode}
+            initialName={s.newItemName}
             onClose={() => {
-              setShowNewItemDialog(false);
-              focusInput();
+              s.setShowNewItemDialog(false);
+              s.focusInput();
             }}
-            onSubmit={handleCreateNewItem}
+            onSubmit={s.handleCreateNewItem}
           />
 
           <PurchaseImportWizards
-            showImportWizard={showImportWizard}
-            initialImportFile={initialImportFile}
-            showOcrWizard={showOcrWizard}
-            initialOcrFiles={initialOcrFiles}
-            isRevisionMode={isRevisionMode}
-            tanggal={tanggal}
-            nomorNota={nomorNota}
-            selectedSupplierId={selectedSupplierId}
-            diskonGlobalMode={diskonGlobalMode}
-            diskonGlobalValue={diskonGlobalValue}
-            totalSupplier={totalSupplier || 0}
-            selectableSuppliers={selectableSuppliers}
-            addItem={addItem}
-            setTanggal={setTanggal}
-            setNomorNota={setNomorNota}
-            handleSelectSupplierChange={handleSelectSupplierChange}
-            setSupplier={setSupplier}
-            setDiskonGlobal={setDiskonGlobal}
-            setTotalSupplier={setTotalSupplier}
+            showImportWizard={s.showImportWizard}
+            initialImportFile={s.initialImportFile}
+            showOcrWizard={s.showOcrWizard}
+            initialOcrFiles={s.initialOcrFiles}
+            isRevisionMode={s.isRevisionMode}
+            tanggal={s.tanggal}
+            nomorNota={s.nomorNota}
+            selectedSupplierId={s.selectedSupplierId}
+            diskonGlobalMode={s.diskonGlobalMode}
+            diskonGlobalValue={s.diskonGlobalValue}
+            totalSupplier={s.totalSupplier || 0}
+            selectableSuppliers={s.selectableSuppliers}
+            addItem={s.addItem}
+            setTanggal={s.setTanggal}
+            setNomorNota={s.setNomorNota}
+            handleSelectSupplierChange={s.handleSelectSupplierChange}
+            setSupplier={s.setSupplier}
+            setDiskonGlobal={s.setDiskonGlobal}
+            setTotalSupplier={s.setTotalSupplier}
             onCloseCsv={() => {
-              setShowImportWizard(false);
-              setInitialImportFile(null);
-              focusInput();
+              s.setShowImportWizard(false);
+              s.setInitialImportFile(null);
+              s.focusInput();
             }}
             onCloseOcr={() => {
-              setShowOcrWizard(false);
-              setInitialOcrFiles([]);
-              focusInput();
+              s.setShowOcrWizard(false);
+              s.setInitialOcrFiles([]);
+              s.focusInput();
             }}
           />
 
           {/* Modal Konfirmasi Simpan Pembelian (F9 / Klik Simpan) */}
           <SavePurchaseConfirmModal
-            isOpen={showSaveConfirmDialog}
-            onClose={() => setShowSaveConfirmDialog(false)}
-            editId={editId}
-            selectedGudangNama={selectedGudangNama}
-            supplier={supplier}
-            nomorNota={nomorNota}
-            tanggal={tanggal}
-            items={items}
-            canViewHpp={canViewHpp}
-            totalBruto={totalBruto}
-            totalDiskonItem={totalDiskonItem}
-            diskonGlobalNominal={diskonGlobalNominal}
-            diskonGlobalMode={diskonGlobalMode}
-            diskonGlobalValue={diskonGlobalValue}
-            subtotalSebelumDiskon={subtotalSebelumDiskon}
-            totalSistem={totalSistem}
-            totalPotonganRetur={totalPotonganRetur}
-            returnAllocationsCount={returnAllocationsPayload.length}
-            totalBayarSistem={totalBayarSistem}
-            itemsNaikCount={itemsNaikCount}
-            totalSupplier={totalSupplier}
-            selisih={selisih}
-            submitting={submitting}
-            onConfirm={handleConfirmSimpan}
+            isOpen={s.showSaveConfirmDialog}
+            onClose={() => s.setShowSaveConfirmDialog(false)}
+            editId={s.editId}
+            selectedGudangNama={s.selectedGudangNama}
+            supplier={s.supplier}
+            nomorNota={s.nomorNota}
+            tanggal={s.tanggal}
+            items={s.items}
+            canViewHpp={s.canViewHpp}
+            totalBruto={s.totalBruto}
+            totalDiskonItem={s.totalDiskonItem}
+            diskonGlobalNominal={s.diskonGlobalNominal}
+            diskonGlobalMode={s.diskonGlobalMode}
+            diskonGlobalValue={s.diskonGlobalValue}
+            subtotalSebelumDiskon={s.subtotalSebelumDiskon}
+            totalSistem={s.totalSistem}
+            totalPotonganRetur={s.totalPotonganRetur}
+            returnAllocationsCount={s.returnAllocationsPayload.length}
+            totalBayarSistem={s.totalBayarSistem}
+            itemsNaikCount={s.itemsNaikCount}
+            totalSupplier={s.totalSupplier}
+            selisih={s.selisih}
+            submitting={s.submitting}
+            onConfirm={s.handleConfirmSimpan}
           />
 
           <PurchaseSuccessModal
-            isOpen={showSuccessDialog}
-            onClose={() => setShowSuccessDialog(false)}
+            isOpen={s.showSuccessDialog}
+            onClose={() => s.setShowSuccessDialog(false)}
             gudangNama={
-              gudangList.find((g) => g.id === lastSavedPurchase?.gudangId)?.nama ||
-              selectedGudangNama
+              s.gudangList.find((g) => g.id === s.lastSavedPurchase?.gudangId)?.nama ||
+              s.selectedGudangNama
             }
-            canTransferLastPurchase={canTransferLastPurchase}
-            preparingTransfer={preparingTransfer}
-            onTransfer={handleClickTransferAfterPurchase}
+            canTransferLastPurchase={s.canTransferLastPurchase}
+            preparingTransfer={s.preparingTransfer}
+            onTransfer={s.handleClickTransferAfterPurchase}
             onPrintLabels={() => {
-              queueBulkPrintLabels(lastPurchaseItems, resetBulkPrint, addBulkPrintItem);
-              router.push('/bulk-print');
+              queueBulkPrintLabels(s.lastPurchaseItems, s.resetBulkPrint, s.addBulkPrintItem);
+              s.router.push('/bulk-print');
             }}
           />
 
           <PurchaseConfirmDialogs
-            showTransferOverwriteConfirm={showTransferOverwriteConfirm}
+            showTransferOverwriteConfirm={s.showTransferOverwriteConfirm}
             transferCartCount={useTransferStore.getState().items.length}
-            preparingTransfer={preparingTransfer}
-            onConfirmTransferOverwrite={() => void executeTransferFromLastPurchase()}
-            onCancelTransferOverwrite={() => setShowTransferOverwriteConfirm(false)}
-            showResetConfirm={showResetConfirm}
+            preparingTransfer={s.preparingTransfer}
+            onConfirmTransferOverwrite={() => void s.executeTransferFromLastPurchase()}
+            onCancelTransferOverwrite={() => s.setShowTransferOverwriteConfirm(false)}
+            showResetConfirm={s.showResetConfirm}
             onConfirmReset={() => {
-              reset();
-              clearSelection();
-              setSelectedReturnIds([]);
-              setTotalSupplier(0);
-              focusInput();
-              setShowResetConfirm(false);
-              setIsBottomSheetOpen(false);
+              s.reset();
+              s.clearSelection();
+              s.setSelectedReturnIds([]);
+              s.setTotalSupplier(0);
+              s.focusInput();
+              s.setShowResetConfirm(false);
+              s.setIsBottomSheetOpen(false);
             }}
-            onCancelReset={() => setShowResetConfirm(false)}
-            pendingRemoveItemName={pendingRemoveItem?.nama_barang ?? null}
-            onConfirmRemoveItem={handleConfirmRemoveItem}
-            onCancelRemoveItem={() => setPendingRemoveItem(null)}
-            showBulkRemoveConfirm={showBulkRemoveConfirm}
-            singleBulkRemoveItemName={singleBulkRemoveItem?.nama_barang ?? null}
-            selectedLineCount={selectedLineIds.size}
-            onConfirmBulkRemove={executeBulkRemove}
-            onCancelBulkRemove={() => setShowBulkRemoveConfirm(false)}
-            confirmDiscontinuedItemName={confirmDiscontinuedItem?.nama_barang ?? null}
-            onConfirmDiscontinued={handleConfirmDiscontinued}
+            onCancelReset={() => s.setShowResetConfirm(false)}
+            pendingRemoveItemName={s.pendingRemoveItem?.nama_barang ?? null}
+            onConfirmRemoveItem={s.handleConfirmRemoveItem}
+            onCancelRemoveItem={() => s.setPendingRemoveItem(null)}
+            showBulkRemoveConfirm={s.showBulkRemoveConfirm}
+            singleBulkRemoveItemName={s.singleBulkRemoveItem?.nama_barang ?? null}
+            selectedLineCount={s.selectedLineIds.size}
+            onConfirmBulkRemove={s.executeBulkRemove}
+            onCancelBulkRemove={() => s.setShowBulkRemoveConfirm(false)}
+            confirmDiscontinuedItemName={s.confirmDiscontinuedItem?.nama_barang ?? null}
+            onConfirmDiscontinued={s.handleConfirmDiscontinued}
             onCancelDiscontinued={() => {
-              setConfirmDiscontinuedItem(null);
-              focusInput();
+              s.setConfirmDiscontinuedItem(null);
+              s.focusInput();
             }}
           />
         </RoleGuard>

@@ -592,133 +592,20 @@ export default function InventoryPageClient() {
                 />
               </search>
 
-              {(selectedKategoris.length > 0 ||
-                excludeTerms.length > 0 ||
-                activeStatus !== 'all' ||
-                complimentaryFilter !== 'all' ||
-                lowStockOnly) && (
-                <div
-                  className="no-scrollbar animate-fade-in-up flex w-full items-center gap-2 overflow-x-auto py-1 whitespace-nowrap"
-                  style={{ animationDelay: '100ms' }}
-                >
-                  <div className="flex shrink-0 items-center gap-1 text-xs text-neutral-400">
-                    <IconFilter size={13} className="text-brand-500" aria-hidden="true" />
-                    <span className="hidden sm:inline">Filter aktif:</span>
-                  </div>
-
-                  {selectedKategoris.map((catName) =>
-                    effectiveCategoryMode === 'exclude' ? (
-                      <div
-                        key={`exclude-cat-${catName}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose-200 bg-accent-rose-50 px-3 py-1 text-xs font-medium text-accent-rose-700 dark:border-accent-rose-800/70 dark:bg-accent-rose-950/50 dark:text-accent-rose-300"
-                      >
-                        <IconBan size={13} stroke={2} aria-hidden="true" />
-                        <span>Kecuali: {catName}</span>
-                        <button
-                          type="button"
-                          aria-label={`Hapus pengecualian kategori ${catName}`}
-                          onClick={() => handleRemoveCategoryChip(catName)}
-                          className="text-accent-rose-500 transition-colors hover:text-accent-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 rounded-full dark:hover:text-accent-rose-200"
-                        >
-                          <IconX size={14} aria-hidden="true" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div
-                        key={`include-cat-${catName}`}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
-                      >
-                        <span>{catName}</span>
-                        <button
-                          type="button"
-                          aria-label={`Hapus filter kategori ${catName}`}
-                          onClick={() => handleRemoveCategoryChip(catName)}
-                          className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
-                        >
-                          <IconX size={14} aria-hidden="true" />
-                        </button>
-                      </div>
-                    ),
-                  )}
-
-                  {excludeTerms.map((term) => (
-                    <div
-                      key={`exclude-term-${term}`}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose-200 bg-accent-rose-50 px-3 py-1 text-xs font-medium text-accent-rose-700 dark:border-accent-rose-800/70 dark:bg-accent-rose-950/50 dark:text-accent-rose-300"
-                    >
-                      <IconBan size={13} stroke={2} aria-hidden="true" />
-                      <span>Kecuali teks: &ldquo;{term}&rdquo;</span>
-                      <button
-                        type="button"
-                        aria-label={`Hapus pengecualian teks ${term}`}
-                        onClick={() => handleRemoveExcludeTermChip(term)}
-                        className="text-accent-rose-500 transition-colors hover:text-accent-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 rounded-full dark:hover:text-accent-rose-200"
-                      >
-                        <IconX size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-
-                  {activeStatus !== 'all' && (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                      <span>{activeStatus === 'active' ? 'Barang Aktif' : 'Discontinue'}</span>
-                      <button
-                        type="button"
-                        aria-label="Hapus filter status barang"
-                        onClick={() => setActiveStatus('all')}
-                        className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
-                      >
-                        <IconX size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-
-                  {lowStockOnly && (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                      <span>Low Stock</span>
-                      <button
-                        type="button"
-                        aria-label="Hapus filter low stock"
-                        onClick={() => setLowStockOnly(false)}
-                        className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
-                      >
-                        <IconX size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-
-                  {complimentaryFilter !== 'all' && (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                      <span>
-                        {complimentaryFilter === 'with' ? 'Punya Pelengkap' : 'Tanpa Pelengkap'}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Hapus filter item pelengkap"
-                        onClick={() => setComplimentaryFilter('all')}
-                        className="text-emerald-500 transition-colors hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-emerald-200"
-                      >
-                        <IconX size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-
-                  {selectedKategoris.length +
-                    excludeTerms.length +
-                    (activeStatus !== 'all' ? 1 : 0) +
-                    (complimentaryFilter !== 'all' ? 1 : 0) +
-                    (lowStockOnly ? 1 : 0) >
-                    1 && (
-                    <button
-                      type="button"
-                      onClick={resetAllFilters}
-                      className="ml-1 shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold text-accent-rose-600 transition-colors hover:bg-accent-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 dark:text-accent-rose-400 dark:hover:bg-accent-rose-950/40"
-                    >
-                      Reset semua
-                    </button>
-                  )}
-                </div>
-              )}
+              <InventoryActiveFilterChips
+                selectedKategoris={selectedKategoris}
+                effectiveCategoryMode={effectiveCategoryMode}
+                excludeTerms={excludeTerms}
+                activeStatus={activeStatus}
+                complimentaryFilter={complimentaryFilter}
+                lowStockOnly={lowStockOnly}
+                onRemoveCategory={handleRemoveCategoryChip}
+                onRemoveExcludeTerm={handleRemoveExcludeTermChip}
+                onClearActiveStatus={() => setActiveStatus('all')}
+                onClearLowStock={() => setLowStockOnly(false)}
+                onClearComplimentary={() => setComplimentaryFilter('all')}
+                onResetAll={resetAllFilters}
+              />
             </div>
           </div>
 
@@ -1016,6 +903,162 @@ function InventoryFilterPanel({
         </div>
       </div>
     </ResponsivePanel>
+  );
+}
+
+interface InventoryActiveFilterChipsProps {
+  selectedKategoris: string[];
+  effectiveCategoryMode: 'include' | 'exclude';
+  excludeTerms: string[];
+  activeStatus: 'all' | 'active' | 'discontinued';
+  complimentaryFilter: 'all' | 'with' | 'without';
+  lowStockOnly: boolean;
+  onRemoveCategory: (catName: string) => void;
+  onRemoveExcludeTerm: (term: string) => void;
+  onClearActiveStatus: () => void;
+  onClearLowStock: () => void;
+  onClearComplimentary: () => void;
+  onResetAll: () => void;
+}
+
+function InventoryActiveFilterChips({
+  selectedKategoris,
+  effectiveCategoryMode,
+  excludeTerms,
+  activeStatus,
+  complimentaryFilter,
+  lowStockOnly,
+  onRemoveCategory,
+  onRemoveExcludeTerm,
+  onClearActiveStatus,
+  onClearLowStock,
+  onClearComplimentary,
+  onResetAll,
+}: InventoryActiveFilterChipsProps) {
+  const activeCount =
+    selectedKategoris.length +
+    excludeTerms.length +
+    (activeStatus !== 'all' ? 1 : 0) +
+    (complimentaryFilter !== 'all' ? 1 : 0) +
+    (lowStockOnly ? 1 : 0);
+
+  if (activeCount === 0) return null;
+
+  return (
+    <div
+      className="no-scrollbar animate-fade-in-up flex w-full items-center gap-2 overflow-x-auto py-1 whitespace-nowrap"
+      style={{ animationDelay: '100ms' }}
+    >
+      <div className="flex shrink-0 items-center gap-1 text-xs text-neutral-400">
+        <IconFilter size={13} className="text-brand-500" aria-hidden="true" />
+        <span className="hidden sm:inline">Filter aktif:</span>
+      </div>
+
+      {selectedKategoris.map((catName) =>
+        effectiveCategoryMode === 'exclude' ? (
+          <div
+            key={`exclude-cat-${catName}`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose-200 bg-accent-rose-50 px-3 py-1 text-xs font-medium text-accent-rose-700 dark:border-accent-rose-800/70 dark:bg-accent-rose-950/50 dark:text-accent-rose-300"
+          >
+            <IconBan size={13} stroke={2} aria-hidden="true" />
+            <span>Kecuali: {catName}</span>
+            <button
+              type="button"
+              aria-label={`Hapus pengecualian kategori ${catName}`}
+              onClick={() => onRemoveCategory(catName)}
+              className="text-accent-rose-500 transition-colors hover:text-accent-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 rounded-full dark:hover:text-accent-rose-200"
+            >
+              <IconX size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div
+            key={`include-cat-${catName}`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+          >
+            <span>{catName}</span>
+            <button
+              type="button"
+              aria-label={`Hapus filter kategori ${catName}`}
+              onClick={() => onRemoveCategory(catName)}
+              className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
+            >
+              <IconX size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ),
+      )}
+
+      {excludeTerms.map((term) => (
+        <div
+          key={`exclude-term-${term}`}
+          className="inline-flex items-center gap-1.5 rounded-full border border-accent-rose-200 bg-accent-rose-50 px-3 py-1 text-xs font-medium text-accent-rose-700 dark:border-accent-rose-800/70 dark:bg-accent-rose-950/50 dark:text-accent-rose-300"
+        >
+          <IconBan size={13} stroke={2} aria-hidden="true" />
+          <span>Kecuali teks: &ldquo;{term}&rdquo;</span>
+          <button
+            type="button"
+            aria-label={`Hapus pengecualian teks ${term}`}
+            onClick={() => onRemoveExcludeTerm(term)}
+            className="text-accent-rose-500 transition-colors hover:text-accent-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 rounded-full dark:hover:text-accent-rose-200"
+          >
+            <IconX size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+
+      {activeStatus !== 'all' && (
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+          <span>{activeStatus === 'active' ? 'Barang Aktif' : 'Discontinue'}</span>
+          <button
+            type="button"
+            aria-label="Hapus filter status barang"
+            onClick={onClearActiveStatus}
+            className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
+          >
+            <IconX size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {lowStockOnly && (
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+          <span>Low Stock</span>
+          <button
+            type="button"
+            aria-label="Hapus filter low stock"
+            onClick={onClearLowStock}
+            className="text-neutral-400 transition-colors hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-neutral-200"
+          >
+            <IconX size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {complimentaryFilter !== 'all' && (
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+          <span>{complimentaryFilter === 'with' ? 'Punya Pelengkap' : 'Tanpa Pelengkap'}</span>
+          <button
+            type="button"
+            aria-label="Hapus filter item pelengkap"
+            onClick={onClearComplimentary}
+            className="text-emerald-500 transition-colors hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-full dark:hover:text-emerald-200"
+          >
+            <IconX size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {activeCount > 1 && (
+        <button
+          type="button"
+          onClick={onResetAll}
+          className="ml-1 shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold text-accent-rose-600 transition-colors hover:bg-accent-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-rose-500 dark:text-accent-rose-400 dark:hover:bg-accent-rose-950/40"
+        >
+          Reset semua
+        </button>
+      )}
+    </div>
   );
 }
 

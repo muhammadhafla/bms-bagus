@@ -84,7 +84,7 @@ import { useSuppliers } from '@/lib/hooks/useSuppliers';
 
 import { useTableNavigation } from '@/components/inventory/useTableNavigation';
 import { usePembelianShortcuts } from '@/components/purchasing/usePembelianShortcuts';
-import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
+import { SharedBarcodeSearch, type SharedBarcodeSearchRef } from '@/components/inventory/SharedBarcodeSearch';
 import { CheckoutPanel } from '@/components/purchasing/CheckoutPanel';
 import { PurchasingBulkActionBar } from '@/components/purchasing/PurchasingBulkActionBar';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
@@ -1061,121 +1061,39 @@ function PembelianPageContent() {
             )}
 
             {/* Header Section */}
-            <div className="mb-4 flex-shrink-0 lg:mb-6">
-              <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-center gap-3 pl-2 lg:gap-4 lg:pl-0">
-                  <button
-                    onClick={() => navigateBackOrDashboard(router, '/dashboard')}
-                    className="-ml-2 rounded-xl p-2 text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 lg:hidden dark:text-neutral-400 dark:hover:bg-neutral-800"
-                  >
-                    <IconArrowLeft className="h-6 w-6" />
-                  </button>
-                  <IconShoppingCart
-                    className="text-brand-500 hidden h-6 w-6 shrink-0 lg:block lg:h-8 lg:w-8"
-                    stroke={1.5}
-                  />
-                  <div>
-                    <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 lg:text-3xl dark:text-white">
-                      {editId ? 'Revisi Transaksi' : 'Transaksi Baru'}
-                    </h1>
-                    <p className="mt-0.5 hidden md:block text-xs font-medium text-neutral-500 lg:mt-2 lg:text-base dark:text-neutral-400">
-                      {editId
-                        ? 'Ubah detail barang, supplier, dan faktur untuk transaksi pembelian'
-                        : 'Catat pembelian barang dari supplier (barang masuk)'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="hidden items-end gap-3 lg:gap-4 xl:flex">
-                  <div className="min-w-[140px] flex-1">
-                    <DateInput
-                      value={tanggal}
-                      onChange={handleChangeTanggal}
-                      label={isRevisionMode ? 'Tanggal (Terkunci)' : 'Tanggal:'}
-                      title={
-                        isRevisionMode
-                          ? 'Tanggal nota tidak dapat diubah saat revisi'
-                          : undefined
-                      }
-                      disabled={isRevisionMode}
-                      inputSize="md"
-                    />
-                  </div>
-                  <div className="min-w-[140px] flex-1">
-                    <TextInput
-                      label="Nota:"
-                      value={nomorNota}
-                      onChange={(e) => setNomorNota(e.target.value)}
-                      placeholder="Nomor nota..."
-                      inputSize="md"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="relative z-10 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-                <div className="flex w-full flex-1 gap-2">
-                  <SharedBarcodeSearch
-                    ref={searchRef}
-                    onItemSelected={handleAddResolvedItem}
-                    allowCreateNew={true}
-                    initialQuery={initialSearchParam}
-                    onCreateNew={(barcode) => {
-                      const isLikelyBarcode = /^[A-Z0-9]{4,}$/i.test(barcode);
-                      setNewItemBarcode(isLikelyBarcode ? barcode : '');
-                      setNewItemName(isLikelyBarcode ? '' : barcode);
-                      setShowNewItemDialog(true);
-                    }}
-                    disabled={loading || submitting}
-                    trailingAction={
-                      canViewHpp
-                        ? {
-                            icon: <IconCamera size={18} />,
-                            label: 'Scan Nota (OCR)',
-                            onClick: () => {
-                              setInitialOcrFiles([]);
-                              setShowOcrWizard(true);
-                            },
-                          }
-                        : undefined
-                    }
-                  />
-                </div>
-
-                <div className="animate-fade-in-up hidden xl:block">
-                  <SelectInput
-                    label="Supplier"
-                    value={selectedSupplierId || ''}
-                    onChange={(id) => {
-                      const s = selectableSuppliers.find((x) => x.id === id);
-                      handleSelectSupplierChange(id || null);
-                      setSupplier(s ? s.nama : '');
-                    }}
-                    options={selectableSuppliers.map((s) => ({
-                      value: s.id,
-                      label: s.nama + (s.kontak ? ` (${s.kontak})` : ''),
-                    }))}
-                    placeholder="-- Pilih Supplier --"
-                    className="min-w-[18rem]"
-                  />
-                </div>
-
-                {canViewHpp && (
-                  <div className="hidden min-w-[18rem] flex-col gap-2 xl:flex">
-                    <label className="text-sm font-semibold text-neutral-600 dark:text-neutral-300">
-                      Total Tagihan:
-                    </label>
-                    <PriceInput
-                      value={totalSupplier || 0}
-                      onChange={setTotalSupplier}
-                      className="focus:border-brand-500 focus:shadow-brand w-full rounded-xl border border-white/40 bg-white/50 px-4 py-3 shadow-sm backdrop-blur-md transition-all focus:outline-none dark:border-white/10 dark:bg-neutral-900/50"
-                      placeholder="0"
-                      min={0}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
+            <PurchasingHeaderSection
+              editId={editId}
+              isRevisionMode={isRevisionMode}
+              tanggal={tanggal}
+              nomorNota={nomorNota}
+              onChangeTanggal={handleChangeTanggal}
+              onChangeNomorNota={setNomorNota}
+              searchRef={searchRef}
+              initialSearchParam={initialSearchParam}
+              loading={loading}
+              submitting={submitting}
+              canViewHpp={canViewHpp}
+              selectedSupplierId={selectedSupplierId}
+              selectableSuppliers={selectableSuppliers}
+              totalSupplier={totalSupplier}
+              onItemSelected={handleAddResolvedItem}
+              onCreateNew={(barcode) => {
+                const isLikelyBarcode = /^[A-Z0-9]{4,}$/i.test(barcode);
+                setNewItemBarcode(isLikelyBarcode ? barcode : '');
+                setNewItemName(isLikelyBarcode ? '' : barcode);
+                setShowNewItemDialog(true);
+              }}
+              onOpenOcr={() => {
+                setInitialOcrFiles([]);
+                setShowOcrWizard(true);
+              }}
+              onSelectSupplier={(id, nama) => {
+                handleSelectSupplierChange(id);
+                setSupplier(nama);
+              }}
+              onChangeTotalSupplier={setTotalSupplier}
+              onBack={() => navigateBackOrDashboard(router, '/dashboard')}
+            />
 
             {editId && activeEditTransfers.length > 0 && (
               <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
@@ -1197,31 +1115,14 @@ function PembelianPageContent() {
             />
 
             {/* Main Table Area */}
-            <div
+            <PurchasingCartDropZone
+              isCsvDragging={isCsvDragging}
+              canViewHpp={canViewHpp}
               onDragEnter={handleTableDragEnter}
               onDragOver={handleTableDragOver}
               onDragLeave={handleTableDragLeave}
               onDrop={handleTableDrop}
-              className={`relative shadow-elevated mb-6 flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-3xl border bg-white/70 backdrop-blur-xl transition-colors lg:min-h-0 dark:bg-neutral-900/60 ${
-                isCsvDragging
-                  ? 'border-2 border-dashed border-brand-500'
-                  : 'border-white/40 dark:border-white/10'
-              }`}
             >
-              {isCsvDragging && canViewHpp && (
-                <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-3xl bg-brand-50/90 px-6 text-center backdrop-blur-sm dark:bg-brand-950/85">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-white text-brand-600 shadow-sm dark:bg-neutral-900 dark:text-brand-400">
-                    <IconFileImport size={30} stroke={1.75} />
-                  </div>
-                  <p className="text-lg font-bold text-brand-800 dark:text-brand-200">
-                    Lepaskan file CSV atau foto nota
-                  </p>
-                  <p className="max-w-sm text-sm text-brand-700/80 dark:text-brand-300/80">
-                    1 file CSV membuka impor kolom; 1–{OCR_MAX_IMAGES} foto (JPG/PNG/WebP/HEIC) membuka
-                    Scan Nota (OCR).
-                  </p>
-                </div>
-              )}
               <ItemCart
                 items={items}
                 selectedIndex={selectedIndex}
@@ -1248,7 +1149,7 @@ function PembelianPageContent() {
                     : undefined
                 }
               />
-            </div>
+            </PurchasingCartDropZone>
 
             <CheckoutPanel
               totalSebelumDiskon={totalBruto}
@@ -1980,5 +1881,204 @@ function PurchaseConfirmDialogs({
         onCancel={onCancelDiscontinued}
       />
     </>
+  );
+}
+
+interface PurchasingHeaderSectionProps {
+  editId: string | null;
+  isRevisionMode: boolean;
+  tanggal: string;
+  nomorNota: string;
+  onChangeTanggal: (val: string) => void;
+  onChangeNomorNota: (val: string) => void;
+  searchRef: React.RefObject<SharedBarcodeSearchRef | null>;
+  initialSearchParam?: string;
+  loading: boolean;
+  submitting: boolean;
+  canViewHpp: boolean;
+  selectedSupplierId: string | null;
+  selectableSuppliers: Array<{ id: string; nama: string; kontak?: string | null }>;
+  totalSupplier: number;
+  onItemSelected: (item: import('@/types/inventory').InventoryItem & { barcode?: string }) => void;
+  onCreateNew: (barcode: string) => void;
+  onOpenOcr: () => void;
+  onSelectSupplier: (id: string | null, nama: string) => void;
+  onChangeTotalSupplier: (val: number) => void;
+  onBack: () => void;
+}
+
+function PurchasingHeaderSection({
+  editId,
+  isRevisionMode,
+  tanggal,
+  nomorNota,
+  onChangeTanggal,
+  onChangeNomorNota,
+  searchRef,
+  initialSearchParam,
+  loading,
+  submitting,
+  canViewHpp,
+  selectedSupplierId,
+  selectableSuppliers,
+  totalSupplier,
+  onItemSelected,
+  onCreateNew,
+  onOpenOcr,
+  onSelectSupplier,
+  onChangeTotalSupplier,
+  onBack,
+}: PurchasingHeaderSectionProps) {
+  return (
+    <div className="mb-4 flex-shrink-0 lg:mb-6">
+      <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-3 pl-2 lg:gap-4 lg:pl-0">
+          <button
+            onClick={onBack}
+            className="-ml-2 rounded-xl p-2 text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 lg:hidden dark:text-neutral-400 dark:hover:bg-neutral-800"
+          >
+            <IconArrowLeft className="h-6 w-6" />
+          </button>
+          <IconShoppingCart
+            className="text-brand-500 hidden h-6 w-6 shrink-0 lg:block lg:h-8 lg:w-8"
+            stroke={1.5}
+          />
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-neutral-900 lg:text-3xl dark:text-white">
+              {editId ? 'Revisi Transaksi' : 'Transaksi Baru'}
+            </h1>
+            <p className="mt-0.5 hidden md:block text-xs font-medium text-neutral-500 lg:mt-2 lg:text-base dark:text-neutral-400">
+              {editId
+                ? 'Ubah detail barang, supplier, dan faktur untuk transaksi pembelian'
+                : 'Catat pembelian barang dari supplier (barang masuk)'}
+            </p>
+          </div>
+        </div>
+
+        <div className="hidden items-end gap-3 lg:gap-4 xl:flex">
+          <div className="min-w-[140px] flex-1">
+            <DateInput
+              value={tanggal}
+              onChange={onChangeTanggal}
+              label={isRevisionMode ? 'Tanggal (Terkunci)' : 'Tanggal:'}
+              title={isRevisionMode ? 'Tanggal nota tidak dapat diubah saat revisi' : undefined}
+              disabled={isRevisionMode}
+              inputSize="md"
+            />
+          </div>
+          <div className="min-w-[140px] flex-1">
+            <TextInput
+              label="Nota:"
+              value={nomorNota}
+              onChange={(e) => onChangeNomorNota(e.target.value)}
+              placeholder="Nomor nota..."
+              inputSize="md"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="relative z-10 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <div className="flex w-full flex-1 gap-2">
+          <SharedBarcodeSearch
+            ref={searchRef}
+            onItemSelected={onItemSelected}
+            allowCreateNew={true}
+            initialQuery={initialSearchParam}
+            onCreateNew={onCreateNew}
+            disabled={loading || submitting}
+            trailingAction={
+              canViewHpp
+                ? {
+                    icon: <IconCamera size={18} />,
+                    label: 'Scan Nota (OCR)',
+                    onClick: onOpenOcr,
+                  }
+                : undefined
+            }
+          />
+        </div>
+
+        <div className="animate-fade-in-up hidden xl:block">
+          <SelectInput
+            label="Supplier"
+            value={selectedSupplierId || ''}
+            onChange={(id) => {
+              const s = selectableSuppliers.find((x) => x.id === id);
+              onSelectSupplier(id || null, s ? s.nama : '');
+            }}
+            options={selectableSuppliers.map((s) => ({
+              value: s.id,
+              label: s.nama + (s.kontak ? ` (${s.kontak})` : ''),
+            }))}
+            placeholder="-- Pilih Supplier --"
+            className="min-w-[18rem]"
+          />
+        </div>
+
+        {canViewHpp && (
+          <div className="hidden min-w-[18rem] flex-col gap-2 xl:flex">
+            <label className="text-sm font-semibold text-neutral-600 dark:text-neutral-300">
+              Total Tagihan:
+            </label>
+            <PriceInput
+              value={totalSupplier || 0}
+              onChange={onChangeTotalSupplier}
+              className="focus:border-brand-500 focus:shadow-brand w-full rounded-xl border border-white/40 bg-white/50 px-4 py-3 shadow-sm backdrop-blur-md transition-all focus:outline-none dark:border-white/10 dark:bg-neutral-900/50"
+              placeholder="0"
+              min={0}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PurchasingCartDropZone({
+  isCsvDragging,
+  canViewHpp,
+  onDragEnter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  children,
+}: {
+  isCsvDragging: boolean;
+  canViewHpp: boolean;
+  onDragEnter: React.DragEventHandler<HTMLDivElement>;
+  onDragOver: React.DragEventHandler<HTMLDivElement>;
+  onDragLeave: React.DragEventHandler<HTMLDivElement>;
+  onDrop: React.DragEventHandler<HTMLDivElement>;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={`relative shadow-elevated mb-6 flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-3xl border bg-white/70 backdrop-blur-xl transition-colors lg:min-h-0 dark:bg-neutral-900/60 ${
+        isCsvDragging
+          ? 'border-2 border-dashed border-brand-500'
+          : 'border-white/40 dark:border-white/10'
+      }`}
+    >
+      {isCsvDragging && canViewHpp && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-3xl bg-brand-50/90 px-6 text-center backdrop-blur-sm dark:bg-brand-950/85">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-white text-brand-600 shadow-sm dark:bg-neutral-900 dark:text-brand-400">
+            <IconFileImport size={30} stroke={1.75} />
+          </div>
+          <p className="text-lg font-bold text-brand-800 dark:text-brand-200">
+            Lepaskan file CSV atau foto nota
+          </p>
+          <p className="max-w-sm text-sm text-brand-700/80 dark:text-brand-300/80">
+            1 file CSV membuka impor kolom; 1–{OCR_MAX_IMAGES} foto (JPG/PNG/WebP/HEIC) membuka Scan
+            Nota (OCR).
+          </p>
+        </div>
+      )}
+      {children}
+    </div>
   );
 }

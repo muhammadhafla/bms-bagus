@@ -1671,26 +1671,7 @@ export default function ImportOCRWizard({
   );
 
   const errorBanner = (
-    <>
-      {error && viewState !== 'review' && (
-        <div
-          role="alert"
-          className="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 sm:mx-5 sm:text-sm dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
-        >
-          <IconAlertCircle size={18} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-      {error && viewState === 'review' && rows.length > 0 && (
-        <div
-          role="alert"
-          className="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 sm:mx-5 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300"
-        >
-          <IconAlertCircle size={16} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-    </>
+    <OcrWizardErrorBanner error={error} viewState={viewState} hasRows={rows.length > 0} />
   );
 
   const bodyContent = (
@@ -1844,90 +1825,39 @@ export default function ImportOCRWizard({
 
   if (useVaulDrawer) {
     return (
-      <Drawer.Root
+      <OcrVaulDrawerShell
         open={open}
         dismissible={!isScanning && !isSubmitting && rows.length === 0}
-        repositionInputs={false}
-        onOpenChange={(next) => {
-          if (!next) handleRequestClose();
-        }}
-      >
-        <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-[100] bg-neutral-900/65 backdrop-blur-sm" />
-          <Drawer.Content
-            ref={modalRef}
-            data-ocr-root-drawer="true"
-            style={
-              isMobileKeyboardOpen
-                ? {
-                    bottom: `${keyboardInset}px`,
-                    maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
-                  }
-                : undefined
-            }
-            className="fixed right-0 bottom-0 left-0 z-[101] flex max-h-[90dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none dark:bg-neutral-900"
-          >
-            <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
-            <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900/70">
-              <Drawer.Title
-                id="ocr-wizard-title"
-                className="flex items-center gap-2.5 text-base font-bold text-neutral-900 dark:text-neutral-100"
-              >
-                {headerTitleContent}
-              </Drawer.Title>
-              {closeButton}
-            </div>
-            {confirmBanner}
-            {errorBanner}
-            {bodyContent}
-            {footerContent ?? (
-              <div className="h-[env(safe-area-inset-bottom)] shrink-0 bg-white dark:bg-neutral-900" />
-            )}
-          </Drawer.Content>
-        </Drawer.Portal>
-      </Drawer.Root>
+        modalRef={modalRef}
+        isMobileKeyboardOpen={isMobileKeyboardOpen}
+        keyboardInset={keyboardInset}
+        viewportHeight={viewportHeight}
+        onRequestClose={handleRequestClose}
+        headerTitleContent={headerTitleContent}
+        closeButton={closeButton}
+        confirmBanner={confirmBanner}
+        errorBanner={errorBanner}
+        bodyContent={bodyContent}
+        footerContent={footerContent}
+      />
     );
   }
 
   return (
-    <Portal>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ocr-wizard-title"
-        className="animate-fade-in fixed inset-0 z-[100] flex items-center justify-center bg-neutral-900/65 p-0 backdrop-blur-sm sm:p-4"
-      >
-        <div
-          ref={modalRef}
-          style={
-            isMobileKeyboardOpen && viewState === 'review'
-              ? { height: `${viewportHeight}px` }
-              : undefined
-          }
-          className={`flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-2xl transition-[max-width] duration-200 sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl sm:border sm:border-neutral-200 dark:bg-neutral-900 sm:dark:border-neutral-800 ${modalMaxWidth}`}
-        >
-          {/* Compact Header with safe-area-inset-top on mobile fullscreen */}
-          <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 bg-neutral-50/80 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 sm:px-5 sm:py-3.5 dark:border-neutral-800 dark:bg-neutral-900/70">
-            <h2
-              id="ocr-wizard-title"
-              className="flex items-center gap-2.5 text-base font-bold text-neutral-900 sm:text-lg dark:text-neutral-100"
-            >
-              {headerTitleContent}
-            </h2>
-            {closeButton}
-          </div>
-
-          {confirmBanner}
-          {errorBanner}
-          {bodyContent}
-          <div
-            ref={setMobileNavHost}
-            className={`shrink-0 lg:hidden ${isMobileKeyboardOpen ? 'hidden' : ''}`}
-          />
-          {!(isMobileKeyboardOpen && viewState === 'review') && footerContent}
-        </div>
-      </div>
-    </Portal>
+    <OcrPortalModalShell
+      modalRef={modalRef}
+      isMobileKeyboardOpen={isMobileKeyboardOpen}
+      viewState={viewState}
+      viewportHeight={viewportHeight}
+      modalMaxWidth={modalMaxWidth}
+      headerTitleContent={headerTitleContent}
+      closeButton={closeButton}
+      confirmBanner={confirmBanner}
+      errorBanner={errorBanner}
+      bodyContent={bodyContent}
+      footerContent={footerContent}
+      setMobileNavHost={setMobileNavHost}
+    />
   );
 }
 
@@ -2146,5 +2076,177 @@ function OcrWizardFooter({
         )}
       </div>
     </div>
+  );
+}
+
+function OcrWizardErrorBanner({
+  error,
+  viewState,
+  hasRows,
+}: {
+  error: string | null;
+  viewState: 'empty' | 'queued' | 'review';
+  hasRows: boolean;
+}) {
+  if (!error) return null;
+  if (viewState === 'review' && !hasRows) return null;
+  const isCompact = viewState === 'review';
+  return (
+    <div
+      role="alert"
+      className={`mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs text-rose-700 sm:mx-5 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300 ${
+        isCompact ? 'py-2' : 'py-2.5 sm:text-sm'
+      }`}
+    >
+      <IconAlertCircle size={isCompact ? 16 : 18} className="mt-0.5 shrink-0" />
+      <span>{error}</span>
+    </div>
+  );
+}
+
+interface OcrVaulDrawerShellProps {
+  open: boolean;
+  dismissible: boolean;
+  modalRef: React.RefObject<HTMLDivElement | null>;
+  isMobileKeyboardOpen: boolean;
+  keyboardInset: number;
+  viewportHeight: number;
+  onRequestClose: () => void;
+  headerTitleContent: React.ReactNode;
+  closeButton: React.ReactNode;
+  confirmBanner: React.ReactNode;
+  errorBanner: React.ReactNode;
+  bodyContent: React.ReactNode;
+  footerContent: React.ReactNode;
+}
+
+function OcrVaulDrawerShell({
+  open,
+  dismissible,
+  modalRef,
+  isMobileKeyboardOpen,
+  keyboardInset,
+  viewportHeight,
+  onRequestClose,
+  headerTitleContent,
+  closeButton,
+  confirmBanner,
+  errorBanner,
+  bodyContent,
+  footerContent,
+}: OcrVaulDrawerShellProps) {
+  return (
+    <Drawer.Root
+      open={open}
+      dismissible={dismissible}
+      repositionInputs={false}
+      onOpenChange={(next) => {
+        if (!next) onRequestClose();
+      }}
+    >
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-[100] bg-neutral-900/65 backdrop-blur-sm" />
+        <Drawer.Content
+          ref={modalRef}
+          data-ocr-root-drawer="true"
+          style={
+            isMobileKeyboardOpen
+              ? {
+                  bottom: `${keyboardInset}px`,
+                  maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
+                }
+              : undefined
+          }
+          className="fixed right-0 bottom-0 left-0 z-[101] flex max-h-[90dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none dark:bg-neutral-900"
+        >
+          <div className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
+          <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 bg-neutral-50/80 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900/70">
+            <Drawer.Title
+              id="ocr-wizard-title"
+              className="flex items-center gap-2.5 text-base font-bold text-neutral-900 dark:text-neutral-100"
+            >
+              {headerTitleContent}
+            </Drawer.Title>
+            {closeButton}
+          </div>
+          {confirmBanner}
+          {errorBanner}
+          {bodyContent}
+          {footerContent ?? (
+            <div className="h-[env(safe-area-inset-bottom)] shrink-0 bg-white dark:bg-neutral-900" />
+          )}
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
+
+interface OcrPortalModalShellProps {
+  modalRef: React.RefObject<HTMLDivElement | null>;
+  isMobileKeyboardOpen: boolean;
+  viewState: 'empty' | 'queued' | 'review';
+  viewportHeight: number;
+  modalMaxWidth: string;
+  headerTitleContent: React.ReactNode;
+  closeButton: React.ReactNode;
+  confirmBanner: React.ReactNode;
+  errorBanner: React.ReactNode;
+  bodyContent: React.ReactNode;
+  footerContent: React.ReactNode;
+  setMobileNavHost: (el: HTMLDivElement | null) => void;
+}
+
+function OcrPortalModalShell({
+  modalRef,
+  isMobileKeyboardOpen,
+  viewState,
+  viewportHeight,
+  modalMaxWidth,
+  headerTitleContent,
+  closeButton,
+  confirmBanner,
+  errorBanner,
+  bodyContent,
+  footerContent,
+  setMobileNavHost,
+}: OcrPortalModalShellProps) {
+  return (
+    <Portal>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ocr-wizard-title"
+        className="animate-fade-in fixed inset-0 z-[100] flex items-center justify-center bg-neutral-900/65 p-0 backdrop-blur-sm sm:p-4"
+      >
+        <div
+          ref={modalRef}
+          style={
+            isMobileKeyboardOpen && viewState === 'review'
+              ? { height: `${viewportHeight}px` }
+              : undefined
+          }
+          className={`flex h-[100dvh] w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-2xl transition-[max-width] duration-200 sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl sm:border sm:border-neutral-200 dark:bg-neutral-900 sm:dark:border-neutral-800 ${modalMaxWidth}`}
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-neutral-200 bg-neutral-50/80 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 sm:px-5 sm:py-3.5 dark:border-neutral-800 dark:bg-neutral-900/70">
+            <h2
+              id="ocr-wizard-title"
+              className="flex items-center gap-2.5 text-base font-bold text-neutral-900 sm:text-lg dark:text-neutral-100"
+            >
+              {headerTitleContent}
+            </h2>
+            {closeButton}
+          </div>
+
+          {confirmBanner}
+          {errorBanner}
+          {bodyContent}
+          <div
+            ref={setMobileNavHost}
+            className={`shrink-0 lg:hidden ${isMobileKeyboardOpen ? 'hidden' : ''}`}
+          />
+          {!(isMobileKeyboardOpen && viewState === 'review') && footerContent}
+        </div>
+      </div>
+    </Portal>
   );
 }

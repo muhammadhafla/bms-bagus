@@ -2,21 +2,26 @@
 
 import React from 'react';
 import {
+  IconArrowLeft,
+  IconArrowRight,
+  IconBuildingWarehouse,
   IconCheck,
   IconChevronDown,
   IconChevronUp,
+  IconClipboardCheck,
   IconDeviceFloppy,
   IconLoader2,
   IconMinus,
   IconPlus,
+  IconRefresh,
   IconSearch,
   IconSend,
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
-import type { StockOpnameItem, UncountedOpnameSummary } from '@/lib/api/stockOpname';
+import type { StockOpname, StockOpnameItem, UncountedOpnameSummary } from '@/lib/api/stockOpname';
 import SelectInput from '@/components/ui/SelectInput';
-import { Button, Modal } from '@/components/ui';
+import { Badge, Button, Modal } from '@/components/ui';
 import { RoleGuard } from '@/components/role';
 
 export type UIStockOpnameItem = Omit<StockOpnameItem, 'physical_stock'> & {
@@ -852,5 +857,357 @@ export function StockOpnameMobileSheet({
         )}
       </div>
     </Modal>
+  );
+}
+
+interface StockOpnameHeaderSectionProps {
+  opname: StockOpname | null;
+  statusBadgeVariant: Record<string, 'warning' | 'info' | 'success' | 'danger' | 'default'>;
+  statusLabels: Record<string, string>;
+  isDraft: boolean;
+  isPending: boolean;
+  autoSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
+  hasChanges: boolean;
+  refreshing: boolean;
+  saving: boolean;
+  processing: boolean;
+  submittingAction: 'save' | 'submit' | null;
+  saveProgress: { current: number; total: number };
+  onBack: () => void;
+  onRefresh: () => void;
+  onRequestDiscard: () => void;
+  onSaveChanges: () => void;
+  onSubmit: () => void;
+  onRequestReject: () => void;
+  onApprove: () => void;
+}
+
+export function StockOpnameHeaderSection({
+  opname,
+  statusBadgeVariant,
+  statusLabels,
+  isDraft,
+  isPending,
+  autoSaveStatus,
+  hasChanges,
+  refreshing,
+  saving,
+  processing,
+  submittingAction,
+  saveProgress,
+  onBack,
+  onRefresh,
+  onRequestDiscard,
+  onSaveChanges,
+  onSubmit,
+  onRequestReject,
+  onApprove,
+}: StockOpnameHeaderSectionProps) {
+  return (
+    <div className="animate-fade-in-up mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex items-center justify-between gap-2 lg:justify-start lg:gap-4">
+        <div className="flex min-w-0 items-center gap-2.5 lg:gap-4">
+          <button
+            type="button"
+            aria-label="Kembali ke Daftar Stock Opname"
+            onClick={onBack}
+            className="-ml-1.5 rounded-xl p-2 text-neutral-600 transition-all hover:bg-neutral-100 active:scale-95 lg:hidden dark:text-neutral-400 dark:hover:bg-neutral-800"
+          >
+            <IconArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="from-brand-600 to-brand-700 shadow-brand hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br lg:flex lg:h-12 lg:w-12">
+            <IconSearch className="h-5 w-5 text-white lg:h-6 lg:w-6" stroke={1.5} />
+          </div>
+          <div className="min-w-0">
+            <h1 className="line-clamp-1 text-lg font-extrabold tracking-tight text-neutral-900 sm:text-2xl lg:text-4xl dark:text-white">
+              Detail Stock Opname
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs lg:gap-2 lg:text-sm">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-0.5 font-semibold text-brand-700 lg:gap-1.5 lg:px-2.5 lg:py-1 dark:bg-brand-900/30 dark:text-brand-300">
+                <IconBuildingWarehouse className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
+                {opname?.gudang?.nama || 'Gudang Pusat'} ({opname?.gudang?.kode_gudang || 'GD-PST'})
+              </span>
+              {opname?.note && (
+                <span className="rounded-lg bg-neutral-100 px-2 py-0.5 font-medium text-neutral-600 lg:px-2.5 lg:py-1 dark:bg-neutral-800 dark:text-neutral-400">
+                  {opname.note}
+                </span>
+              )}
+              <Badge variant={statusBadgeVariant[opname?.status || 'draft']} size="sm">
+                {statusLabels[opname?.status || 'draft']}
+              </Badge>
+              {isDraft && autoSaveStatus === 'saving' && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                  <IconLoader2 size={12} className="animate-spin" />
+                  Menyimpan otomatis...
+                </span>
+              )}
+              {isDraft && autoSaveStatus === 'saved' && !hasChanges && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  <IconCheck size={12} />
+                  Tersimpan
+                </span>
+              )}
+              {isDraft && autoSaveStatus === 'error' && hasChanges && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  Tersimpan lokal
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing || saving || processing}
+          aria-label="Muat Ulang"
+          className="shrink-0 rounded-xl border border-neutral-200/80 bg-white/80 p-2 text-neutral-600 shadow-xs transition-all hover:bg-neutral-100 active:scale-95 disabled:opacity-50 lg:hidden dark:border-neutral-700/80 dark:bg-neutral-900/80 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        >
+          <IconRefresh size={18} className={refreshing ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      <div className="hidden items-center gap-2 lg:flex">
+        <Button variant="secondary" onClick={onBack}>
+          <IconArrowLeft size={20} />
+          <span>Kembali</span>
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={onRefresh}
+          disabled={refreshing || saving || processing}
+        >
+          <IconRefresh size={20} className={refreshing ? 'animate-spin' : ''} />
+          <span>{refreshing ? 'Memuat...' : 'Muat Ulang'}</span>
+        </Button>
+
+        {isDraft && (
+          <>
+            {hasChanges && (
+              <div className="group relative">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-bold text-neutral-600 group-hover:block sm:block dark:bg-neutral-700 dark:text-neutral-300"
+                >
+                  F6
+                </span>
+                <Button
+                  variant="secondary"
+                  onClick={onRequestDiscard}
+                  disabled={saving}
+                  aria-keyshortcuts="F6"
+                >
+                  <IconRefresh size={20} />
+                  <span>Batal</span>
+                </Button>
+              </div>
+            )}
+            {hasChanges && (
+              <div className="group relative">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-bold text-neutral-600 group-hover:block sm:block dark:bg-neutral-700 dark:text-neutral-300"
+                >
+                  F8
+                </span>
+                <Button onClick={onSaveChanges} disabled={saving} aria-keyshortcuts="F8">
+                  {submittingAction === 'save' ? (
+                    <IconLoader2 size={20} className="animate-spin" />
+                  ) : (
+                    <IconDeviceFloppy size={20} />
+                  )}
+                  <span>
+                    {submittingAction === 'save' && saveProgress.total > 0
+                      ? `Menyimpan (${saveProgress.current}/${saveProgress.total})...`
+                      : submittingAction === 'save'
+                        ? 'Menyimpan...'
+                        : 'Simpan'}
+                  </span>
+                </Button>
+              </div>
+            )}
+            <div className="group relative">
+              <span
+                aria-hidden="true"
+                className="bg-brand-200 dark:bg-brand-900 text-brand-700 dark:text-brand-300 pointer-events-none absolute -top-2 -right-1 z-10 hidden -translate-y-1/2 transform rounded px-1.5 py-0.5 text-[10px] font-bold group-hover:block sm:block"
+              >
+                F9
+              </span>
+              <Button
+                onClick={onSubmit}
+                disabled={saving}
+                className="shadow-brand"
+                aria-keyshortcuts="F9"
+              >
+                <IconSend size={20} />
+                <span>{submittingAction === 'submit' ? 'Mengirim...' : 'Submit'}</span>
+              </Button>
+            </div>
+          </>
+        )}
+        {isPending && (
+          <RoleGuard roles={['admin', 'kepala_cabang']}>
+            <Button variant="danger" onClick={onRequestReject} disabled={saving}>
+              <IconX size={20} />
+              <span>Tolak</span>
+            </Button>
+            <Button
+              variant="primary"
+              className="shadow-brand"
+              onClick={onApprove}
+              disabled={saving || processing}
+            >
+              {processing ? (
+                <IconLoader2 size={20} className="animate-spin" />
+              ) : (
+                <IconCheck size={20} />
+              )}
+              <span>{processing ? 'Memproses...' : 'Setujui'}</span>
+            </Button>
+          </RoleGuard>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface StockOpnameSummarySectionProps {
+  itemsCount: number;
+  positiveDiffTotal: number;
+  negativeDiffTotal: number;
+  coverageSummary: UncountedOpnameSummary | null;
+  isDraft: boolean;
+  isPending: boolean;
+  hasChanges: boolean;
+  autoSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
+  statusLabel: string;
+  onOpenUncounted: () => void;
+  onOpenMobileSheet: () => void;
+}
+
+export function StockOpnameSummarySection({
+  itemsCount,
+  positiveDiffTotal,
+  negativeDiffTotal,
+  coverageSummary,
+  isDraft,
+  isPending,
+  hasChanges,
+  autoSaveStatus,
+  statusLabel,
+  onOpenUncounted,
+  onOpenMobileSheet,
+}: StockOpnameSummarySectionProps) {
+  const mobileSubtitle =
+    isDraft && autoSaveStatus === 'saving'
+      ? 'Menyimpan otomatis...'
+      : isDraft && autoSaveStatus === 'error' && hasChanges
+        ? 'Tersimpan lokal (belum tersinkron)'
+        : isDraft && hasChanges
+          ? 'Perubahan belum disimpan'
+          : isDraft && autoSaveStatus === 'saved'
+            ? coverageSummary
+              ? `Tersimpan • ${coverageSummary.counted_count}/${coverageSummary.total_eligible} terhitung`
+              : 'Semua perubahan tersimpan'
+            : coverageSummary
+              ? `${coverageSummary.counted_count}/${coverageSummary.total_eligible} terhitung`
+              : statusLabel;
+
+  return (
+    <>
+      <div className="mb-6 hidden w-full gap-4 lg:grid lg:grid-cols-4">
+        <div className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
+          <div className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
+            Total Item
+          </div>
+          <div className="mt-1 text-2xl font-bold text-neutral-900 dark:text-white">
+            {itemsCount}
+          </div>
+        </div>
+        <div className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
+          <div className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+            Selisih Positif
+          </div>
+          <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+            +{positiveDiffTotal}
+          </div>
+        </div>
+        <div className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/60">
+          <div className="text-sm font-medium text-rose-600 dark:text-rose-400">
+            Selisih Negatif
+          </div>
+          <div className="mt-1 text-2xl font-bold text-rose-600 dark:text-rose-400">
+            {negativeDiffTotal}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenUncounted}
+          className="lg:shadow-elevated flex flex-col justify-center rounded-2xl border border-white/40 bg-white/70 p-4 text-left backdrop-blur-xl transition-colors hover:bg-white/90 dark:border-white/10 dark:bg-neutral-900/60"
+        >
+          <div className="text-sm font-medium text-amber-700 dark:text-amber-400">
+            Belum Diopname
+          </div>
+          <div className="mt-1 text-2xl font-bold text-amber-700 dark:text-amber-400">
+            {coverageSummary ? coverageSummary.uncounted_count : '-'}
+          </div>
+          {coverageSummary && (
+            <div className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+              {coverageSummary.counted_count}/{coverageSummary.total_eligible} terhitung
+            </div>
+          )}
+        </button>
+      </div>
+
+      <div className="fixed right-0 bottom-0 left-0 z-40 rounded-t-3xl border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] lg:hidden dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-[0_-10px_40px_rgba(0,0,0,0.3)]">
+        <button
+          type="button"
+          onClick={onOpenMobileSheet}
+          aria-label="Buka ringkasan dan aksi stock opname"
+          className="flex h-[4.5rem] w-full items-center justify-between rounded-t-3xl px-4 text-left transition-colors hover:bg-neutral-50 active:bg-neutral-100 dark:hover:bg-neutral-800/50 dark:active:bg-neutral-800"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="bg-brand-50 dark:bg-brand-900/30 relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+              <IconClipboardCheck className="text-brand-600 dark:text-brand-400" size={20} />
+              {isDraft && hasChanges && (
+                <span
+                  aria-label="Ada perubahan belum disimpan"
+                  className="bg-brand-500 absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-neutral-900"
+                />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="mb-0.5 truncate text-[11px] leading-tight font-medium text-neutral-500 dark:text-neutral-400">
+                {mobileSubtitle}
+              </p>
+              <div className="flex items-center gap-2">
+                <span className="text-base leading-tight font-black text-neutral-900 tabular-nums dark:text-white">
+                  {itemsCount} Barang
+                </span>
+                {(positiveDiffTotal > 0 || negativeDiffTotal < 0) && (
+                  <span className="flex items-center gap-1 text-xs font-bold tabular-nums">
+                    {positiveDiffTotal > 0 && (
+                      <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                        +{positiveDiffTotal}
+                      </span>
+                    )}
+                    {negativeDiffTotal < 0 && (
+                      <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400">
+                        {negativeDiffTotal}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="text-brand-600 dark:text-brand-400 flex shrink-0 items-center gap-1 pl-2 text-sm font-bold">
+            <span>{isDraft ? 'Proses' : isPending ? 'Tinjau' : 'Ringkasan'}</span>
+            <IconArrowRight size={18} />
+          </div>
+        </button>
+      </div>
+    </>
   );
 }

@@ -760,133 +760,42 @@ function EmployeeMutasiDetailContent({ userId }: { userId: string }) {
       </Modal>
 
       {/* Modal Cairkan Dana */}
-      <Modal
+      <CairkanDanaModal
         isOpen={isCairkanOpen}
         onClose={() => {
           setIsCairkanOpen(false);
           setCairkanKeterangan('Pencairan Gaji');
           setCairkanMetode('TRANSFER');
         }}
-        title="Pencairan Dana / Beri Kasbon"
-      >
-        <form onSubmit={handleCairkan} className="flex flex-col gap-4 mt-4">
-          <div className="rounded-xl bg-emerald-50 p-3 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 text-sm">
-            Gunakan fitur ini saat Anda memberikan dana (transfer/cash) ke karyawan. Transaksi ini akan memotong saldo karyawan (menjadi Kasbon jika saldo kurang).
-          </div>
-          
-          <PayoutMethodSelector
-            label="Metode Pencairan Dana:"
-            transferSubtitle="Kas kantor / transfer bank"
-            cashLabel="💵 Tunai Laci Kasir POS"
-            cashSubtitle="Potong kasir & bebas dobel"
-            extraCashNote="Saldo laci kasir terpilih akan otomatis terpotong di POS dan tidak akan tercatat dobel saat tutup shift."
-            metode={cairkanMetode}
-            onMetodeChange={setCairkanMetode}
-            gudangId={cairkanGudangId}
-            onGudangChange={(val) => {
-              setCairkanGudangId(val);
-              setCairkanShiftId('');
-            }}
-            gudangList={gudangList}
-            shiftId={cairkanShiftId}
-            onShiftChange={setCairkanShiftId}
-            shifts={cairkanShifts}
-          />
-
-          <TextInput
-            label="Nominal (Rp)"
-            value={cairkanNominal}
-            onChange={(e) => {
-              const num = e.target.value.replace(/\D/g, '');
-              setCairkanNominal(num ? Number(num).toLocaleString('id-ID') : '');
-            }}
-            placeholder="0"
-            required
-            className="text-lg font-bold"
-          />
-          
-          <TextInput
-            label="Keterangan"
-            value={cairkanKeterangan}
-            onChange={(e) => setCairkanKeterangan(e.target.value)}
-            required
-          />
-          
-          <div className="mt-4 flex justify-end gap-2">
-            <Button
-              variant="subtle"
-              size="sm"
-              type="button"
-              onClick={() => setIsCairkanOpen(false)}
-              className="whitespace-nowrap"
-            >
-              Batal
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              type="submit"
-              disabled={
-                cairkanMutation.isPending || (cairkanMetode === 'CASH_KASIR' && !cairkanShiftId)
-              }
-              className="whitespace-nowrap"
-            >
-              {cairkanMutation.isPending ? 'Mencatat...' : 'Catat Pencairan'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleCairkan}
+        metode={cairkanMetode}
+        onMetodeChange={setCairkanMetode}
+        gudangId={cairkanGudangId}
+        onGudangChange={(val) => {
+          setCairkanGudangId(val);
+          setCairkanShiftId('');
+        }}
+        gudangList={gudangList}
+        shiftId={cairkanShiftId}
+        onShiftChange={setCairkanShiftId}
+        shifts={cairkanShifts}
+        nominal={cairkanNominal}
+        onNominalChange={setCairkanNominal}
+        keterangan={cairkanKeterangan}
+        onKeteranganChange={setCairkanKeterangan}
+        isPending={cairkanMutation.isPending}
+      />
 
       {/* Modal Cetak Slip Gaji */}
-      <Modal
+      <SlipGajiPeriodeModal
         isOpen={isSlipOpen}
         onClose={() => setIsSlipOpen(false)}
-        title="Cetak Slip Gaji"
-        isBottomSheetOnMobile={true}
-      >
-        <div className="mt-2 flex flex-col gap-4">
-          <div className="rounded-xl bg-blue-50 dark:bg-blue-950/40 p-3 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 text-xs sm:text-sm flex items-start gap-2.5">
-            <IconFileText className="w-5 h-5 shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
-            <div>
-              <p className="font-semibold text-neutral-900 dark:text-white">Unduh Slip Gaji Karyawan</p>
-              <p className="text-neutral-600 dark:text-neutral-300 text-xs mt-0.5">
-                Pilih periode bulan untuk mengunduh slip gaji {profile?.nama ? <span className="font-semibold text-neutral-900 dark:text-white">{profile.nama}</span> : 'karyawan ini'}.
-              </p>
-            </div>
-          </div>
-          
-          <div className="flex flex-col gap-1.5">
-            <MonthPicker 
-              variant="inline" 
-              value={slipPeriode} 
-              onChange={setSlipPeriode} 
-            />
-          </div>
-          
-          <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
-            <Button
-              variant="subtle"
-              size="sm"
-              type="button"
-              onClick={() => setIsSlipOpen(false)}
-              className="whitespace-nowrap"
-            >
-              Batal
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              type="button"
-              onClick={handleDownloadSlip}
-              disabled={isDownloadingSlip}
-              leftIcon={<IconPrinter size={16} />}
-              className="whitespace-nowrap"
-            >
-              {isDownloadingSlip ? 'Memuat...' : 'Lihat Slip Gaji'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        profileNama={profile?.nama}
+        periode={slipPeriode}
+        onPeriodeChange={setSlipPeriode}
+        onDownload={handleDownloadSlip}
+        isDownloading={isDownloadingSlip}
+      />
 
       {/* Modal Kalender Mutasi */}
       <CalendarMutasiModal
@@ -1267,6 +1176,167 @@ function CalendarMutasiModal({
             )}
           </div>
         )}
+      </div>
+    </Modal>
+  );
+}
+
+interface CairkanDanaModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+  metode: 'TRANSFER' | 'CASH_KASIR';
+  onMetodeChange: (metode: 'TRANSFER' | 'CASH_KASIR') => void;
+  gudangId: string;
+  onGudangChange: (gudangId: string) => void;
+  gudangList: Array<{ id: string; nama: string; kode_gudang: string }>;
+  shiftId: string;
+  onShiftChange: (shiftId: string) => void;
+  shifts: Array<{ id: string; kasir_name: string; start_time: string }>;
+  nominal: string;
+  onNominalChange: (val: string) => void;
+  keterangan: string;
+  onKeteranganChange: (val: string) => void;
+  isPending: boolean;
+}
+
+function CairkanDanaModal({
+  isOpen,
+  onClose,
+  onSubmit,
+  metode,
+  onMetodeChange,
+  gudangId,
+  onGudangChange,
+  gudangList,
+  shiftId,
+  onShiftChange,
+  shifts,
+  nominal,
+  onNominalChange,
+  keterangan,
+  onKeteranganChange,
+  isPending,
+}: CairkanDanaModalProps) {
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Pencairan Dana / Beri Kasbon">
+      <form onSubmit={onSubmit} className="flex flex-col gap-4 mt-4">
+        <div className="rounded-xl bg-emerald-50 p-3 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 text-sm">
+          Gunakan fitur ini saat Anda memberikan dana (transfer/cash) ke karyawan. Transaksi ini akan memotong saldo karyawan (menjadi Kasbon jika saldo kurang).
+        </div>
+
+        <PayoutMethodSelector
+          label="Metode Pencairan Dana:"
+          transferSubtitle="Kas kantor / transfer bank"
+          cashLabel="💵 Tunai Laci Kasir POS"
+          cashSubtitle="Potong kasir & bebas dobel"
+          extraCashNote="Saldo laci kasir terpilih akan otomatis terpotong di POS dan tidak akan tercatat dobel saat tutup shift."
+          metode={metode}
+          onMetodeChange={onMetodeChange}
+          gudangId={gudangId}
+          onGudangChange={onGudangChange}
+          gudangList={gudangList}
+          shiftId={shiftId}
+          onShiftChange={onShiftChange}
+          shifts={shifts}
+        />
+
+        <TextInput
+          label="Nominal (Rp)"
+          value={nominal}
+          onChange={(e) => {
+            const num = e.target.value.replace(/\D/g, '');
+            onNominalChange(num ? Number(num).toLocaleString('id-ID') : '');
+          }}
+          placeholder="0"
+          required
+          className="text-lg font-bold"
+        />
+
+        <TextInput
+          label="Keterangan"
+          value={keterangan}
+          onChange={(e) => onKeteranganChange(e.target.value)}
+          required
+        />
+
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="subtle" size="sm" type="button" onClick={onClose} className="whitespace-nowrap">
+            Batal
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            type="submit"
+            disabled={isPending || (metode === 'CASH_KASIR' && !shiftId)}
+            className="whitespace-nowrap"
+          >
+            {isPending ? 'Mencatat...' : 'Catat Pencairan'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+interface SlipGajiPeriodeModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  profileNama?: string | null;
+  periode: string;
+  onPeriodeChange: (val: string) => void;
+  onDownload: () => void;
+  isDownloading: boolean;
+}
+
+function SlipGajiPeriodeModal({
+  isOpen,
+  onClose,
+  profileNama,
+  periode,
+  onPeriodeChange,
+  onDownload,
+  isDownloading,
+}: SlipGajiPeriodeModalProps) {
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Cetak Slip Gaji" isBottomSheetOnMobile={true}>
+      <div className="mt-2 flex flex-col gap-4">
+        <div className="rounded-xl bg-blue-50 dark:bg-blue-950/40 p-3 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 text-xs sm:text-sm flex items-start gap-2.5">
+          <IconFileText className="w-5 h-5 shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
+          <div>
+            <p className="font-semibold text-neutral-900 dark:text-white">Unduh Slip Gaji Karyawan</p>
+            <p className="text-neutral-600 dark:text-neutral-300 text-xs mt-0.5">
+              Pilih periode bulan untuk mengunduh slip gaji{' '}
+              {profileNama ? (
+                <span className="font-semibold text-neutral-900 dark:text-white">{profileNama}</span>
+              ) : (
+                'karyawan ini'
+              )}
+              .
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <MonthPicker variant="inline" value={periode} onChange={onPeriodeChange} />
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+          <Button variant="subtle" size="sm" type="button" onClick={onClose} className="whitespace-nowrap">
+            Batal
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            type="button"
+            onClick={onDownload}
+            disabled={isDownloading}
+            leftIcon={<IconPrinter size={16} />}
+            className="whitespace-nowrap"
+          >
+            {isDownloading ? 'Memuat...' : 'Lihat Slip Gaji'}
+          </Button>
+        </div>
       </div>
     </Modal>
   );

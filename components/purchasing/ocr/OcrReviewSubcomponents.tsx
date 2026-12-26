@@ -6,6 +6,7 @@ import {
   IconCheck,
   IconChevronDown,
   IconHighlight,
+  IconRefresh,
   IconTrash,
 } from '@tabler/icons-react';
 import { formatCurrency } from '@/lib/utils';
@@ -557,6 +558,144 @@ export function OcrNewItemForm({
             className="min-h-10 w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-base focus:border-brand-500 focus:outline-none sm:min-h-0 sm:text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
           />
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface OcrCustomNotePanelProps {
+  customNote: string;
+  onCustomNoteChange: (note: string) => void;
+  hasSupplierContext: boolean;
+  rememberCustomNote: boolean;
+  onRememberCustomNoteChange?: (remember: boolean) => void;
+  supplierName: string;
+  isScanning: boolean;
+  onClose: () => void;
+  onApplyAndRescan: () => void;
+}
+
+export function OcrCustomNotePanel({
+  customNote,
+  onCustomNoteChange,
+  hasSupplierContext,
+  rememberCustomNote,
+  onRememberCustomNoteChange,
+  supplierName,
+  isScanning,
+  onClose,
+  onApplyAndRescan,
+}: OcrCustomNotePanelProps) {
+  return (
+    <div className="space-y-2 rounded-xl border border-brand-200 bg-brand-50/40 p-3 dark:border-brand-900/60 dark:bg-brand-950/25">
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor="ocr-review-custom-note"
+          className="text-[11px] font-bold tracking-wide text-brand-900 uppercase dark:text-brand-200"
+        >
+          Aturan Khusus Nota
+        </label>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none dark:hover:bg-neutral-800"
+        >
+          Tutup
+        </button>
+      </div>
+      <textarea
+        id="ocr-review-custom-note"
+        rows={2}
+        maxLength={500}
+        value={customNote}
+        onChange={(e) => onCustomNoteChange(e.target.value)}
+        placeholder="Contoh: Qty stabilo hijau = diskon Rp 500/pcs"
+        className="w-full resize-none rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-base text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:outline-none sm:text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {hasSupplierContext && onRememberCustomNoteChange ? (
+          <label
+            htmlFor="ocr-review-remember-note"
+            className="flex cursor-pointer items-center gap-1.5 text-[11px] text-neutral-600 dark:text-neutral-400"
+          >
+            <input
+              id="ocr-review-remember-note"
+              type="checkbox"
+              checked={rememberCustomNote}
+              onChange={(e) => onRememberCustomNoteChange(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-brand-600"
+            />
+            <span>Ingat untuk {supplierName || 'supplier ini'}</span>
+          </label>
+        ) : (
+          <span />
+        )}
+        <button
+          type="button"
+          disabled={isScanning}
+          onClick={onApplyAndRescan}
+          className="btn-press inline-flex min-h-8 items-center gap-1 rounded-lg bg-brand-600 px-3 text-[11px] font-semibold text-white hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none disabled:opacity-50"
+        >
+          <IconRefresh size={13} />
+          Terapkan &amp; Scan Ulang
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface OcrHighlightBarProps {
+  highlightedCount: number;
+  computedHighlightedQty: number;
+  highlightedQtyWritten: number | null;
+  isQtyMatch: boolean | null;
+  bulkHighlightRp: number;
+  onBulkHighlightRpChange: (val: number) => void;
+  onApplyAll: () => void;
+}
+
+export function OcrHighlightBar({
+  highlightedCount,
+  computedHighlightedQty,
+  highlightedQtyWritten,
+  isQtyMatch,
+  bulkHighlightRp,
+  onBulkHighlightRpChange,
+  onApplyAll,
+}: OcrHighlightBarProps) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-900/60 dark:bg-emerald-950/30">
+      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-emerald-900 dark:text-emerald-200">
+        <IconHighlight size={14} className="text-emerald-600 dark:text-emerald-400" />
+        <span>
+          Stabilo: {computedHighlightedQty}
+          {highlightedQtyWritten != null ? `/${highlightedQtyWritten}` : ''} qty
+        </span>
+        {isQtyMatch === false && (
+          <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+            Cek Qty
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <div className="w-32 sm:w-28">
+          <PriceInput
+            inputSize="sm"
+            ariaLabel="Nominal diskon per unit untuk item stabilo"
+            value={bulkHighlightRp}
+            onChange={onBulkHighlightRpChange}
+            prefix="Rp"
+            className="border-emerald-300 bg-white dark:border-emerald-700 dark:bg-neutral-900"
+          />
+        </div>
+        <button
+          type="button"
+          disabled={highlightedCount === 0 || bulkHighlightRp <= 0}
+          onClick={onApplyAll}
+          className="btn-press min-h-10 rounded-lg bg-emerald-600 px-3 text-xs font-semibold whitespace-nowrap text-white hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:outline-none disabled:opacity-50 sm:min-h-8 sm:px-2.5 sm:text-[11px]"
+        >
+          Terapkan
+        </button>
       </div>
     </div>
   );

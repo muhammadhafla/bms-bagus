@@ -529,170 +529,25 @@ export const SelectInput = forwardRef<HTMLInputElement, SelectInputProps>(
 
         {/* Mobile Bottom Sheet Drawer (vaul) */}
         {mounted && !isDesktop && (
-          <Drawer.Root
-            nested={true}
-            open={isOpen}
-            onOpenChange={(open) => {
-              setIsOpen(open);
-            }}
-            repositionInputs={false}
-          >
-            <Drawer.Portal>
-              <Drawer.Overlay className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-xs animate-fade-in" />
-              <Drawer.Content
-                style={
-                  keyboardInset > 0 && viewportHeight > 0
-                    ? {
-                        bottom: `${keyboardInset}px`,
-                        height: `${Math.round(viewportHeight * 0.92)}px`,
-                        maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
-                      }
-                    : undefined
-                }
-                className={`fixed right-0 bottom-0 left-0 z-[131] flex flex-col rounded-t-3xl bg-white outline-none dark:bg-neutral-950 shadow-2xl ${
-                  showSearch ? 'h-[85dvh] max-h-[90dvh]' : 'max-h-[85dvh]'
-                }`}
-              >
-                {/* Grab Handle */}
-                <div className="mx-auto mt-3 mb-1 h-1.5 w-12 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
-
-                {/* Header */}
-                <div className="flex shrink-0 items-center justify-between px-5 pt-3 pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                  <Drawer.Title className="text-base font-bold text-neutral-900 dark:text-white">
-                    {label || placeholder || 'Pilih Opsi'}
-                  </Drawer.Title>
-                  <button
-                    type="button"
-                    aria-label="Tutup pilihan"
-                    onClick={() => setIsOpen(false)}
-                    className="flex h-10 w-10 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:h-8 sm:w-8 dark:hover:bg-neutral-800"
-                  >
-                    <IconX className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </div>
-
-                {/* Search Bar on Mobile */}
-                {showSearch && (
-                  <div className="shrink-0 p-4 pb-2 border-b border-neutral-100 dark:border-neutral-800">
-                    <div className="relative">
-                      <IconSearch
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder={searchPlaceholder}
-                        aria-label={searchPlaceholder}
-                        autoCorrect="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        enterKeyHint="search"
-                        className="w-full rounded-xl bg-neutral-100 py-3 pl-10 pr-9 text-base font-medium text-neutral-900 outline-none focus:ring-2 focus:ring-brand-500 dark:bg-neutral-900 dark:text-neutral-100"
-                      />
-                      {search && (
-                        <button
-                          type="button"
-                          aria-label="Hapus pencarian"
-                          onClick={() => setSearch('')}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
-                        >
-                          <IconX size={16} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Options List on Mobile */}
-                <div
-                  id={`${inputId}-listbox`}
-                  role="listbox"
-                  aria-labelledby={label ? `${inputId}-label` : undefined}
-                  className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-1 scroll-pb-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
-                >
-                  {/* Reset / Empty Option */}
-                  {(!required || emptyOption) && !search && (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={!value}
-                      onClick={() => handleSelect('')}
-                      className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left text-sm transition-colors ${
-                        !value
-                          ? 'bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
-                          : 'text-neutral-500 hover:bg-neutral-50 dark:text-neutral-400 dark:hover:bg-neutral-900'
-                      }`}
-                    >
-                      <span className="truncate italic">
-                        {emptyOption?.label || `Tanpa ${label || 'Pilihan'}`}
-                      </span>
-                      {!value && (
-                        <IconCheck className="h-5 w-5 text-brand-600 dark:text-brand-400" />
-                      )}
-                    </button>
-                  )}
-
-                  {filteredOptions.length > 0 ? (
-                    filteredOptions.map((opt) => {
-                      const isSelected = String(value) === String(opt.value);
-
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          role="option"
-                          aria-selected={isSelected}
-                          disabled={opt.disabled}
-                          onClick={() => handleSelect(opt.value)}
-                          className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left text-sm transition-colors ${
-                            opt.disabled
-                              ? 'cursor-not-allowed opacity-40'
-                              : isSelected
-                              ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
-                              : 'text-neutral-800 hover:bg-neutral-100/70 active:bg-neutral-200 dark:text-neutral-200 dark:hover:bg-neutral-900 dark:active:bg-neutral-800'
-                          }`}
-                        >
-                          <div className="flex flex-1 items-center gap-3 overflow-hidden">
-                            {opt.icon && (
-                              <span className="shrink-0 text-neutral-500 dark:text-neutral-400">
-                                {opt.icon}
-                              </span>
-                            )}
-                            <div className="flex flex-col overflow-hidden">
-                              <span className="truncate text-base">{opt.label}</span>
-                              {opt.sublabel && (
-                                <span className="truncate text-xs text-neutral-400 dark:text-neutral-500">
-                                  {opt.sublabel}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0 ml-3">
-                            {opt.badge && (
-                              <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                                {opt.badge}
-                              </span>
-                            )}
-                            {isSelected && (
-                              <IconCheck className="h-5 w-5 text-brand-600 dark:text-brand-400" />
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <div className="py-12 px-4 text-center text-sm text-neutral-400 dark:text-neutral-500">
-                      {emptyMessage}
-                    </div>
-                  )}
-                </div>
-              </Drawer.Content>
-            </Drawer.Portal>
-          </Drawer.Root>
+          <SelectMobileDrawer
+            inputId={inputId}
+            label={label}
+            placeholder={placeholder}
+            value={value}
+            required={required}
+            isOpen={isOpen}
+            showSearch={showSearch}
+            search={search}
+            searchPlaceholder={searchPlaceholder}
+            keyboardInset={keyboardInset}
+            viewportHeight={viewportHeight}
+            emptyOption={emptyOption}
+            filteredOptions={filteredOptions}
+            emptyMessage={emptyMessage}
+            onOpenChange={setIsOpen}
+            onSearchChange={setSearch}
+            onSelect={handleSelect}
+          />
         )}
 
         {/* Error message */}
@@ -930,5 +785,196 @@ function SelectDesktopPopover({
 }
 
 SelectInput.displayName = 'SelectInput';
+
+interface SelectMobileDrawerProps {
+  inputId: string;
+  label?: string;
+  placeholder?: string;
+  value?: string | number;
+  required?: boolean;
+  isOpen: boolean;
+  showSearch: boolean;
+  search: string;
+  searchPlaceholder: string;
+  keyboardInset: number;
+  viewportHeight: number;
+  emptyOption: SelectOption | null;
+  filteredOptions: SelectOption[];
+  emptyMessage: string;
+  onOpenChange: (open: boolean) => void;
+  onSearchChange: (next: string) => void;
+  onSelect: (val: string) => void;
+}
+
+function SelectMobileDrawer({
+  inputId,
+  label,
+  placeholder,
+  value,
+  required,
+  isOpen,
+  showSearch,
+  search,
+  searchPlaceholder,
+  keyboardInset,
+  viewportHeight,
+  emptyOption,
+  filteredOptions,
+  emptyMessage,
+  onOpenChange,
+  onSearchChange,
+  onSelect,
+}: SelectMobileDrawerProps) {
+  return (
+    <Drawer.Root nested={true} open={isOpen} onOpenChange={onOpenChange} repositionInputs={false}>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-xs animate-fade-in" />
+        <Drawer.Content
+          style={
+            keyboardInset > 0 && viewportHeight > 0
+              ? {
+                  bottom: `${keyboardInset}px`,
+                  height: `${Math.round(viewportHeight * 0.92)}px`,
+                  maxHeight: `${Math.round(viewportHeight * 0.92)}px`,
+                }
+              : undefined
+          }
+          className={`fixed right-0 bottom-0 left-0 z-[131] flex flex-col rounded-t-3xl bg-white outline-none dark:bg-neutral-950 shadow-2xl ${
+            showSearch ? 'h-[85dvh] max-h-[90dvh]' : 'max-h-[85dvh]'
+          }`}
+        >
+          <div className="mx-auto mt-3 mb-1 h-1.5 w-12 shrink-0 rounded-full bg-neutral-300 dark:bg-neutral-700" />
+          <div className="flex shrink-0 items-center justify-between px-5 pt-3 pb-3 border-b border-neutral-100 dark:border-neutral-800">
+            <Drawer.Title className="text-base font-bold text-neutral-900 dark:text-white">
+              {label || placeholder || 'Pilih Opsi'}
+            </Drawer.Title>
+            <button
+              type="button"
+              aria-label="Tutup pilihan"
+              onClick={() => onOpenChange(false)}
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:h-8 sm:w-8 dark:hover:bg-neutral-800"
+            >
+              <IconX className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          {showSearch && (
+            <div className="shrink-0 p-4 pb-2 border-b border-neutral-100 dark:border-neutral-800">
+              <div className="relative">
+                <IconSearch
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400"
+                  size={18}
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="search"
+                  className="w-full rounded-xl bg-neutral-100 py-3 pl-10 pr-9 text-base font-medium text-neutral-900 outline-none focus:ring-2 focus:ring-brand-500 dark:bg-neutral-900 dark:text-neutral-100"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Hapus pencarian"
+                    onClick={() => onSearchChange('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+                  >
+                    <IconX size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div
+            id={`${inputId}-listbox`}
+            role="listbox"
+            aria-labelledby={label ? `${inputId}-label` : undefined}
+            className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-1 scroll-pb-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
+          >
+            {(!required || emptyOption) && !search && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={!value}
+                onClick={() => onSelect('')}
+                className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left text-sm transition-colors ${
+                  !value
+                    ? 'bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100'
+                    : 'text-neutral-500 hover:bg-neutral-50 dark:text-neutral-400 dark:hover:bg-neutral-900'
+                }`}
+              >
+                <span className="truncate italic">
+                  {emptyOption?.label || `Tanpa ${label || 'Pilihan'}`}
+                </span>
+                {!value && <IconCheck className="h-5 w-5 text-brand-600 dark:text-brand-400" />}
+              </button>
+            )}
+
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((opt) => {
+                const isSelected = String(value) === String(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    disabled={opt.disabled}
+                    onClick={() => onSelect(opt.value)}
+                    className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left text-sm transition-colors ${
+                      opt.disabled
+                        ? 'cursor-not-allowed opacity-40'
+                        : isSelected
+                        ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
+                        : 'text-neutral-800 hover:bg-neutral-100/70 active:bg-neutral-200 dark:text-neutral-200 dark:hover:bg-neutral-900 dark:active:bg-neutral-800'
+                    }`}
+                  >
+                    <div className="flex flex-1 items-center gap-3 overflow-hidden">
+                      {opt.icon && (
+                        <span className="shrink-0 text-neutral-500 dark:text-neutral-400">
+                          {opt.icon}
+                        </span>
+                      )}
+                      <div className="flex flex-col overflow-hidden">
+                        <span className="truncate text-base">{opt.label}</span>
+                        {opt.sublabel && (
+                          <span className="truncate text-xs text-neutral-400 dark:text-neutral-500">
+                            {opt.sublabel}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 ml-3">
+                      {opt.badge && (
+                        <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                          {opt.badge}
+                        </span>
+                      )}
+                      {isSelected && (
+                        <IconCheck className="h-5 w-5 text-brand-600 dark:text-brand-400" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="py-12 px-4 text-center text-sm text-neutral-400 dark:text-neutral-500">
+                {emptyMessage}
+              </div>
+            )}
+          </div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
 
 export default SelectInput;

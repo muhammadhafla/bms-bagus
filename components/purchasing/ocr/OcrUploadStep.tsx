@@ -18,7 +18,7 @@ import {
   IconAdjustmentsHorizontal,
 } from '@tabler/icons-react';
 import { OCR_MAX_IMAGES, type OcrMode } from '@/lib/utils/ocr-invoice';
-import type { PreparedOcrImage } from '@/lib/utils/ocr-image';
+import { OCR_FILE_INPUT_ACCEPT, type PreparedOcrImage } from '@/lib/utils/ocr-image';
 
 export interface OcrPhotoEntry {
   id: string;
@@ -197,7 +197,7 @@ export function OcrUploadStep({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={OCR_FILE_INPUT_ACCEPT}
         multiple
         className="hidden"
         aria-label="Pilih file foto nota"
@@ -243,7 +243,7 @@ export function OcrUploadStep({
           <p className="mx-auto mt-1 max-w-md text-xs text-neutral-500 sm:text-sm dark:text-neutral-400">
             {deferAutoScan
               ? `1–${OCR_MAX_IMAGES} halaman · foto akan diantrekan sebelum dipindai.`
-              : `JPG, PNG, WebP (1–${OCR_MAX_IMAGES} hal.) · otomatis langsung dipindai.`}
+              : `JPG, PNG, WebP, HEIC (1–${OCR_MAX_IMAGES} hal.) · otomatis langsung dipindai.`}
           </p>
 
           {/* Mobile: Camera is primary, Gallery is secondary */}

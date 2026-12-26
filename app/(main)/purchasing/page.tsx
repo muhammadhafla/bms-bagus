@@ -801,7 +801,7 @@ function PembelianPageContent() {
       }
 
       toast.error(
-        `Harap jatuhkan 1 file CSV atau 1–${OCR_MAX_IMAGES} foto nota (JPG/PNG/WebP), jangan dicampur`,
+        `Harap jatuhkan 1 file CSV atau 1–${OCR_MAX_IMAGES} foto nota (JPG/PNG/WebP/HEIC), jangan dicampur`,
       );
     },
     [canViewHpp, isAnyModalOpen, hasDraggedFiles, handleOpenCsvFile, isCsvFile],
@@ -817,7 +817,16 @@ function PembelianPageContent() {
         if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
         const raw = item.getAsFile();
         if (!raw) continue;
-        const ext = raw.type.includes('png') ? 'png' : raw.type.includes('webp') ? 'webp' : 'jpg';
+        const rawType = raw.type.toLowerCase();
+        const ext = rawType.includes('png')
+          ? 'png'
+          : rawType.includes('webp')
+            ? 'webp'
+            : rawType.includes('heif')
+              ? 'heif'
+              : rawType.includes('heic')
+                ? 'heic'
+                : 'jpg';
         const namedFile =
           raw.name && raw.name.trim().length > 0
             ? raw
@@ -1208,7 +1217,7 @@ function PembelianPageContent() {
                     Lepaskan file CSV atau foto nota
                   </p>
                   <p className="max-w-sm text-sm text-brand-700/80 dark:text-brand-300/80">
-                    1 file CSV membuka impor kolom; 1–{OCR_MAX_IMAGES} foto (JPG/PNG/WebP) membuka
+                    1 file CSV membuka impor kolom; 1–{OCR_MAX_IMAGES} foto (JPG/PNG/WebP/HEIC) membuka
                     Scan Nota (OCR).
                   </p>
                 </div>

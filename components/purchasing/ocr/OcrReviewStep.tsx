@@ -36,6 +36,7 @@ import { PriceInput } from '@/components/ui/PriceInput';
 import DateInput from '@/components/ui/DateInput';
 import SelectInput from '@/components/ui/SelectInput';
 import { PercentInput } from '@/components/purchasing/PercentInput';
+import { OCR_FILE_INPUT_ACCEPT } from '@/lib/utils/ocr-image';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { OcrFileSource, OcrPhotoEntry } from './OcrUploadStep';
 import { DecimalQtyInput } from './DecimalQtyInput';
@@ -594,7 +595,7 @@ export function OcrReviewStep({
       <input
         ref={addFileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={OCR_FILE_INPUT_ACCEPT}
         multiple
         className="hidden"
         aria-label="Tambah halaman foto nota"

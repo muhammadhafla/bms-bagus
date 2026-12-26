@@ -3,6 +3,27 @@ import {
   type OcrSupportedMimeType,
 } from '@/lib/utils/ocr-invoice';
 
+export const OCR_HEIC_MIME_TYPES = [
+  'image/heic',
+  'image/heif',
+  'image/heic-sequence',
+  'image/heif-sequence',
+] as const;
+
+export const OCR_FILE_INPUT_ACCEPT = [
+  ...OCR_SUPPORTED_MIME_TYPES,
+  'image/heic',
+  'image/heif',
+  '.heic',
+  '.heif',
+].join(',');
+
+const HEIC_FTYP_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1']);
+
+// Cache hasil konversi HEIC -> JPEG per File agar rotasi, B/W, dan rescan
+// tidak mendekode ulang file HEIC yang berat. WeakMap otomatis melepas memori.
+const decodedHeicCache = new WeakMap<File, Promise<Blob>>();
+
 export interface PrepareOcrImageOptions {
   maxDimension?: number;
   quality?: number;
@@ -19,8 +40,22 @@ export interface PreparedOcrImage {
   sizeBytes: number;
 }
 
+function hasHeicExtension(fileName: string): boolean {
+  const lower = fileName.toLowerCase();
+  return lower.endsWith('.heic') || lower.endsWith('.heif');
+}
+
+function hasHeicMimeType(fileType: string): boolean {
+  const normalized = fileType.toLowerCase();
+  return (OCR_HEIC_MIME_TYPES as readonly string[]).includes(normalized);
+}
+
 export function isSupportedOcrImageFile(file: File): boolean {
-  if (OCR_SUPPORTED_MIME_TYPES.includes(file.type as OcrSupportedMimeType)) {
+  const normalizedType = file.type.toLowerCase();
+  if (OCR_SUPPORTED_MIME_TYPES.includes(normalizedType as OcrSupportedMimeType)) {
+    return true;
+  }
+  if (hasHeicMimeType(normalizedType)) {
     return true;
   }
   const lower = file.name.toLowerCase();
@@ -28,22 +63,91 @@ export function isSupportedOcrImageFile(file: File): boolean {
     lower.endsWith('.jpg') ||
     lower.endsWith('.jpeg') ||
     lower.endsWith('.png') ||
-    lower.endsWith('.webp')
+    lower.endsWith('.webp') ||
+    hasHeicExtension(lower)
   );
 }
 
-function loadImageFromFile(file: File): Promise<HTMLImageElement> {
+export async function isHeicFile(file: File): Promise<boolean> {
+  if (hasHeicMimeType(file.type) || hasHeicExtension(file.name)) {
+    return true;
+  }
+  if (file.size < 12) {
+    return false;
+  }
+  try {
+    const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const boxType = String.fromCharCode(header[4], header[5], header[6], header[7]);
+    if (boxType !== 'ftyp') {
+      return false;
+    }
+    const brand = String.fromCharCode(header[8], header[9], header[10], header[11])
+      .replace(/\0/g, ' ')
+      .trim()
+      .toLowerCase();
+    return HEIC_FTYP_BRANDS.has(brand);
+  } catch {
+    return false;
+  }
+}
+
+function convertHeicToJpegBlob(file: File): Promise<Blob> {
+  const cached = decodedHeicCache.get(file);
+  if (cached) {
+    return cached;
+  }
+  const conversionPromise = (async () => {
+    try {
+      const { heicTo } = await import('heic-to/csp');
+      return await heicTo({
+        blob: file,
+        type: 'image/jpeg',
+        quality: 0.92,
+      });
+    } catch (err) {
+      decodedHeicCache.delete(file);
+      const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+      throw new Error(
+        `Gagal mengonversi file HEIC "${file.name}"${detail}. Coba ekspor ulang sebagai JPG/PNG atau gunakan foto lain.`,
+      );
+    }
+  })();
+  decodedHeicCache.set(file, conversionPromise);
+  return conversionPromise;
+}
+
+function loadImageFromBlob(blob: Blob, displayName: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Gagal membaca file gambar "${file.name}"`));
+    reader.onerror = () => reject(new Error(`Gagal membaca file gambar "${displayName}"`));
     reader.onload = () => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error(`File "${file.name}" bukan gambar yang valid`));
+      img.onerror = () => reject(new Error(`File "${displayName}" bukan gambar yang valid`));
       img.src = String(reader.result || '');
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
+}
+
+async function loadOcrSourceImage(file: File): Promise<HTMLImageElement> {
+  // Jika sudah pernah dikonversi dari HEIC sebelumnya, langsung pakai cache JPEG
+  // agar rotasi, B/W, dan rescan instan tanpa error decode native berulang.
+  const cachedHeic = decodedHeicCache.get(file);
+  if (cachedHeic) {
+    const jpegBlob = await cachedHeic;
+    return loadImageFromBlob(jpegBlob, file.name);
+  }
+
+  try {
+    return await loadImageFromBlob(file, file.name);
+  } catch (nativeErr) {
+    if (await isHeicFile(file)) {
+      const jpegBlob = await convertHeicToJpegBlob(file);
+      return loadImageFromBlob(jpegBlob, file.name);
+    }
+    throw nativeErr;
+  }
 }
 
 function applyHighContrastGrayscale(ctx: CanvasRenderingContext2D, width: number, height: number) {
@@ -88,7 +192,7 @@ export async function prepareOcrImage(
     highContrast = false,
   } = options;
 
-  const img = await loadImageFromFile(file);
+  const img = await loadOcrSourceImage(file);
   const normalizedRotation = ((Math.round(rotation / 90) * 90) % 360 + 360) % 360;
   const swapAxes = normalizedRotation === 90 || normalizedRotation === 270;
 

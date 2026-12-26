@@ -120,6 +120,12 @@ describe('OcrUploadStep', () => {
     );
 
     expect(screen.queryByText('gemini-helium')).not.toBeInTheDocument();
+    const fileInput = screen.getByLabelText('Pilih file foto nota');
+    expect(fileInput).toHaveAttribute(
+      'accept',
+      expect.stringContaining('image/heic,image/heif,.heic,.heif'),
+    );
+    expect(screen.getByText(/JPG, PNG, WebP, HEIC/i)).toBeInTheDocument();
     const toggle = screen.getByRole('button', { name: /Opsi lanjutan/i });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
 

@@ -35,6 +35,7 @@ vi.mock('@/lib/fetchApi', () => ({
 }));
 
 vi.mock('@/lib/utils/ocr-image', () => ({
+  OCR_FILE_INPUT_ACCEPT: 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif',
   isSupportedOcrImageFile: () => true,
   prepareOcrImage: (...args: unknown[]) => mocks.prepareOcrImage(...args),
 }));

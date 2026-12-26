@@ -60,6 +60,7 @@ function buildEnforcedCspHeader(): string {
       scriptSrc,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
+      "worker-src 'self' blob:",
       `connect-src 'self' https://${supabaseHost} wss://${supabaseHost} https://vitals.vercel-insights.com https://va.vercel-scripts.com`,
     ].join('; ') + ';'
   );
@@ -105,6 +106,7 @@ function buildCspReportOnlyHeader(nonce: string): string {
       `script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
+      "worker-src 'self' blob:",
       `connect-src 'self' https://${supabaseHost} wss://${supabaseHost} https://vitals.vercel-insights.com https://va.vercel-scripts.com`,
       'report-to csp-endpoint',
     ].join('; ') + ';'

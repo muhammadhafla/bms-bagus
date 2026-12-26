@@ -111,7 +111,16 @@ function extractImageFilesFromClipboard(e: ClipboardEvent): File[] {
     if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
     const raw = item.getAsFile();
     if (!raw) continue;
-    const ext = raw.type.includes('png') ? 'png' : raw.type.includes('webp') ? 'webp' : 'jpg';
+    const rawType = raw.type.toLowerCase();
+    const ext = rawType.includes('png')
+      ? 'png'
+      : rawType.includes('webp')
+        ? 'webp'
+        : rawType.includes('heif')
+          ? 'heif'
+          : rawType.includes('heic')
+            ? 'heic'
+            : 'jpg';
     const namedFile =
       raw.name && raw.name.trim().length > 0
         ? raw
@@ -974,7 +983,7 @@ export default function ImportOCRWizard({
       const validFiles: File[] = [];
       for (const file of files) {
         if (!isSupportedOcrImageFile(file)) {
-          toast.error(`File "${file.name}" tidak didukung. Gunakan JPG, PNG, atau WebP.`);
+          toast.error(`File "${file.name}" tidak didukung. Gunakan JPG, PNG, WebP, atau HEIC.`);
           continue;
         }
         validFiles.push(file);

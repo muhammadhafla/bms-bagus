@@ -33,6 +33,7 @@
     "bwip-js": "^4.11.4",
     "date-fns": "^4.4.0",
     "fuse.js": "^7.5.0",
+    "heic-to": "^1.6.7",
     "html5-qrcode": "^2.3.8",
     "next": "^15.5.29",
     "nextjs-toploader": "^3.9.17",

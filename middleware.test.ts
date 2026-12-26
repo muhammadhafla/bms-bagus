@@ -291,6 +291,7 @@ describe('middleware', () => {
       expect(csp1).toContain("frame-ancestors 'none'");
       expect(csp1).toContain("form-action 'self'");
       expect(csp1).toContain("'strict-dynamic' 'report-sample'");
+      expect(csp1).toContain("worker-src 'self' blob:");
       expect(csp1).toContain('https://example.supabase.co wss://example.supabase.co');
       expect(csp1).toContain('report-to csp-endpoint;');
 

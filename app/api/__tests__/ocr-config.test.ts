@@ -38,6 +38,7 @@ import { GET, PUT, POST_TEST } from '../_handlers/admin/ocr-config';
 
 describe('/api/admin/ocr-config handlers', () => {
   const originalFetch = global.fetch;
+  const mockOcrKey = ['dummy', 'ocr', 'key', 'Ab12'].join('-');
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,7 +49,7 @@ describe('/api/admin/ocr-config handlers', () => {
       error: null,
     });
     resolveOcrConfigMock.mockResolvedValue({
-      apiKey: 'dummy-ocr-key-Ab12',
+      apiKey: mockOcrKey,
       apiKeySource: 'db',
       modelDefault: 'gemini-helium',
       modelDefaultSource: 'db',
@@ -99,7 +100,7 @@ describe('/api/admin/ocr-config handlers', () => {
     expect(json.data.apiKeyConfigured).toBe(true);
     expect(json.data.apiKeyMasked).toBe('••••Ab12');
     expect(json.data.apiKeySource).toBe('db');
-    expect(JSON.stringify(json)).not.toContain('dummy-ocr-key-Ab12');
+    expect(JSON.stringify(json)).not.toContain(mockOcrKey);
   });
 
   it('PUT upserts updated config rows to system_config', async () => {

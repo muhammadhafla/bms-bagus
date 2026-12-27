@@ -130,4 +130,31 @@ describe('fetchApi', () => {
       'http://localhost:3000/login?redirectTo=%2Finventory%2Fstok',
     );
   });
+
+  it('does not attach Authorization Bearer header to cross-origin or protocol-relative URLs', async () => {
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    getSessionMock.mockResolvedValue({
+      data: { session: { access_token: 'secret-token', expires_at: futureExp } },
+      error: null,
+    });
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response('ok', { status: 200 })),
+    );
+    globalThis.fetch = fetchMock;
+
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { origin: 'http://localhost:3000', pathname: '/' },
+    });
+
+    await fetchApi('https://evil.example.com/api/data');
+    await fetchApi('//evil.example.com/api/data');
+    await fetchApi('http://localhost:3000/api/templates');
+
+    expect((fetchMock.mock.calls[0][1].headers as Headers).get('Authorization')).toBeNull();
+    expect((fetchMock.mock.calls[1][1].headers as Headers).get('Authorization')).toBeNull();
+    expect((fetchMock.mock.calls[2][1].headers as Headers).get('Authorization')).toBe(
+      'Bearer secret-token',
+    );
+  });
 });

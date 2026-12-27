@@ -113,6 +113,22 @@ async function fetchRelease(token: string, tagOrVersion?: string | null): Promis
   return res;
 }
 
+function buildTrustedGithubAssetUrl(assetId: number): string | null {
+  if (!Number.isSafeInteger(assetId) || assetId <= 0) {
+    return null;
+  }
+  const url = new URL(
+    `https://api.github.com/repos/${TRUSTED_GITHUB_OWNER}/${TRUSTED_GITHUB_REPO}/releases/assets/${assetId}`,
+  );
+  if (
+    url.origin !== 'https://api.github.com' ||
+    !url.pathname.startsWith(`/repos/${TRUSTED_GITHUB_OWNER}/${TRUSTED_GITHUB_REPO}/releases/assets/`)
+  ) {
+    return null;
+  }
+  return url.toString();
+}
+
 function buildAssetProxyUrl(
   origin: string,
   platform: string,
@@ -191,7 +207,10 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: 'Aset rilis tidak ditemukan.' }, { status: 404 });
       }
 
-      const assetApiUrl = `https://api.github.com/repos/${TRUSTED_GITHUB_OWNER}/${TRUSTED_GITHUB_REPO}/releases/assets/${targetAsset.id}`;
+      const assetApiUrl = buildTrustedGithubAssetUrl(targetAsset.id);
+      if (!assetApiUrl) {
+        return NextResponse.json({ error: 'ID aset rilis tidak valid.' }, { status: 502 });
+      }
       const assetRes = await fetch(assetApiUrl, {
         headers: buildGithubHeaders(token, 'application/octet-stream'),
         redirect: 'follow',
@@ -290,14 +309,16 @@ export async function GET(request: Request) {
     }> = [];
 
     if (feedAsset) {
-      const feedUrl = `https://api.github.com/repos/${TRUSTED_GITHUB_OWNER}/${TRUSTED_GITHUB_REPO}/releases/assets/${feedAsset.id}`;
-      const feedRes = await fetch(feedUrl, {
-        headers: buildGithubHeaders(token, 'application/octet-stream'),
-        redirect: 'follow',
-        cache: 'no-store',
-      });
+      const feedUrl = buildTrustedGithubAssetUrl(feedAsset.id);
+      const feedRes = feedUrl
+        ? await fetch(feedUrl, {
+            headers: buildGithubHeaders(token, 'application/octet-stream'),
+            redirect: 'follow',
+            cache: 'no-store',
+          })
+        : null;
 
-      if (feedRes.ok) {
+      if (feedRes?.ok) {
         const feedJson = (await feedRes.json().catch(() => null)) as VelopackFeedJson | null;
         if (feedJson?.Assets && Array.isArray(feedJson.Assets)) {
           mappedWinAssets = feedJson.Assets.filter((entry) => Boolean(entry.FileName)).map(

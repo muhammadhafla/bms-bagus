@@ -114,4 +114,22 @@ describe('downloadOrShareFile', () => {
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
   });
+
+  it('rejects cross-origin and protocol-relative URLs without calling fetch', async () => {
+    const okExternal = await downloadOrShareFile(
+      'https://evil.example.com/report.pdf',
+      'report.pdf',
+      'Report',
+    );
+    const okProtoRel = await downloadOrShareFile(
+      '//evil.example.com/report.pdf',
+      'report.pdf',
+      'Report',
+    );
+
+    expect(okExternal).toBe(false);
+    expect(okProtoRel).toBe(false);
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(2);
+  });
 });

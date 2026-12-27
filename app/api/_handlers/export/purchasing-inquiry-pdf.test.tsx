@@ -1,10 +1,9 @@
 // @vitest-environment node
-import fs from 'fs';
-import path from 'path';
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { PurchasingInquiryPdfDoc } from './purchasing-inquiry-pdf';
+import { loadCompanyLogoDataUrl } from './_pdf-shared';
 import { generateCode128DataUrl, generateQrCodeDataUrl } from '@/lib/utils/barcode-generator';
 
 const sampleInquiry = {
@@ -43,10 +42,7 @@ const sampleInquiry = {
 
 describe('PurchasingInquiryPdfDoc', () => {
   it('renders valid supplier and internal inquiry PDF documents with logo and barcodes', async () => {
-    const logoPath = path.join(process.cwd(), 'public', 'images', 'logo.png');
-    const logoDataUrl = fs.existsSync(logoPath)
-      ? `data:image/png;base64,${fs.readFileSync(logoPath).toString('base64')}`
-      : '';
+    const logoDataUrl = loadCompanyLogoDataUrl();
     const barcode128Url = await generateCode128DataUrl(sampleInquiry.nomor_inquiry, {
       scale: 3,
       height: 10,
@@ -79,11 +75,5 @@ describe('PurchasingInquiryPdfDoc', () => {
     expect(internalBuf.subarray(0, 4).toString()).toBe('%PDF');
     expect(supplierBuf.length).toBeGreaterThan(5000);
     expect(internalBuf.length).toBeGreaterThan(5000);
-
-    if (process.env.PREVIEW_PDF_DIR) {
-      fs.mkdirSync(process.env.PREVIEW_PDF_DIR, { recursive: true });
-      fs.writeFileSync(path.join(process.env.PREVIEW_PDF_DIR, 'preview_supplier.pdf'), supplierBuf);
-      fs.writeFileSync(path.join(process.env.PREVIEW_PDF_DIR, 'preview_internal.pdf'), internalBuf);
-    }
   });
 });

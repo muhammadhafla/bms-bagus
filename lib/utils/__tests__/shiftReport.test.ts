@@ -29,6 +29,10 @@ describe('shiftReport utilities', () => {
       startIso: '2024-02-28T00:00:00+07:00',
       endExclusiveIso: '2024-02-29T00:00:00+07:00',
     });
+    expect(getWibDateRangeBounds('2026-1-1', 'invalid')).toEqual({
+      startIso: undefined,
+      endExclusiveIso: undefined,
+    });
   });
 
   it('parses legacy TUTUP_SHIFT notes with and without Laci field', () => {

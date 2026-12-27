@@ -1,8 +1,41 @@
 import { supabase } from '@/lib/supabase';
 
+function isSameOriginRequest(input: RequestInfo | URL): boolean {
+  const raw =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    if (typeof window !== 'undefined') {
+      return parsed.origin === window.location.origin;
+    }
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+    if (appUrl) {
+      return parsed.origin === new URL(appUrl).origin;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Wrapper for native fetch that automatically injects Supabase session token,
- * refreshes near-expired sessions, and redirects to login upon 401 Unauthorized errors.
+ * Wrapper for native fetch that automatically injects Supabase session token
+ * for same-origin requests, refreshes near-expired sessions, and redirects
+ * to login upon 401 Unauthorized errors.
  */
 export async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let token: string | undefined;
@@ -35,7 +68,7 @@ export async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Pr
   }
 
   const headers = new Headers(init?.headers);
-  if (token && !headers.has('Authorization')) {
+  if (token && !headers.has('Authorization') && isSameOriginRequest(input)) {
     headers.set('Authorization', `Bearer ${token}`);
   }
 

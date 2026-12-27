@@ -9,9 +9,36 @@ import { formatCurrency, formatDateTimeWIB } from '@/lib/utils';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const DATE_INPUT_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 export const STALE_OPEN_SHIFT_MS = 24 * 60 * 60 * 1000;
+
+function isAsciiDigits(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 48 || code > 57) return false;
+  }
+  return value.length > 0;
+}
+
+function parseIsoDateParts(
+  value: string,
+): { year: number; month: number; day: number; normalized: string } | null {
+  const normalized = value.trim();
+  if (normalized.length !== 10 || normalized[4] !== '-' || normalized[7] !== '-') {
+    return null;
+  }
+  const yStr = normalized.slice(0, 4);
+  const mStr = normalized.slice(5, 7);
+  const dStr = normalized.slice(8, 10);
+  if (!isAsciiDigits(yStr) || !isAsciiDigits(mStr) || !isAsciiDigits(dStr)) {
+    return null;
+  }
+  return {
+    year: Number(yStr),
+    month: Number(mStr),
+    day: Number(dStr),
+    normalized,
+  };
+}
 
 export function isValidUuid(value: string | null | undefined): value is string {
   if (!value) return false;
@@ -29,18 +56,18 @@ export function getWibDateRangeBounds(
   let startIso: string | undefined;
   let endExclusiveIso: string | undefined;
 
-  if (startDate && DATE_INPUT_REGEX.test(startDate.trim())) {
-    startIso = `${startDate.trim()}T00:00:00+07:00`;
+  if (startDate) {
+    const parsedStart = parseIsoDateParts(startDate);
+    if (parsedStart) {
+      startIso = `${parsedStart.normalized}T00:00:00+07:00`;
+    }
   }
 
   if (endDate) {
-    const match = endDate.trim().match(DATE_INPUT_REGEX);
-    if (match) {
-      const year = Number(match[1]);
-      const month = Number(match[2]);
-      const day = Number(match[3]);
+    const parsedEnd = parseIsoDateParts(endDate);
+    if (parsedEnd) {
       // Kalkulasi tanggal berikutnya menggunakan UTC calendar math agar bebas DST/locale drift
-      const nextDate = new Date(Date.UTC(year, month - 1, day + 1));
+      const nextDate = new Date(Date.UTC(parsedEnd.year, parsedEnd.month - 1, parsedEnd.day + 1));
       const nextY = nextDate.getUTCFullYear();
       const nextM = String(nextDate.getUTCMonth() + 1).padStart(2, '0');
       const nextD = String(nextDate.getUTCDate()).padStart(2, '0');

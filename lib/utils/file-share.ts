@@ -17,6 +17,29 @@ export interface DownloadOrShareOptions {
  * @param mimeType Optional MIME type (defaults to 'application/pdf')
  * @param options Optional single-toast customization (e.g. success message, action button, duration)
  */
+function resolveSafeSameOriginUrl(fetchUrl: string): string | null {
+  const trimmed = fetchUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed, window.location.origin);
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.origin === window.location.origin
+    ) {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export const downloadOrShareFile = async (
   fetchUrl: string,
   filename: string,
@@ -26,7 +49,11 @@ export const downloadOrShareFile = async (
 ) => {
   const toastId = toast.loading('Mempersiapkan dokumen...');
   try {
-    const response = await fetch(fetchUrl);
+    const safeUrl = resolveSafeSameOriginUrl(fetchUrl);
+    if (!safeUrl) {
+      throw new Error('URL dokumen tidak valid');
+    }
+    const response = await fetch(safeUrl);
     if (!response.ok) {
       const errorMsg = await response.text();
       throw new Error(errorMsg || 'Gagal memuat file');

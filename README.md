@@ -1,5 +1,7 @@
 # BMS Enterprise — Inventory, Multi-Warehouse & Business Management System
 
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/7e236d69bea44b2c83c45f772044460e)](https://app.codacy.com/gh/muhammadhafla/bms-bagus/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+
 A production-grade Enterprise Resource Planning (ERP) & Business Management System (BMS) built on **Next.js 15 (React 19)**, **Supabase (PostgreSQL 15 with Row Level Security & Realtime)**, and **Serwist Progressive Web App (PWA)**.
 
 Repositori ini bertindak sebagai **pusat data operasional, manajemen multi-gudang, pembukuan finansial, penggajian, loyalty program, dan panel otorisasi back-office** yang terhubung langsung dengan **Aplikasi Kasir POS eksternal multi-outlet**.

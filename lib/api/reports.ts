@@ -1,5 +1,44 @@
 import { supabase } from './client';
-import { safeQuery } from './utils';
+import { safeSupabaseQuery } from './utils';
+
+async function fetchPeriodSummaryReport<TItem, TGrandTotal>(
+  rpcName: 'get_sales_report' | 'get_profit_report',
+  startDate: string | undefined,
+  endDate: string | undefined,
+  categoryId: string | undefined,
+  pagination: PaginationOptions | undefined,
+  gudangId: string | undefined,
+  mapGrandTotal: (firstRow: any) => TGrandTotal,
+  mapRow: (row: any) => TItem,
+) {
+  const { page, limit } = calculatePagination(pagination?.page, pagination?.limit);
+
+  const result = await safeSupabaseQuery<any[]>(() =>
+    supabase.rpc(rpcName, {
+      p_start_date: startDate || undefined,
+      p_end_date: endDate || undefined,
+      p_category_id: categoryId || undefined,
+      p_page: page,
+      p_limit: limit,
+      p_gudang_id: gudangId || undefined,
+    }),
+  );
+
+  if (result.error) return { data: null, error: { message: result.error.message } };
+
+  const rows = result.data || [];
+  const totalCount = Number(rows[0]?.total_count ?? 0);
+
+  return {
+    data: rows.map(mapRow),
+    error: null,
+    total: totalCount,
+    page,
+    limit,
+    hasMore: (page - 1) * limit + rows.length < totalCount,
+    grandTotal: rows.length > 0 ? mapGrandTotal(rows[0]) : null,
+  };
+}
 
 export interface StockMutation {
   id: string;
@@ -196,8 +235,8 @@ export const reportApi = {
   ) {
     const { page, limit } = calculatePagination(pagination?.page, pagination?.limit);
 
-    const result = await safeQuery<any[]>(async () => {
-      const res = await supabase.rpc('get_stock_mutations_v2' as any, {
+    const result = await safeSupabaseQuery<any[]>(() =>
+      supabase.rpc('get_stock_mutations_v2' as any, {
         p_start_date: startDate || undefined,
         p_end_date: endDate || undefined,
         p_gudang_id: gudangId || undefined,
@@ -205,9 +244,8 @@ export const reportApi = {
         p_search: options?.search || undefined,
         p_page: page,
         p_limit: limit,
-      });
-      return { data: res.data as any[] | null, error: res.error as Error | null };
-    });
+      }),
+    );
 
     if (result.error) {
       return {
@@ -258,19 +296,15 @@ export const reportApi = {
     tipe?: 'IN' | 'OUT' | 'ADJUSTMENT' | '',
     search?: string,
   ) {
-    const result = await safeQuery<StockMutationsSummary>(async () => {
-      const res = await supabase.rpc('get_stock_mutations_summary_v1' as any, {
+    const result = await safeSupabaseQuery<StockMutationsSummary>(() =>
+      supabase.rpc('get_stock_mutations_summary_v1' as any, {
         p_start_date: startDate || undefined,
         p_end_date: endDate || undefined,
         p_gudang_id: gudangId || undefined,
         p_tipe: tipe || undefined,
         p_search: search || undefined,
-      });
-      return {
-        data: res.data as unknown as StockMutationsSummary | null,
-        error: res.error as Error | null,
-      };
-    });
+      }),
+    );
 
     return {
       data: result.data || {
@@ -287,13 +321,12 @@ export const reportApi = {
   },
 
   async getInventorySummary(gudangId?: string, categoryId?: string) {
-    const result = await safeQuery<any>(async () => {
-      const res = await supabase.rpc('get_inventory_valuation_summary_v2' as any, {
+    const result = await safeSupabaseQuery<any>(() =>
+      supabase.rpc('get_inventory_valuation_summary_v2' as any, {
         p_gudang_id: gudangId || undefined,
         p_category_id: categoryId || undefined,
-      });
-      return { data: res.data, error: res.error as Error | null };
-    });
+      }),
+    );
 
     if (result.error) {
       return { data: null, error: { message: result.error.message } };
@@ -337,17 +370,16 @@ export const reportApi = {
 
     const { page, limit } = calculatePagination(pagination?.page, pagination?.limit);
 
-    const listResult = await safeQuery<any[]>(async () => {
-      const res = await supabase.rpc('get_inventory_value_v2' as any, {
+    const listResult = await safeSupabaseQuery<any[]>(() =>
+      supabase.rpc('get_inventory_value_v2' as any, {
         p_gudang_id: gudangId || undefined,
         p_category_id: categoryId || undefined,
         p_search: search || undefined,
         p_sort_by: sortBy,
         p_page: page,
         p_limit: limit,
-      });
-      return { data: res.data as any[] | null, error: res.error as Error | null };
-    });
+      }),
+    );
 
     if (listResult.error) {
       return { data: null, error: { message: listResult.error.message } };
@@ -387,52 +419,30 @@ export const reportApi = {
     pagination?: PaginationOptions,
     gudangId?: string,
   ) {
-    const { page, limit } = calculatePagination(pagination?.page, pagination?.limit);
-
-    const result = await safeQuery<any[]>(async () => {
-      const res = await supabase.rpc('get_sales_report', {
-        p_start_date: startDate || undefined,
-        p_end_date: endDate || undefined,
-        p_category_id: categoryId || undefined,
-        p_page: page,
-        p_limit: limit,
-        p_gudang_id: gudangId || undefined,
-      });
-      return { data: res.data, error: res.error as Error | null };
-    });
-
-    if (result.error) return { data: null, error: { message: result.error.message } };
-
-    const rows = result.data || [];
-    const totalCount = rows[0]?.total_count ?? 0;
-
-    const grandTotal =
-      rows.length > 0
-        ? {
-            sales: Number(rows[0].grand_total_sales || 0),
-            cash: Number(rows[0].grand_total_cash || 0),
-            qris: Number(rows[0].grand_total_qris || 0),
-          }
-        : null;
-
-    const summary: SalesSummary[] = rows.map((row) => ({
-      date: String(row.report_date),
-      total_sales: Number(row.total_sales),
-      total_cash: Number(row.total_cash),
-      total_qris: Number(row.total_qris),
-      total_items: Number(row.total_items),
-      transaction_count: Number(row.transaction_count),
-    }));
-
-    return {
-      data: summary,
-      error: null,
-      total: Number(totalCount),
-      page,
-      limit,
-      hasMore: (page - 1) * limit + rows.length < Number(totalCount),
-      grandTotal,
-    };
+    return fetchPeriodSummaryReport<
+      SalesSummary,
+      { sales: number; cash: number; qris: number }
+    >(
+      'get_sales_report',
+      startDate,
+      endDate,
+      categoryId,
+      pagination,
+      gudangId,
+      (firstRow) => ({
+        sales: Number(firstRow.grand_total_sales || 0),
+        cash: Number(firstRow.grand_total_cash || 0),
+        qris: Number(firstRow.grand_total_qris || 0),
+      }),
+      (row) => ({
+        date: String(row.report_date),
+        total_sales: Number(row.total_sales),
+        total_cash: Number(row.total_cash),
+        total_qris: Number(row.total_qris),
+        total_items: Number(row.total_items),
+        transaction_count: Number(row.transaction_count),
+      }),
+    );
   },
 
   async getProfitReport(
@@ -442,51 +452,29 @@ export const reportApi = {
     pagination?: PaginationOptions,
     gudangId?: string,
   ) {
-    const { page, limit } = calculatePagination(pagination?.page, pagination?.limit);
-
-    const result = await safeQuery<any[]>(async () => {
-      const res = await supabase.rpc('get_profit_report', {
-        p_start_date: startDate || undefined,
-        p_end_date: endDate || undefined,
-        p_category_id: categoryId || undefined,
-        p_page: page,
-        p_limit: limit,
-        p_gudang_id: gudangId || undefined,
-      });
-      return { data: res.data, error: res.error as Error | null };
-    });
-
-    if (result.error) return { data: null, error: { message: result.error.message } };
-
-    const rows = result.data || [];
-    const totalCount = rows[0]?.total_count ?? 0;
-
-    const grandTotal =
-      rows.length > 0
-        ? {
-            modal: Number(rows[0].grand_total_modal || 0),
-            penjualan: Number(rows[0].grand_total_penjualan || 0),
-            profit: Number(rows[0].grand_total_profit || 0),
-          }
-        : null;
-
-    const summary: ProfitSummary[] = rows.map((row) => ({
-      date: String(row.report_date),
-      total_modal: Number(row.total_modal),
-      total_penjualan: Number(row.total_penjualan),
-      total_profit: Number(row.total_profit),
-      margin_percentage: Number(row.margin_percentage),
-    }));
-
-    return {
-      data: summary,
-      error: null,
-      total: Number(totalCount),
-      page,
-      limit,
-      hasMore: (page - 1) * limit + rows.length < Number(totalCount),
-      grandTotal,
-    };
+    return fetchPeriodSummaryReport<
+      ProfitSummary,
+      { modal: number; penjualan: number; profit: number }
+    >(
+      'get_profit_report',
+      startDate,
+      endDate,
+      categoryId,
+      pagination,
+      gudangId,
+      (firstRow) => ({
+        modal: Number(firstRow.grand_total_modal || 0),
+        penjualan: Number(firstRow.grand_total_penjualan || 0),
+        profit: Number(firstRow.grand_total_profit || 0),
+      }),
+      (row) => ({
+        date: String(row.report_date),
+        total_modal: Number(row.total_modal),
+        total_penjualan: Number(row.total_penjualan),
+        total_profit: Number(row.total_profit),
+        margin_percentage: Number(row.margin_percentage),
+      }),
+    );
   },
 
   async getTopSellingItems(
@@ -504,8 +492,8 @@ export const reportApi = {
   ) {
     const { page, limit } = calculatePagination(pagination?.page, pagination?.limit);
 
-    const result = await safeQuery<any[]>(async () => {
-      const res = await supabase.rpc('get_top_selling_items_v4' as any, {
+    const result = await safeSupabaseQuery<any[]>(() =>
+      supabase.rpc('get_top_selling_items_v4' as any, {
         p_start_date: startDate || undefined,
         p_end_date: endDate || undefined,
         p_category_id: categoryId || undefined,
@@ -516,9 +504,8 @@ export const reportApi = {
         p_item_type: options?.itemType || 'all',
         p_page: page,
         p_limit: limit,
-      });
-      return { data: res.data as any[] | null, error: res.error as Error | null };
-    });
+      }),
+    );
 
     if (result.error) {
       return {

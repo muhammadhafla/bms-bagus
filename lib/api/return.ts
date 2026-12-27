@@ -1,7 +1,94 @@
 import { supabase } from './client';
-import { safeQuery, generateIdempotencyKey } from './utils';
+import {
+  safeQuery,
+  safeSupabaseQuery,
+  executePagedSupabaseList,
+  generateIdempotencyKey,
+} from './utils';
 import { sanitizeSearchQuery } from '@/lib/utils';
 import type { Penjualan } from './penjualan';
+
+interface SubmitReturnPayload {
+  original_transaction_id: string;
+  tanggal: string;
+  note?: string;
+  items: { pembelian_item_id: string; qty: number }[] | { penjualan_item_id: string; qty: number }[];
+  idempotency_key?: string;
+}
+
+async function submitReturnRpc(
+  kind: 'pembelian' | 'penjualan',
+  data: SubmitReturnPayload,
+) {
+  const idempotencyKey = data.idempotency_key || generateIdempotencyKey();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { data: null, error: { message: 'User not authenticated' } };
+
+  const rpcName = kind === 'pembelian' ? 'pembelian_return_create' : 'penjualan_return_create';
+  const idParam = kind === 'pembelian' ? 'p_pembelian_id' : 'p_penjualan_id';
+
+  return safeSupabaseQuery(
+    () =>
+      supabase.rpc(rpcName, {
+        [idParam]: data.original_transaction_id,
+        p_tanggal: data.tanggal,
+        p_created_by: user.id,
+        p_note: data.note ?? '',
+        p_idempotency_key: idempotencyKey,
+        p_items: data.items,
+      } as never),
+    { isMutation: true },
+  );
+}
+
+interface CommonReturnListOptions {
+  limit?: number;
+  offset?: number;
+  startDate?: string;
+  endDate?: string;
+}
+
+function applyCommonReturnListFilters<T>(query: T, options?: CommonReturnListOptions): T {
+  let q = query as {
+    limit: (n: number) => typeof q;
+    range: (from: number, to: number) => typeof q;
+    gte: (col: string, val: string) => typeof q;
+    lte: (col: string, val: string) => typeof q;
+  };
+  if (options?.limit) q = q.limit(options.limit);
+  if (options?.offset) q = q.range(options.offset, options.offset + (options.limit || 10) - 1);
+  if (options?.startDate) q = q.gte('tanggal', options.startDate);
+  if (options?.endDate) q = q.lte('tanggal', options.endDate);
+  return q as unknown as T;
+}
+
+async function fetchReturnDetailWithArrays(
+  table: 'pembelian_return' | 'penjualan_return',
+  selectClause: string,
+  returnId: string,
+  includeAllocations = false,
+) {
+  const res = await safeSupabaseQuery<any>(() =>
+    supabase.from(table).select(selectClause).eq('id', returnId).single(),
+  );
+
+  if (res.error) {
+    return { data: null, error: res.error };
+  }
+
+  return {
+    data: {
+      ...res.data,
+      items: Array.isArray(res.data?.items) ? res.data.items : [],
+      ...(includeAllocations
+        ? { allocations: Array.isArray(res.data?.allocations) ? res.data.allocations : [] }
+        : {}),
+    },
+    error: null,
+  };
+}
 
 export interface ReturnItem {
   inventory_id: string;
@@ -356,26 +443,7 @@ export const returnApi = {
     items: { pembelian_item_id: string; qty: number }[];
     idempotency_key?: string;
   }) {
-    const idempotencyKey = data.idempotency_key || generateIdempotencyKey();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return { data: null, error: { message: 'User not authenticated' } };
-
-    return safeQuery(
-      async () => {
-        const result = await supabase.rpc('pembelian_return_create', {
-          p_pembelian_id: data.original_transaction_id,
-          p_tanggal: data.tanggal,
-          p_created_by: user.id,
-          p_note: data.note ?? '',
-          p_idempotency_key: idempotencyKey,
-          p_items: data.items,
-        });
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
-    );
+    return submitReturnRpc('pembelian', data);
   },
 
   async submitPenjualanReturn(data: {
@@ -385,26 +453,7 @@ export const returnApi = {
     items: { penjualan_item_id: string; qty: number }[];
     idempotency_key?: string;
   }) {
-    const idempotencyKey = data.idempotency_key || generateIdempotencyKey();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return { data: null, error: { message: 'User not authenticated' } };
-
-    return safeQuery(
-      async () => {
-        const result = await supabase.rpc('penjualan_return_create', {
-          p_penjualan_id: data.original_transaction_id,
-          p_tanggal: data.tanggal,
-          p_created_by: user.id,
-          p_note: data.note ?? '',
-          p_idempotency_key: idempotencyKey,
-          p_items: data.items,
-        });
-        return { data: result.data, error: result.error as Error | null };
-      },
-      { isMutation: true },
-    );
+    return submitReturnRpc('penjualan', data);
   },
 
   async getAvailableItemsBySupplier(supplierId: string) {
@@ -674,40 +723,22 @@ export const returnApi = {
   },
 
   async getReturnDetail(returnId: string) {
-    const res = await safeQuery<any>(async () => {
-      const result = await supabase
-        .from('pembelian_return')
-        .select(
-          '*, gudang:gudang_id(id, nama), items:pembelian_return_items(*), allocations:pembelian_return_allocations(id, nominal, created_at, pembelian:pembelian_id(id, nomor_nota, tanggal))',
-        )
-        .eq('id', returnId)
-        .single();
-      return { data: result.data, error: result.error as Error | null };
-    });
-
-    if (res.error) {
-      return { data: null, error: res.error };
-    }
-
-    return {
-      data: {
-        ...res.data,
-        items: Array.isArray(res.data?.items) ? res.data.items : [],
-        allocations: Array.isArray(res.data?.allocations) ? res.data.allocations : [],
-      },
-      error: null,
-    };
+    return fetchReturnDetailWithArrays(
+      'pembelian_return',
+      '*, gudang:gudang_id(id, nama), items:pembelian_return_items(*), allocations:pembelian_return_allocations(id, nominal, created_at, pembelian:pembelian_id(id, nomor_nota, tanggal))',
+      returnId,
+      true,
+    );
   },
 
   async getReturnList() {
-    return safeQuery(async () => {
-      const result = await supabase
+    return safeSupabaseQuery(() =>
+      supabase
         .from('pembelian_return')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(100);
-      return { data: result.data, error: result.error as Error | null };
-    });
+        .limit(100),
+    );
   },
 
   async getAllPenjualanReturns(options?: {
@@ -728,24 +759,13 @@ export const returnApi = {
         .select('*, items:penjualan_return_items(nama_barang, harga_final, qty)', { count: 'exact' })
         .order(sortBy, { ascending: isAscending });
 
-      if (options?.limit) query = query.limit(options.limit);
-      if (options?.offset)
-        query = query.range(options.offset, options.offset + (options.limit || 10) - 1);
+      query = applyCommonReturnListFilters(query, options);
       if (options?.search) query = query.ilike('id', `%${options.search}%`);
-      if (options?.startDate) query = query.gte('tanggal', options.startDate);
-      if (options?.endDate) query = query.lte('tanggal', options.endDate);
 
-      const result = await safeQuery<{ data: any[]; count: number | null }>(async () => {
-        const res = await query;
-        return {
-          data: { data: res.data as any[], count: res.count },
-          error: res.error as Error | null,
-        };
-      });
-
+      const result = await executePagedSupabaseList<any>(query);
       if (result.error) return { data: null, error: result.error, total: 0 };
 
-      const transformedData = result.data?.data?.map((item) => {
+      const transformedData = result.data?.map((item) => {
         const total =
           item.items?.reduce(
             (sum: number, returnItem: any) => sum + returnItem.harga_final * returnItem.qty,
@@ -754,7 +774,7 @@ export const returnApi = {
         return { ...item, total };
       });
 
-      return { data: transformedData || null, total: result.data?.count || 0, error: null };
+      return { data: transformedData || null, total: result.total, error: null };
     } catch (e: any) {
       return { data: null, error: { message: e.message }, total: 0 };
     }
@@ -783,17 +803,13 @@ export const returnApi = {
         )
         .order(sortBy, { ascending: isAscending });
 
-      if (options?.limit) query = query.limit(options.limit);
-      if (options?.offset)
-        query = query.range(options.offset, options.offset + (options.limit || 10) - 1);
+      query = applyCommonReturnListFilters(query, options);
       if (options?.search) {
         const cleanSearch = sanitizeSearchQuery(options.search);
         if (cleanSearch) {
           query = query.or(`id.ilike.%${cleanSearch}%,supplier_nama.ilike.%${cleanSearch}%`);
         }
       }
-      if (options?.startDate) query = query.gte('tanggal', options.startDate);
-      if (options?.endDate) query = query.lte('tanggal', options.endDate);
       if (options?.gudangId) query = query.eq('gudang_id', options.gudangId);
       if (options?.statusFilter === 'settled') {
         query = query.eq('status_kompensasi', 'SELESAI');
@@ -803,17 +819,10 @@ export const returnApi = {
         query = query.not('status_kompensasi', 'in', '(SELESAI,DITOLAK)');
       }
 
-      const result = await safeQuery<{ data: any[]; count: number | null }>(async () => {
-        const res = await query;
-        return {
-          data: { data: res.data as any[], count: res.count },
-          error: res.error as Error | null,
-        };
-      });
-
+      const result = await executePagedSupabaseList<any>(query);
       if (result.error) return { data: null, error: result.error, total: 0 };
 
-      const transformedData = result.data?.data?.map((item) => {
+      const transformedData = result.data?.map((item) => {
         const activeItemsTotal =
           item.items?.reduce(
             (sum: number, returnItem: any) =>
@@ -825,32 +834,17 @@ export const returnApi = {
         return { ...item, total };
       });
 
-      return { data: transformedData || null, total: result.data?.count || 0, error: null };
+      return { data: transformedData || null, total: result.total, error: null };
     } catch (e: any) {
       return { data: null, error: { message: e.message }, total: 0 };
     }
   },
 
   async getPenjualanReturnDetail(returnId: string) {
-    const res = await safeQuery<any>(async () => {
-      const result = await supabase
-        .from('penjualan_return')
-        .select('*, items:penjualan_return_items(*)')
-        .eq('id', returnId)
-        .single();
-      return { data: result.data, error: result.error as Error | null };
-    });
-
-    if (res.error) {
-      return { data: null, error: res.error };
-    }
-
-    return {
-      data: {
-        ...res.data,
-        items: Array.isArray(res.data?.items) ? res.data.items : [],
-      },
-      error: null,
-    };
+    return fetchReturnDetailWithArrays(
+      'penjualan_return',
+      '*, items:penjualan_return_items(*)',
+      returnId,
+    );
   },
 };

@@ -747,16 +747,6 @@ export default function PayrollDashboardPage() {
           }
         }}
       />
-      
-      {/* Scan Animation Styles */}
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes scan {
-          0% { top: 0%; opacity: 0; }
-          15% { opacity: 1; }
-          85% { opacity: 1; }
-          100% { top: 100%; opacity: 0; }
-        }
-      `}} />
     </div>
   );
 }

@@ -51,32 +51,50 @@ type IdHandler = (
 type StaticMethodMap = Partial<Record<HttpMethod, StaticHandler>>;
 type IdMethodMap = Partial<Record<HttpMethod, IdHandler>>;
 
-const STATIC_ROUTES: Record<string, StaticMethodMap> = {
-  'admin/ocr-config': { GET: adminOcrConfigGet, PUT: adminOcrConfigPut },
-  'admin/ocr-config/test': { POST: adminOcrConfigTestPost },
-  'admin/ocr-logs': { GET: adminOcrLogsGet, DELETE: adminOcrLogsDelete },
-  'auth/logout': { POST: authLogoutPost },
-  'loyalty/broadcast': { POST: loyaltyBroadcastPost },
-  'pos/ota': { GET: posOtaGet },
-  print: { POST: printCreatePost },
-  'print/history': { GET: printHistoryGet },
-  'print/jobs/pending': { GET: printJobsPendingGet },
-  'purchasing/ocr-invoice': { GET: purchasingOcrInvoiceGet, POST: purchasingOcrInvoicePost },
-  'push/notify-banding-absen': { POST: pushNotifyBandingAbsenPost },
-  'push/notify-kasbon': { POST: pushNotifyKasbonPost },
-  'push/notify-pos-auth': { POST: pushNotifyPosAuthPost },
-  'push/notify-pulang-awal': { POST: pushNotifyPulangAwalPost },
-  'push/notify-reminder': { POST: pushNotifyReminderPost },
-  'push/notify-wa-status': { POST: pushNotifyWaStatusPost },
-  'push/subscribe': { POST: pushSubscribePost },
-  'push/test': { POST: pushTestPost },
-  'push/unsubscribe': { POST: pushUnsubscribePost },
-  'security/csp-report': { POST: cspReportPost },
-  templates: { GET: templatesGet, POST: templatesPost },
-  users: { POST: usersPost },
-  'wa-bridge/outbox': { GET: waOutboxGet, PATCH: waOutboxPatch },
-  'wa-bridge/status': { POST: waStatusPost },
-};
+const STATIC_ROUTES = new Map<string, StaticMethodMap>([
+  ['admin/ocr-config', { GET: adminOcrConfigGet, PUT: adminOcrConfigPut }],
+  ['admin/ocr-config/test', { POST: adminOcrConfigTestPost }],
+  ['admin/ocr-logs', { GET: adminOcrLogsGet, DELETE: adminOcrLogsDelete }],
+  ['auth/logout', { POST: authLogoutPost }],
+  ['loyalty/broadcast', { POST: loyaltyBroadcastPost }],
+  ['pos/ota', { GET: posOtaGet }],
+  ['print', { POST: printCreatePost }],
+  ['print/history', { GET: printHistoryGet }],
+  ['print/jobs/pending', { GET: printJobsPendingGet }],
+  ['purchasing/ocr-invoice', { GET: purchasingOcrInvoiceGet, POST: purchasingOcrInvoicePost }],
+  ['push/notify-banding-absen', { POST: pushNotifyBandingAbsenPost }],
+  ['push/notify-kasbon', { POST: pushNotifyKasbonPost }],
+  ['push/notify-pos-auth', { POST: pushNotifyPosAuthPost }],
+  ['push/notify-pulang-awal', { POST: pushNotifyPulangAwalPost }],
+  ['push/notify-reminder', { POST: pushNotifyReminderPost }],
+  ['push/notify-wa-status', { POST: pushNotifyWaStatusPost }],
+  ['push/subscribe', { POST: pushSubscribePost }],
+  ['push/test', { POST: pushTestPost }],
+  ['push/unsubscribe', { POST: pushUnsubscribePost }],
+  ['security/csp-report', { POST: cspReportPost }],
+  ['templates', { GET: templatesGet, POST: templatesPost }],
+  ['users', { POST: usersPost }],
+  ['wa-bridge/outbox', { GET: waOutboxGet, PATCH: waOutboxPatch }],
+  ['wa-bridge/status', { POST: waStatusPost }],
+]);
+
+function pickMethodHandler<T>(
+  handlers: Partial<Record<HttpMethod, T>>,
+  method: HttpMethod,
+): T | undefined {
+  switch (method) {
+    case 'GET':
+      return handlers.GET;
+    case 'POST':
+      return handlers.POST;
+    case 'PUT':
+      return handlers.PUT;
+    case 'PATCH':
+      return handlers.PATCH;
+    case 'DELETE':
+      return handlers.DELETE;
+  }
+}
 
 function resolveDynamicRoute(slug: string[]): { handlers: IdMethodMap; id: string } | null {
   if (slug.length === 3 && slug[0] === 'print' && slug[1] === 'jobs') {
@@ -112,15 +130,15 @@ async function dispatch(
   }
 
   // Cocokkan route statis lebih dulu agar path seperti /api/print/jobs/pending tidak tertangkap [id]
-  const staticHandlers = STATIC_ROUTES[slug.join('/')];
+  const staticHandlers = STATIC_ROUTES.get(slug.join('/'));
   if (staticHandlers) {
-    const handler = staticHandlers[method];
+    const handler = pickMethodHandler(staticHandlers, method);
     return handler ? handler(request) : methodNotAllowed(Object.keys(staticHandlers));
   }
 
   const dynamicMatch = resolveDynamicRoute(slug);
   if (dynamicMatch) {
-    const handler = dynamicMatch.handlers[method];
+    const handler = pickMethodHandler(dynamicMatch.handlers, method);
     return handler
       ? handler(request, { params: Promise.resolve({ id: dynamicMatch.id }) })
       : methodNotAllowed(Object.keys(dynamicMatch.handlers));

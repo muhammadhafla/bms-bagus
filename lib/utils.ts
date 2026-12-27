@@ -76,14 +76,19 @@ export const normalizeBarcode = (input: string): string => {
  * Generate UUID v4 idempotency key
  */
 export const generateIdempotencyKey = (): string => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+  const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  if (typeof cryptoObj?.randomUUID === 'function') {
+    return cryptoObj.randomUUID();
   }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+  if (typeof cryptoObj?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoObj.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  throw new Error('Secure random generator (Web Crypto API) is not available');
 };
 
 /**
@@ -240,22 +245,19 @@ const generateRandomBase34 = (length: number): string => {
   const chars: string[] = [];
   const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
 
-  if (cryptoObj?.getRandomValues) {
-    const buffer = new Uint8Array(length * 2);
-    while (chars.length < length) {
-      cryptoObj.getRandomValues(buffer);
-      for (let i = 0; i < buffer.length && chars.length < length; i++) {
-        const value = buffer[i];
-        if (value < BARCODE_REJECTION_LIMIT) {
-          chars.push(BARCODE_ALPHABET[value % BARCODE_BASE]);
-        }
-      }
-    }
-    return chars.join('');
+  if (!cryptoObj?.getRandomValues) {
+    throw new Error('Secure random generator (Web Crypto API) is not available');
   }
 
+  const buffer = new Uint8Array(length * 2);
   while (chars.length < length) {
-    chars.push(BARCODE_ALPHABET[Math.floor(Math.random() * BARCODE_BASE)]);
+    cryptoObj.getRandomValues(buffer);
+    for (let i = 0; i < buffer.length && chars.length < length; i++) {
+      const value = buffer[i];
+      if (value < BARCODE_REJECTION_LIMIT) {
+        chars.push(BARCODE_ALPHABET[value % BARCODE_BASE]);
+      }
+    }
   }
   return chars.join('');
 };

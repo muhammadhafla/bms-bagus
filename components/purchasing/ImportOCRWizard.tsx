@@ -930,7 +930,7 @@ export default function ImportOCRWizard({
           }
           existingFingerprints.add(fp);
           preparedEntries.push({
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            id: `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
             file,
             rotation: 0,
             highContrast: false,

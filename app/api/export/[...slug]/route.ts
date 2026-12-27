@@ -16,19 +16,19 @@ type IdExportHandler = (
   context: { params: Promise<{ id: string }> },
 ) => Promise<Response>;
 
-const STATIC_EXPORT_ROUTES: Record<string, StaticExportHandler> = {
-  'finance/ledger/csv': exportLedgerCsv,
-  'kehadiran/csv': exportKehadiranCsv,
-  'analytics/csv': exportAnalyticsCsv,
-};
+const STATIC_EXPORT_ROUTES = new Map<string, StaticExportHandler>([
+  ['finance/ledger/csv', exportLedgerCsv],
+  ['kehadiran/csv', exportKehadiranCsv],
+  ['analytics/csv', exportAnalyticsCsv],
+]);
 
-const ID_EXPORT_ROUTES: Record<string, IdExportHandler> = {
-  'inventory/return': exportReturnPdf,
-  'payroll/mutasi': exportMutasiPdf,
-  'payroll/slip-gaji': exportSlipGajiPdf,
-  'warehouse/surat-jalan': exportSuratJalanPdf,
-  'purchasing/inquiry': exportInquiryPdf,
-};
+const ID_EXPORT_ROUTES = new Map<string, IdExportHandler>([
+  ['inventory/return', exportReturnPdf],
+  ['payroll/mutasi', exportMutasiPdf],
+  ['payroll/slip-gaji', exportSlipGajiPdf],
+  ['warehouse/surat-jalan', exportSuratJalanPdf],
+  ['purchasing/inquiry', exportInquiryPdf],
+]);
 
 /**
  * Dispatcher tunggal untuk seluruh endpoint /api/export/* (CSV & PDF)
@@ -41,14 +41,14 @@ export async function GET(
   const { slug } = await context.params;
   const path = slug.join('/');
 
-  const staticHandler = STATIC_EXPORT_ROUTES[path];
+  const staticHandler = STATIC_EXPORT_ROUTES.get(path);
   if (staticHandler) {
     return staticHandler(request);
   }
 
   if (slug.length === 3) {
     const prefix = `${slug[0]}/${slug[1]}`;
-    const idHandler = ID_EXPORT_ROUTES[prefix];
+    const idHandler = ID_EXPORT_ROUTES.get(prefix);
     if (idHandler) {
       return idHandler(request, { params: Promise.resolve({ id: slug[2] }) });
     }

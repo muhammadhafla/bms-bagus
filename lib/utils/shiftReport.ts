@@ -135,6 +135,13 @@ function parseLocaleAmount(raw: string | undefined): number | null {
  * - "Sistem: 500.000, Fisik: 495.000, Setor: 395.000, Laci: 100.000"
  * - "Sistem: Rp 500,000, Fisik: Rp 500,000, Setor: Rp 400,000" (Android lama tanpa Laci)
  */
+const LEGACY_TUTUP_SHIFT_FIELD_REGEX = {
+  Sistem: /Sistem\s*:\s*(-?(?:Rp\.?\s*)?[\d.,]+)/i,
+  Fisik: /Fisik\s*:\s*(-?(?:Rp\.?\s*)?[\d.,]+)/i,
+  Setor: /Setor\s*:\s*(-?(?:Rp\.?\s*)?[\d.,]+)/i,
+  Laci: /Laci\s*:\s*(-?(?:Rp\.?\s*)?[\d.,]+)/i,
+} as const;
+
 export function parseLegacyTutupShiftNote(
   catatan: string | null | undefined,
 ): ParsedLegacyTutupShift | null {
@@ -142,12 +149,8 @@ export function parseLegacyTutupShiftNote(
     return null;
   }
 
-  const extractField = (label: string): number | null => {
-    const regex = new RegExp(
-      `${label}\\s*:\\s*(-?(?:Rp\\.?\\s*)?[\\d.,]+)`,
-      'i',
-    );
-    const match = catatan.match(regex);
+  const extractField = (label: keyof typeof LEGACY_TUTUP_SHIFT_FIELD_REGEX): number | null => {
+    const match = catatan.match(LEGACY_TUTUP_SHIFT_FIELD_REGEX[label]);
     return parseLocaleAmount(match?.[1]);
   };
 

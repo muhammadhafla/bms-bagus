@@ -83,7 +83,7 @@ export function useWaBridge() {
 
   // 2. Realtime Subscriptions on wa_bridge_status and wa_outbox
   useEffect(() => {
-    const channelName = `wa_bridge_web_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const channelName = `wa_bridge_web_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
     const channel = supabase
       .channel(channelName)
       .on(

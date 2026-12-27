@@ -116,10 +116,7 @@ export const bandingAbsenApi = {
         'image/webp': 'webp',
       };
       const ext = extMap[file.type] || 'jpg';
-      const randomPart =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const randomPart = crypto.randomUUID();
       const filePath = `${userId}/${randomPart}.${ext}`;
 
       const { error: uploadError } = await supabase.storage

@@ -322,30 +322,10 @@ export function DateRangePicker({
 
             <div className="flex flex-col gap-4">
               <div
-                className="flex justify-center overflow-x-auto"
+                className="bms-date-range-picker flex justify-center overflow-x-auto"
                 role="group"
                 aria-label="Input rentang tanggal"
               >
-                <style
-                  dangerouslySetInnerHTML={{
-                    __html: `
-                  .rdp-root {
-                    --rdp-accent-color: #6366f1;
-                    --rdp-accent-background-color: #eef2ff;
-                    --rdp-day-height: 36px;
-                    --rdp-day-width: 36px;
-                    margin: 0;
-                  }
-                  .dark .rdp-root {
-                    --rdp-accent-background-color: rgba(99, 102, 241, 0.2);
-                    --rdp-background-color: #262626;
-                  }
-                  .rdp-root * {
-                    color: inherit;
-                  }
-                `,
-                  }}
-                />
                 <DayPicker
                   mode="range"
                   selected={{

@@ -90,7 +90,7 @@ export default function RewardModal({
     setUploadingImage(true);
     try {
       const fileExt = file.name.split('.').pop();
-      const fileName = `reward_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+      const fileName = `reward_${Date.now()}_${crypto.randomUUID().slice(0, 8)}.${fileExt}`;
 
       const { data, error: uploadError } = await supabase.storage
         .from('rewards')

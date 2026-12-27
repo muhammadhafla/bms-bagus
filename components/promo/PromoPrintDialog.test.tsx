@@ -239,7 +239,9 @@ describe('PromoPrintDialog', () => {
     );
 
     expect(
-      screen.getByText(new RegExp(`Melebihi batas ${MAX_PRINT_LINE_ITEMS} baris`, 'i')),
+      screen.getByText((content) =>
+        content.toLowerCase().includes(`melebihi batas ${MAX_PRINT_LINE_ITEMS} baris`),
+      ),
     ).toBeInTheDocument();
   });
 });

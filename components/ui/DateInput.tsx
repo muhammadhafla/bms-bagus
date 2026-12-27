@@ -496,67 +496,6 @@ export const DateInput = forwardRef<HTMLButtonElement, DateInputProps>(
               </div>
 
               <div className="flex justify-center overflow-x-auto">
-                <style
-                  dangerouslySetInnerHTML={{
-                    __html: `
-                  .bms-single-date-picker .rdp-root {
-                    --rdp-accent-color: #6366f1;
-                    --rdp-accent-background-color: #eef2ff;
-                    --rdp-day-height: 36px;
-                    --rdp-day-width: 36px;
-                    margin: 0;
-                  }
-                  .dark .bms-single-date-picker .rdp-root {
-                    --rdp-accent-background-color: rgba(99, 102, 241, 0.25);
-                    --rdp-background-color: #262626;
-                    color: #f5f5f5;
-                  }
-                  .bms-single-date-picker .rdp-dropdowns {
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 0.375rem;
-                  }
-                  .bms-single-date-picker .rdp-dropdown_root {
-                    position: relative;
-                    display: inline-flex;
-                    align-items: center;
-                  }
-                  .bms-single-date-picker .rdp-dropdown {
-                    cursor: pointer;
-                    border-radius: 0.5rem;
-                    border: 1px solid #e5e5e5;
-                    background-color: #fafafa;
-                    color: #171717;
-                    font-size: 0.875rem;
-                    font-weight: 600;
-                    padding: 0.25rem 0.5rem;
-                  }
-                  .bms-single-date-picker .rdp-dropdown option {
-                    background-color: #ffffff;
-                    color: #171717;
-                  }
-                  .dark .bms-single-date-picker .rdp-dropdown {
-                    border-color: #404040;
-                    background-color: #262626;
-                    color: #f5f5f5;
-                  }
-                  .dark .bms-single-date-picker .rdp-dropdown option {
-                    background-color: #171717;
-                    color: #f5f5f5;
-                  }
-                  .bms-single-date-picker .rdp-chevron {
-                    fill: currentColor;
-                  }
-                  .bms-single-date-picker .rdp-today:not(.rdp-selected) {
-                    font-weight: 700;
-                    color: #4f46e5;
-                  }
-                  .dark .bms-single-date-picker .rdp-today:not(.rdp-selected) {
-                    color: #818cf8;
-                  }
-                `,
-                  }}
-                />
                 <DayPicker
                   mode="single"
                   selected={selectedDate}

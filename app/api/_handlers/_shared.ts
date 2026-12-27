@@ -46,7 +46,7 @@ export async function withApiErrorBoundary(
     return await handler();
   } catch (err: unknown) {
     if (logLabel) {
-      console.error(`${logLabel}:`, err);
+      console.error('[api]', logLabel, err);
     }
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

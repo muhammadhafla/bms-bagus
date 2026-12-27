@@ -87,10 +87,6 @@ function formatDateWIBFilename(): string {
   return `${map.year}-${map.month}-${map.day}`;
 }
 
-function isSimpleReportType(type: AnalyticsQuery['type']): type is SimpleReportType {
-  return type === 'branches' || type === 'members' || type === 'promos' || type === 'suppliers';
-}
-
 const SIMPLE_REPORT_BUILDERS: Record<
   SimpleReportType,
   (supabase: SupabaseServer, q: AnalyticsQuery) => Promise<{ dataset?: CsvDataset; error?: string }>
@@ -559,9 +555,24 @@ export async function GET(request: Request) {
   }
 
   const query = parsedQuery.data;
-  const result = isSimpleReportType(query.type)
-    ? await SIMPLE_REPORT_BUILDERS[query.type](supabaseAuth, query)
-    : await buildPaginatedDataset(supabaseAuth, query.type, query);
+  let result: { dataset?: CsvDataset; error?: string };
+  switch (query.type) {
+    case 'branches':
+      result = await SIMPLE_REPORT_BUILDERS.branches(supabaseAuth, query);
+      break;
+    case 'members':
+      result = await SIMPLE_REPORT_BUILDERS.members(supabaseAuth, query);
+      break;
+    case 'promos':
+      result = await SIMPLE_REPORT_BUILDERS.promos(supabaseAuth, query);
+      break;
+    case 'suppliers':
+      result = await SIMPLE_REPORT_BUILDERS.suppliers(supabaseAuth, query);
+      break;
+    default:
+      result = await buildPaginatedDataset(supabaseAuth, query.type, query);
+      break;
+  }
 
   if (result.error || !result.dataset) {
     return new NextResponse(`Gagal mengekspor data: ${result.error || 'Unknown error'}`, {

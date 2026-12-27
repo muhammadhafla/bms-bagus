@@ -132,8 +132,24 @@ function LogoSvgElement({
   }, [src, widthDots, heightDots, thermal1Bit, failed, monoKey]);
 
   const resolvedHref = thermal1Bit && monoDataUrl?.key === monoKey ? monoDataUrl.url : src;
+  const safeHref = (() => {
+    if (!resolvedHref) return null;
+    if (
+      resolvedHref.startsWith('data:image/') ||
+      resolvedHref.startsWith('blob:') ||
+      (resolvedHref.startsWith('/') && !resolvedHref.startsWith('//'))
+    ) {
+      return resolvedHref;
+    }
+    try {
+      const parsed = new URL(resolvedHref);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
+  })();
 
-  if (failed) {
+  if (failed || !safeHref) {
     return (
       <g>
         <rect
@@ -163,7 +179,7 @@ function LogoSvgElement({
 
   return (
     <image
-      href={resolvedHref}
+      href={safeHref}
       x={x}
       y={y}
       width={widthDots}

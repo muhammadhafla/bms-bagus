@@ -79,7 +79,7 @@ export default function ProfilePage() {
 
     const file = e.target.files[0];
     const fileExt = file.name.split('.').pop();
-    const filePath = `${user.id}-${Math.random()}.${fileExt}`;
+    const filePath = `${user.id}-${crypto.randomUUID()}.${fileExt}`;
 
     setIsUploading(true);
     try {

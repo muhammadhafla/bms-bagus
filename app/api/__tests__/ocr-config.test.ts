@@ -48,7 +48,7 @@ describe('/api/admin/ocr-config handlers', () => {
       error: null,
     });
     resolveOcrConfigMock.mockResolvedValue({
-      apiKey: 'AIzaSuperSecretKeyAb12',
+      apiKey: 'dummy-ocr-key-Ab12',
       apiKeySource: 'db',
       modelDefault: 'gemini-helium',
       modelDefaultSource: 'db',
@@ -99,7 +99,7 @@ describe('/api/admin/ocr-config handlers', () => {
     expect(json.data.apiKeyConfigured).toBe(true);
     expect(json.data.apiKeyMasked).toBe('••••Ab12');
     expect(json.data.apiKeySource).toBe('db');
-    expect(JSON.stringify(json)).not.toContain('AIzaSuperSecretKeyAb12');
+    expect(JSON.stringify(json)).not.toContain('dummy-ocr-key-Ab12');
   });
 
   it('PUT upserts updated config rows to system_config', async () => {
@@ -108,7 +108,7 @@ describe('/api/admin/ocr-config handlers', () => {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          apiKey: 'AIzaNewSecretKey9999',
+          apiKey: 'dummy-ocr-key-updated-9999',
           modelDefault: 'gemini-3.8-flash',
           modelAccurate: 'gemini-4-carbon',
         }),
@@ -120,7 +120,7 @@ describe('/api/admin/ocr-config handlers', () => {
     expect(opts).toEqual({ onConflict: 'key' });
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ key: 'gemini_api_key', value: 'AIzaNewSecretKey9999' }),
+        expect.objectContaining({ key: 'gemini_api_key', value: 'dummy-ocr-key-updated-9999' }),
         expect.objectContaining({ key: 'gemini_ocr_model_default', value: 'gemini-3.8-flash' }),
         expect.objectContaining({ key: 'gemini_ocr_model_accurate', value: 'gemini-4-carbon' }),
       ]),

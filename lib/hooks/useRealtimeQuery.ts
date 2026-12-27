@@ -31,7 +31,7 @@ export function useRealtimeQuery({
   useEffect(() => {
     if (!enabled) return;
 
-    const channelName = `realtime-${table}${filter ? `-${filter.replace(/[^a-zA-Z0-9]/g, '_')}` : ''}-${Math.random().toString(36).substring(2, 9)}`;
+    const channelName = `realtime-${table}${filter ? `-${filter.replace(/[^a-zA-Z0-9]/g, '_')}` : ''}-${crypto.randomUUID().slice(0, 8)}`;
     
     const channel = supabase
       .channel(channelName)

@@ -643,3 +643,98 @@ input[type='number'] {
   }
 }
 
+/* Payroll attendance scan indicator animation */
+@keyframes scan {
+  0% {
+    top: 0%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+/* Shared DayPicker overrides (moved from inline <style dangerouslySetInnerHTML>) */
+.bms-date-range-picker .rdp-root,
+.bms-single-date-picker .rdp-root {
+  --rdp-accent-color: #6366f1;
+  --rdp-accent-background-color: #eef2ff;
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  margin: 0;
+}
+
+.dark .bms-date-range-picker .rdp-root {
+  --rdp-accent-background-color: rgba(99, 102, 241, 0.2);
+  --rdp-background-color: #262626;
+}
+
+.bms-date-range-picker .rdp-root * {
+  color: inherit;
+}
+
+.dark .bms-single-date-picker .rdp-root {
+  --rdp-accent-background-color: rgba(99, 102, 241, 0.25);
+  --rdp-background-color: #262626;
+  color: #f5f5f5;
+}
+
+.bms-single-date-picker .rdp-dropdowns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.bms-single-date-picker .rdp-dropdown_root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bms-single-date-picker .rdp-dropdown {
+  cursor: pointer;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e5e5;
+  background-color: #fafafa;
+  color: #171717;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+}
+
+.bms-single-date-picker .rdp-dropdown option {
+  background-color: #ffffff;
+  color: #171717;
+}
+
+.dark .bms-single-date-picker .rdp-dropdown {
+  border-color: #404040;
+  background-color: #262626;
+  color: #f5f5f5;
+}
+
+.dark .bms-single-date-picker .rdp-dropdown option {
+  background-color: #171717;
+  color: #f5f5f5;
+}
+
+.bms-single-date-picker .rdp-chevron {
+  fill: currentColor;
+}
+
+.bms-single-date-picker .rdp-today:not(.rdp-selected) {
+  font-weight: 700;
+  color: #4f46e5;
+}
+
+.dark .bms-single-date-picker .rdp-today:not(.rdp-selected) {
+  color: #818cf8;
+}
+

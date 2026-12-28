@@ -37,7 +37,6 @@ import { Card, PageLoadingSpinner, Spinner } from '@/components/ui';
 import { LowStockAlert } from '@/components/dashboard/LowStockAlert';
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions';
 import { SoftPromptBanner } from '@/components/SoftPromptBanner';
-import { OnboardingBanner } from '@/components/dashboard/OnboardingBanner';
 import { HRAlerts } from '@/components/dashboard/HRAlerts';
 import { MobileLaunchpad } from '@/components/dashboard/MobileLaunchpad';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -169,7 +168,6 @@ function HomeContent() {
         </div>
       }
     >
-      <OnboardingBanner />
       <SoftPromptBanner />
       
       {/* Mobile View (Launchpad) */}

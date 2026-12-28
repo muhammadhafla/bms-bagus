@@ -1,0 +1,264 @@
+'use client';
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { toast } from 'sonner';
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconArrowRight,
+  IconCheck,
+  IconChecklist,
+  IconChevronDown,
+  IconChevronUp,
+  IconCircleX,
+  IconX,
+} from '@tabler/icons-react';
+import { useIsAdmin } from '@/lib/auth';
+import { useOnboardingStatus } from '@/lib/hooks/useOnboardingStatus';
+import {
+  dismissOnboardingBanner,
+  isOnboardingBannerDismissed,
+  isOnboardingReadyCached,
+  subscribeOnboardingStorage,
+  type OnboardingCheckStatus,
+} from '@/lib/onboarding/types';
+import { Button, getButtonClassName } from '@/components/ui';
+
+const emptySubscribe = () => () => {};
+
+function shouldSkipFloatingFetch(): boolean {
+  return isOnboardingBannerDismissed() || isOnboardingReadyCached();
+}
+
+function isHiddenRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return pathname.startsWith('/admin/setup') || pathname.startsWith('/help');
+}
+
+function ItemStatusIcon({ status }: { status: OnboardingCheckStatus }) {
+  if (status === 'ready') {
+    return (
+      <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+        <IconCheck size={12} stroke={2.6} />
+      </span>
+    );
+  }
+  if (status === 'error') {
+    return (
+      <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">
+        <IconAlertCircle size={12} stroke={2.2} />
+      </span>
+    );
+  }
+  if (status === 'partial') {
+    return (
+      <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+        <IconAlertTriangle size={12} stroke={2.2} />
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-neutral-200 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+      <IconCircleX size={12} stroke={2} />
+    </span>
+  );
+}
+
+export function FloatingOnboardingChecklist() {
+  const pathname = usePathname();
+  const isAdminUser = useIsAdmin();
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  const skipFetch = useSyncExternalStore(
+    subscribeOnboardingStorage,
+    shouldSkipFloatingFetch,
+    () => true,
+  );
+  const [expandedPath, setExpandedPath] = useState<string | null>(null);
+  const prevCompletedRef = useRef<number | null>(null);
+
+  const isExpanded = expandedPath !== null && expandedPath === pathname;
+  const hiddenByRoute = isHiddenRoute(pathname);
+  const shouldFetch = mounted && isAdminUser && !hiddenByRoute && !skipFetch;
+  const { data, isLoading, isError } = useOnboardingStatus({
+    enabled: shouldFetch,
+    refetchOnWindowFocus: false,
+  });
+
+  // Tutup card dengan tombol Escape
+  useEffect(() => {
+    if (!isExpanded) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setExpandedPath(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isExpanded]);
+
+  // Toast singkat ketika progres item wajib bertambah
+  useEffect(() => {
+    if (!data) return;
+    const { requiredCompleted, requiredTotal } = data.summary;
+    const prev = prevCompletedRef.current;
+    prevCompletedRef.current = requiredCompleted;
+
+    if (prev !== null && requiredCompleted > prev) {
+      if (requiredTotal > 0 && requiredCompleted === requiredTotal) {
+        toast.success('Semua setup wajib selesai! Environment siap beroperasi.');
+      } else {
+        toast.success(
+          `Setup awal diperbarui: ${requiredCompleted}/${requiredTotal} item wajib selesai.`,
+        );
+      }
+    }
+  }, [data]);
+
+  if (!mounted || !isAdminUser || hiddenByRoute || skipFetch) {
+    return null;
+  }
+
+  if (isLoading || isError || !data) {
+    return null;
+  }
+
+  const { requiredCompleted, requiredTotal, isReadyForOperations } = data.summary;
+  if (isReadyForOperations || requiredTotal === 0) {
+    return null;
+  }
+
+  const requiredItems = data.items.filter((item) => item.tier === 'required');
+  const progressPercent = Math.round((requiredCompleted / requiredTotal) * 100);
+
+  const handleDismiss = () => {
+    setExpandedPath(null);
+    dismissOnboardingBanner();
+  };
+
+  return (
+    <aside
+      aria-label="Checklist setup awal environment"
+      className="fixed right-4 bottom-20 z-40 flex flex-col items-end print:hidden lg:right-5 lg:bottom-5"
+    >
+      {isExpanded && (
+        <div
+          id="floating-onboarding-panel"
+          className="animate-fade-in-up mb-2.5 w-[min(calc(100vw-2rem),22rem)] overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          {/* Header */}
+          <div className="border-b border-neutral-100 bg-amber-50/80 px-4 py-3 dark:border-neutral-800 dark:bg-amber-950/30">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+                  <IconChecklist size={18} stroke={1.9} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-neutral-900 dark:text-white">
+                    Setup Awal ({requiredCompleted}/{requiredTotal} Wajib)
+                  </h2>
+                  <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
+                    Otomatis diperbarui saat data disimpan.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExpandedPath(null)}
+                aria-label="Perkecil checklist setup awal"
+                className="rounded-lg p-1 text-neutral-500 transition-colors hover:bg-amber-100 hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none dark:text-neutral-400 dark:hover:bg-amber-900/40 dark:hover:text-white"
+              >
+                <IconX size={16} />
+              </button>
+            </div>
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/80 dark:bg-amber-900/60">
+              <div
+                className="h-full rounded-full bg-amber-600 transition-all duration-300 dark:bg-amber-400"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+
+          {/* List 4 Item Wajib */}
+          <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {requiredItems.map((item) => {
+              const isActive = item.href ? pathname?.startsWith(item.href) : false;
+              return (
+                <li key={item.id} className="px-4 py-2.5">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <ItemStatusIcon status={item.status} />
+                      <div className="min-w-0">
+                        <p
+                          className={`truncate text-xs font-semibold ${
+                            item.status === 'ready'
+                              ? 'text-neutral-500 line-through dark:text-neutral-400'
+                              : 'text-neutral-900 dark:text-white'
+                          }`}
+                        >
+                          {item.title}
+                        </p>
+                        <p className="truncate text-[11px] text-neutral-500 dark:text-neutral-400">
+                          {item.summary}
+                        </p>
+                      </div>
+                    </div>
+
+                    {item.href && item.status !== 'ready' && !isActive && (
+                      <Link
+                        href={item.href}
+                        className="inline-flex flex-shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-brand-600 transition-colors hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-950/40"
+                      >
+                        Atur
+                        <IconArrowRight size={12} />
+                      </Link>
+                    )}
+                    {isActive && item.status !== 'ready' && (
+                      <span className="flex-shrink-0 rounded-md bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+                        Di sini
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between gap-2 border-t border-neutral-100 bg-neutral-50/80 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-900/80">
+            <Button variant="ghost" size="sm" onClick={handleDismiss}>
+              Sembunyikan 24 jam
+            </Button>
+            <Link
+              href="/admin/setup"
+              className={getButtonClassName({ variant: 'primary', size: 'sm' })}
+            >
+              Lihat semua
+              <IconArrowRight size={14} />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Toggle Pill */}
+      <button
+        type="button"
+        onClick={() => setExpandedPath((prev) => (prev === pathname ? null : (pathname ?? '/')))}
+        aria-expanded={isExpanded}
+        aria-controls="floating-onboarding-panel"
+        className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 shadow-lg transition-all hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none active:scale-95 dark:border-amber-700/80 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900"
+      >
+        <IconChecklist size={16} stroke={2} />
+        <span>
+          Setup {requiredCompleted}/{requiredTotal}
+        </span>
+        {isExpanded ? <IconChevronDown size={15} /> : <IconChevronUp size={15} />}
+      </button>
+    </aside>
+  );
+}

@@ -10,6 +10,7 @@ import { TopLayerToaster } from '@/components/ui/TopLayerToaster';
 import { PosAuthRealtimeListener } from './PosAuthRealtimeListener';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { ModuleTabs } from './ModuleTabs';
+import { FloatingOnboardingChecklist } from './FloatingOnboardingChecklist';
 import { clearOverlaysOnRouteChange } from '@/lib/navigation/overlayBackManager';
 import { recordInternalNavigation } from '@/lib/navigation/safeBack';
 
@@ -71,6 +72,8 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
       <PosAuthRealtimeListener />
       {/* Global Command Palette (Ctrl+K) */}
       <CommandPalette />
+      {/* Persistent Floating Onboarding Checklist (Admin only, auto-hidden when ready) */}
+      <FloatingOnboardingChecklist />
     </>
   );
 }

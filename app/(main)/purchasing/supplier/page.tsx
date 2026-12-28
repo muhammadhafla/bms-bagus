@@ -36,7 +36,7 @@ import { RoleGuard } from '@/components/role';
 import { useAuthStore } from '@/lib/auth';
 import { supplierApi, Supplier, SupplierMutationInput } from '@/lib/api/supplier';
 import { useSuppliers } from '@/lib/hooks/useSuppliers';
-import { queryKeys } from '@/lib/queryKeys';
+import { invalidateOnboardingStatus, queryKeys } from '@/lib/queryKeys';
 import { formatDateWIB, parseUTCDate } from '@/lib/utils';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -156,6 +156,7 @@ function SupplierContent() {
         variables.id ? 'Supplier berhasil diperbarui' : 'Supplier berhasil ditambahkan',
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.suppliers.all });
+      void invalidateOnboardingStatus(queryClient);
       setModalOpen(false);
     },
     onError: (err: Error, variables) => {
@@ -184,6 +185,7 @@ function SupplierContent() {
         updated.is_active ? 'Supplier berhasil diaktifkan kembali' : 'Supplier berhasil dinonaktifkan',
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.suppliers.all });
+      void invalidateOnboardingStatus(queryClient);
       setSupplierToDeactivate(null);
       setReopenEditOnCancel(false);
       setModalOpen(false);
@@ -210,6 +212,7 @@ function SupplierContent() {
       }
       toast.success('Supplier berhasil dihapus');
       queryClient.invalidateQueries({ queryKey: queryKeys.suppliers.all });
+      void invalidateOnboardingStatus(queryClient);
       setSupplierToDelete(null);
       setReopenEditOnCancel(false);
     },

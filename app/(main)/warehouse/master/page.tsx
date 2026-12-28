@@ -26,7 +26,7 @@ import {
 import { AdminOnly } from '@/components/role';
 import { gudangApi } from '@/lib/api/warehouse';
 import { lokasiKerjaApi } from '@/lib/api/payroll/lokasi_kerja';
-import { queryKeys } from '@/lib/queryKeys';
+import { invalidateOnboardingStatus, queryKeys } from '@/lib/queryKeys';
 import { Gudang, TipeGudang } from '@/types/warehouse';
 
 export default function WarehouseMasterPage() {
@@ -124,6 +124,7 @@ export default function WarehouseMasterPage() {
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.warehouseOps.masterList });
       queryClient.invalidateQueries({ queryKey: queryKeys.warehouse.list });
+      void invalidateOnboardingStatus(queryClient);
       setIsModalOpen(false);
     },
     onError: (err: any) => {

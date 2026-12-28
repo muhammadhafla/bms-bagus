@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '@/lib/auth';
+import { invalidateOnboardingStatus } from '@/lib/queryKeys';
 import { supabase } from '@/lib/supabase';
 import {
   IconUsers,
@@ -93,6 +95,7 @@ export default function UsersPage() {
     })),
   );
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -544,7 +547,10 @@ export default function UsersPage() {
       <CreateUserModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onSuccess={fetchUsers}
+        onSuccess={() => {
+          void invalidateOnboardingStatus(queryClient);
+          fetchUsers();
+        }}
       />
 
       <EditUserModal
@@ -552,6 +558,7 @@ export default function UsersPage() {
         onClose={() => setEditUserModal({ ...editUserModal, isOpen: false })}
         onSuccess={() => {
           setEditUserModal({ ...editUserModal, isOpen: false });
+          void invalidateOnboardingStatus(queryClient);
           fetchUsers();
         }}
         userId={editUserModal.userId}

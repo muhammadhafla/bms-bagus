@@ -1,3 +1,5 @@
+import { setOnboardingReadyCache } from '@/lib/onboarding/types';
+
 /**
  * Centralized Query Keys Factory
  * Mencegah key fragmentation/typo dan memudahkan invalidasi cache lintas modul.
@@ -340,4 +342,13 @@ export async function invalidateWarehouseMutation(client: QueryInvalidator) {
     client.invalidateQueries({ queryKey: queryKeys.warehouseOps.summary }),
     client.invalidateQueries({ queryKey: queryKeys.transactions.purchaseDetailAll }),
   ]);
+}
+
+/**
+ * Helper invalidasi status onboarding saat data wajib (gudang, kategori, supplier, users) berubah.
+ * Menghapus cache ready terlebih dahulu agar perubahan 4->3 juga langsung membangunkan widget.
+ */
+export async function invalidateOnboardingStatus(client: QueryInvalidator) {
+  setOnboardingReadyCache(false);
+  await client.invalidateQueries({ queryKey: queryKeys.admin.onboardingStatus });
 }

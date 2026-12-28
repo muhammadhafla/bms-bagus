@@ -35,7 +35,7 @@ import TextInput from '@/components/ui/TextInput';
 import Button from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useQueryClient } from '@tanstack/react-query';
-import { queryKeys } from '@/lib/queryKeys';
+import { invalidateOnboardingStatus, queryKeys } from '@/lib/queryKeys';
 import { formatDateWIB } from '@/lib/utils';
 
 export default function KategoriPage() {
@@ -126,6 +126,7 @@ export default function KategoriPage() {
         );
         queryClient.invalidateQueries({ queryKey: queryKeys.kategori.all });
         queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
+        void invalidateOnboardingStatus(queryClient);
         handleCloseModal();
       }
     } else {
@@ -137,6 +138,7 @@ export default function KategoriPage() {
         setKategoris((prev) => [...prev, result.data as Kategori]);
         queryClient.invalidateQueries({ queryKey: queryKeys.kategori.all });
         queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
+        void invalidateOnboardingStatus(queryClient);
         handleCloseModal();
       }
     }
@@ -153,6 +155,7 @@ export default function KategoriPage() {
       setKategoris((prev) => prev.filter((k) => k.id !== deleteConfirm.id));
       queryClient.invalidateQueries({ queryKey: queryKeys.kategori.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
+      void invalidateOnboardingStatus(queryClient);
     }
     setDeleteConfirm({ isOpen: false, id: null, nama: null });
   };

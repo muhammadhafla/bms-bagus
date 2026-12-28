@@ -40,6 +40,26 @@ export interface OnboardingStatusResponse {
 }
 
 export const ONBOARDING_BANNER_TTL_MS = 24 * 60 * 60 * 1000;
+export const ONBOARDING_STATE_CHANGED_EVENT = 'bms:onboarding-state-changed';
+
+function notifyOnboardingStateChanged(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new Event(ONBOARDING_STATE_CHANGED_EVENT));
+  } catch {
+    // Abaikan error environment non-DOM
+  }
+}
+
+export function subscribeOnboardingStorage(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(ONBOARDING_STATE_CHANGED_EVENT, listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    window.removeEventListener(ONBOARDING_STATE_CHANGED_EVENT, listener);
+    window.removeEventListener('storage', listener);
+  };
+}
 
 /**
  * Mengambil identifier project Supabase dari URL publik untuk mengisolasi cache localStorage
@@ -92,6 +112,7 @@ export function dismissOnboardingBanner(now: number = Date.now(), scope?: string
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(getOnboardingDismissedStorageKey(scope), String(now));
+    notifyOnboardingStateChanged();
   } catch {
     // Abaikan error storage (mis. private mode atau quota penuh)
   }
@@ -118,6 +139,7 @@ export function setOnboardingReadyCache(
     } else {
       window.localStorage.removeItem(key);
     }
+    notifyOnboardingStateChanged();
   } catch {
     // Abaikan error storage
   }

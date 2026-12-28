@@ -30,6 +30,7 @@ const {
   adminOcrConfigTestMock,
   adminOcrLogsGetMock,
   adminOcrLogsDeleteMock,
+  adminOnboardingStatusGetMock,
 } = vi.hoisted(() => ({
   ledgerCsvMock: vi.fn(),
   kehadiranCsvMock: vi.fn(),
@@ -59,6 +60,7 @@ const {
   adminOcrConfigTestMock: vi.fn(),
   adminOcrLogsGetMock: vi.fn(),
   adminOcrLogsDeleteMock: vi.fn(),
+  adminOnboardingStatusGetMock: vi.fn(),
 }));
 
 vi.mock('@/app/api/_handlers/export/finance-ledger-csv', () => ({ GET: ledgerCsvMock }));
@@ -76,6 +78,9 @@ vi.mock('@/app/api/_handlers/admin/ocr-config', () => ({
 vi.mock('@/app/api/_handlers/admin/ocr-logs', () => ({
   GET: adminOcrLogsGetMock,
   DELETE: adminOcrLogsDeleteMock,
+}));
+vi.mock('@/app/api/_handlers/admin/onboarding-status', () => ({
+  GET: adminOnboardingStatusGetMock,
 }));
 vi.mock('@/app/api/_handlers/purchasing/ocr-invoice', () => ({
   GET: purchasingOcrInvoiceGetMock,
@@ -252,6 +257,11 @@ describe('API catch-all dispatchers', () => {
         { params: Promise.resolve({ slug: ['admin', 'ocr-logs'] }) },
       );
       expect(adminOcrLogsDeleteMock).toHaveBeenCalledTimes(1);
+
+      await apiDispatchGet(new Request('http://localhost/api/admin/onboarding-status'), {
+        params: Promise.resolve({ slug: ['admin', 'onboarding-status'] }),
+      });
+      expect(adminOnboardingStatusGetMock).toHaveBeenCalledTimes(1);
     });
 
     it('routes parameterized [id] routes and resolves params.id', async () => {

@@ -27,6 +27,7 @@ import {
   IconBrandWhatsapp,
   IconGift,
   IconCamera,
+  IconChecklist,
 } from '@tabler/icons-react';
 
 export interface RolePermissions {
@@ -554,6 +555,19 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     showInSidebar: false,
     tabGroup: 'pengaturan',
     keywords: ['ocr', 'scan nota', 'gemini', 'ai', 'api key', 'pembelian'],
+    isAllowedForRole: (p) => p.isAdminUser,
+  },
+  {
+    id: 'nav-admin-setup',
+    href: '/admin/setup',
+    title: 'Setup Awal',
+    tabLabel: 'Setup Awal',
+    subtitle: 'Checklist kesiapan data dasar & konfigurasi environment baru',
+    icon: IconChecklist,
+    section: 'settings',
+    showInSidebar: false,
+    tabGroup: 'pengaturan',
+    keywords: ['setup', 'onboarding', 'environment baru', 'checklist', 'konfigurasi awal'],
     isAllowedForRole: (p) => p.isAdminUser,
   },
 ];

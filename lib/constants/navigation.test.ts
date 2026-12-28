@@ -168,6 +168,24 @@ describe('Navigation & Sidebar Restructuring', () => {
     expect(kasirCmds).not.toContain('/admin/ocr-settings');
   });
 
+  it('restricts /admin/setup strictly to admin inside settings section', () => {
+    const adminCmds = getFilteredCommands(adminPerms).map((c) => c.href);
+    const financeCmds = getFilteredCommands(financePerms).map((c) => c.href);
+    const kasirCmds = getFilteredCommands(kasirPerms).map((c) => c.href);
+    const gudangCmds = getFilteredCommands(staffGudangPerms).map((c) => c.href);
+    const setupItem = APP_NAVIGATION_ITEMS.find((i) => i.href === '/admin/setup');
+
+    expect(setupItem).toBeDefined();
+    expect(setupItem?.section).toBe('settings');
+    expect(setupItem?.showInSidebar).toBe(false);
+    expect(setupItem?.tabGroup).toBe('pengaturan');
+    expect(adminCmds).toContain('/admin/setup');
+    expect(financeCmds).not.toContain('/admin/setup');
+    expect(kasirCmds).not.toContain('/admin/setup');
+    expect(gudangCmds).not.toContain('/admin/setup');
+    expect(getActiveSectionByPathname('/admin/setup')).toBe('settings');
+  });
+
   it('hides ModuleTabs on detail pages and shows role-appropriate tabs on list pages', () => {
     expect(getModuleTabsByPathname('/inventory/stock-opname/123', adminPerms)).toBeNull();
     expect(getModuleTabsByPathname('/admin/payroll/gaji/emp-1', adminPerms)).toBeNull();

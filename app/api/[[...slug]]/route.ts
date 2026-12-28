@@ -8,6 +8,7 @@ import {
   GET as adminOcrLogsGet,
   DELETE as adminOcrLogsDelete,
 } from '@/app/api/_handlers/admin/ocr-logs';
+import { GET as adminOnboardingStatusGet } from '@/app/api/_handlers/admin/onboarding-status';
 import { POST as authLogoutPost } from '@/app/api/_handlers/auth/logout';
 import { POST as loyaltyBroadcastPost } from '@/app/api/_handlers/loyalty/broadcast';
 import { GET as posOtaGet } from '@/app/api/_handlers/pos/ota';
@@ -55,6 +56,7 @@ const STATIC_ROUTES = new Map<string, StaticMethodMap>([
   ['admin/ocr-config', { GET: adminOcrConfigGet, PUT: adminOcrConfigPut }],
   ['admin/ocr-config/test', { POST: adminOcrConfigTestPost }],
   ['admin/ocr-logs', { GET: adminOcrLogsGet, DELETE: adminOcrLogsDelete }],
+  ['admin/onboarding-status', { GET: adminOnboardingStatusGet }],
   ['auth/logout', { POST: authLogoutPost }],
   ['loyalty/broadcast', { POST: loyaltyBroadcastPost }],
   ['pos/ota', { GET: posOtaGet }],

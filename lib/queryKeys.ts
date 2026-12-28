@@ -246,7 +246,7 @@ export const queryKeys = {
     summary: ['warehouse-summary'] as const,
   },
 
-  // Members, Users, Loyalty
+  // Members, Users, Loyalty, Admin
   members: {
     all: ['members'] as const,
   },
@@ -255,6 +255,9 @@ export const queryKeys = {
   },
   loyalty: {
     all: ['loyalty'] as const,
+  },
+  admin: {
+    onboardingStatus: ['admin', 'onboarding-status'] as const,
   },
 };
 

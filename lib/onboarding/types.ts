@@ -87,6 +87,28 @@ export function getOnboardingReadyStorageKey(scope?: string): string {
   return `onboarding_required_ready_at:${scope ?? getOnboardingProjectScope()}`;
 }
 
+export function getOnboardingAutoExpandedSessionKey(scope?: string): string {
+  return `onboarding_auto_expanded_session:${scope ?? getOnboardingProjectScope()}`;
+}
+
+export function hasOnboardingAutoExpandedInSession(scope?: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(getOnboardingAutoExpandedSessionKey(scope)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markOnboardingAutoExpandedInSession(scope?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(getOnboardingAutoExpandedSessionKey(scope), '1');
+  } catch {
+    // Abaikan error sessionStorage (mis. private mode / quota penuh)
+  }
+}
+
 function isTimestampWithinTtl(key: string, now: number, ttlMs: number): boolean {
   if (typeof window === 'undefined') return false;
   try {

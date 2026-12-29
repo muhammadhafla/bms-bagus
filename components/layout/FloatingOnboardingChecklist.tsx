@@ -19,8 +19,10 @@ import { useIsAdmin } from '@/lib/auth';
 import { useOnboardingStatus } from '@/lib/hooks/useOnboardingStatus';
 import {
   dismissOnboardingBanner,
+  hasOnboardingAutoExpandedInSession,
   isOnboardingBannerDismissed,
   isOnboardingReadyCached,
+  markOnboardingAutoExpandedInSession,
   subscribeOnboardingStorage,
   type OnboardingCheckStatus,
 } from '@/lib/onboarding/types';
@@ -79,10 +81,16 @@ export function FloatingOnboardingChecklist() {
     shouldSkipFloatingFetch,
     () => true,
   );
+  const canAutoExpand = useSyncExternalStore(
+    emptySubscribe,
+    () => !hasOnboardingAutoExpandedInSession(),
+    () => false,
+  );
+  const [initialPath] = useState<string | null>(pathname);
+  const [userInteracted, setUserInteracted] = useState(false);
   const [expandedPath, setExpandedPath] = useState<string | null>(null);
   const prevCompletedRef = useRef<number | null>(null);
 
-  const isExpanded = expandedPath !== null && expandedPath === pathname;
   const hiddenByRoute = isHiddenRoute(pathname);
   const shouldFetch = mounted && isAdminUser && !hiddenByRoute && !skipFetch;
   const { data, isLoading, isError } = useOnboardingStatus({
@@ -90,11 +98,36 @@ export function FloatingOnboardingChecklist() {
     refetchOnWindowFocus: false,
   });
 
+  const canRenderWidget = Boolean(
+    mounted &&
+      isAdminUser &&
+      !hiddenByRoute &&
+      !skipFetch &&
+      !isLoading &&
+      !isError &&
+      data &&
+      !data.summary.isReadyForOperations &&
+      data.summary.requiredTotal > 0,
+  );
+
+  const isAutoExpanded = Boolean(
+    canRenderWidget && !userInteracted && canAutoExpand && pathname === initialPath,
+  );
+  const isExpanded = isAutoExpanded || (expandedPath !== null && expandedPath === pathname);
+
+  // Tandai sessionStorage setelah widget benar-benar auto-expand 1x pada sesi ini
+  useEffect(() => {
+    if (isAutoExpanded) {
+      markOnboardingAutoExpandedInSession();
+    }
+  }, [isAutoExpanded]);
+
   // Tutup card dengan tombol Escape
   useEffect(() => {
     if (!isExpanded) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        setUserInteracted(true);
         setExpandedPath(null);
       }
     };
@@ -120,63 +153,68 @@ export function FloatingOnboardingChecklist() {
     }
   }, [data]);
 
-  if (!mounted || !isAdminUser || hiddenByRoute || skipFetch) {
+  if (!canRenderWidget || !data) {
     return null;
   }
 
-  if (isLoading || isError || !data) {
-    return null;
-  }
-
-  const { requiredCompleted, requiredTotal, isReadyForOperations } = data.summary;
-  if (isReadyForOperations || requiredTotal === 0) {
-    return null;
-  }
+  const { requiredCompleted, requiredTotal } = data.summary;
 
   const requiredItems = data.items.filter((item) => item.tier === 'required');
   const progressPercent = Math.round((requiredCompleted / requiredTotal) * 100);
 
   const handleDismiss = () => {
+    setUserInteracted(true);
     setExpandedPath(null);
     dismissOnboardingBanner();
+  };
+
+  const handleCollapse = () => {
+    setUserInteracted(true);
+    setExpandedPath(null);
+  };
+
+  const handleToggle = () => {
+    const nextOpen = !isExpanded;
+    setUserInteracted(true);
+    setExpandedPath(nextOpen ? (pathname ?? '/') : null);
   };
 
   return (
     <aside
       aria-label="Checklist setup awal environment"
-      className="fixed right-4 bottom-20 z-40 flex flex-col items-end print:hidden lg:right-5 lg:bottom-5"
+      className="fixed right-4 bottom-20 z-[60] flex flex-col items-end print:hidden lg:right-5 lg:bottom-5"
     >
       {isExpanded && (
         <div
           id="floating-onboarding-panel"
-          className="animate-fade-in-up mb-2.5 w-[min(calc(100vw-2rem),22rem)] overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+          className="animate-fade-in-up mb-3 w-[min(calc(100vw-2rem),23rem)] overflow-hidden rounded-2xl border border-amber-300/80 bg-white shadow-2xl dark:border-amber-600/60 dark:bg-neutral-900 dark:shadow-black/60"
         >
           {/* Header */}
-          <div className="border-b border-neutral-100 bg-amber-50/80 px-4 py-3 dark:border-neutral-800 dark:bg-amber-950/30">
+          <div className="border-b border-amber-200/80 bg-amber-50 px-4 py-3 dark:border-amber-800/60 dark:bg-amber-900/35">
             <div className="flex items-start justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
-                  <IconChecklist size={18} stroke={1.9} />
+                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-800 dark:bg-amber-500/25 dark:text-amber-300">
+                  <IconChecklist size={18} stroke={2} />
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-sm font-bold text-neutral-900 dark:text-white">
                     Setup Awal ({requiredCompleted}/{requiredTotal} Wajib)
                   </h2>
-                  <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
+                  <p className="text-[11px] text-neutral-600 dark:text-neutral-300">
                     Otomatis diperbarui saat data disimpan.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setExpandedPath(null)}
+                onClick={handleCollapse}
                 aria-label="Perkecil checklist setup awal"
-                className="rounded-lg p-1 text-neutral-500 transition-colors hover:bg-amber-100 hover:text-neutral-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none dark:text-neutral-400 dark:hover:bg-amber-900/40 dark:hover:text-white"
+                className="rounded-lg p-1 text-neutral-600 transition-colors hover:bg-amber-200/70 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none dark:text-neutral-300 dark:hover:bg-amber-800/50 dark:hover:text-white"
               >
                 <IconX size={16} />
               </button>
             </div>
-            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/80 dark:bg-amber-900/60">
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-amber-200 dark:bg-amber-950/90">
               <div
                 className="h-full rounded-full bg-amber-600 transition-all duration-300 dark:bg-amber-400"
                 style={{ width: `${progressPercent}%` }}
@@ -245,19 +283,23 @@ export function FloatingOnboardingChecklist() {
         </div>
       )}
 
-      {/* Floating Toggle Pill */}
+      {/* Floating Toggle Pill (high-contrast solid amber for light & dark mode) */}
       <button
         type="button"
-        onClick={() => setExpandedPath((prev) => (prev === pathname ? null : (pathname ?? '/')))}
+        onClick={handleToggle}
         aria-expanded={isExpanded}
         aria-controls="floating-onboarding-panel"
-        className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 shadow-lg transition-all hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none active:scale-95 dark:border-amber-700/80 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900"
+        className="relative inline-flex items-center gap-2 rounded-full bg-amber-500 px-4 py-2.5 text-sm font-bold text-neutral-950 shadow-xl shadow-amber-500/30 ring-2 ring-white/90 transition-all hover:bg-amber-400 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none active:scale-95 dark:bg-amber-400 dark:text-neutral-950 dark:shadow-amber-400/25 dark:ring-neutral-950 dark:hover:bg-amber-300"
       >
-        <IconChecklist size={16} stroke={2} />
-        <span>
-          Setup {requiredCompleted}/{requiredTotal}
+        <span className="relative flex h-2.5 w-2.5 flex-shrink-0" aria-hidden="true">
+          <span className="absolute inline-flex h-full w-full rounded-full bg-rose-600 opacity-80 motion-safe:animate-ping" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-600" />
         </span>
-        {isExpanded ? <IconChevronDown size={15} /> : <IconChevronUp size={15} />}
+        <IconChecklist size={18} stroke={2.2} />
+        <span>
+          Setup Awal · {requiredCompleted}/{requiredTotal}
+        </span>
+        {isExpanded ? <IconChevronDown size={16} /> : <IconChevronUp size={16} />}
       </button>
     </aside>
   );

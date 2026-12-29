@@ -3,8 +3,10 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { FloatingOnboardingChecklist } from './FloatingOnboardingChecklist';
 import {
   ONBOARDING_BANNER_TTL_MS,
+  getOnboardingAutoExpandedSessionKey,
   getOnboardingDismissedStorageKey,
   getOnboardingReadyStorageKey,
+  markOnboardingAutoExpandedInSession,
   setOnboardingReadyCache,
   type OnboardingStatusResponse,
 } from '@/lib/onboarding/types';
@@ -97,6 +99,7 @@ describe('FloatingOnboardingChecklist', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    window.sessionStorage.clear();
     useIsAdminMock.mockReturnValue(true);
     usePathnameMock.mockReturnValue('/dashboard');
     useOnboardingStatusMock.mockReturnValue({
@@ -129,11 +132,21 @@ describe('FloatingOnboardingChecklist', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders collapsed pill, expands 4 required items, and shows "Di sini" on active route', () => {
+  it('auto-expands once per session on first visit and persists sessionStorage flag', () => {
+    render(<FloatingOnboardingChecklist />);
+
+    const pill = screen.getByRole('button', { name: /Setup Awal · 2\/4/i });
+    expect(pill).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Setup Awal (2/4 Wajib)')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(getOnboardingAutoExpandedSessionKey())).toBe('1');
+  });
+
+  it('starts collapsed when sessionStorage already recorded auto-expand, expands on click, and shows "Di sini" on active route', () => {
+    markOnboardingAutoExpandedInSession();
     usePathnameMock.mockReturnValue('/inventory/kategori');
     render(<FloatingOnboardingChecklist />);
 
-    const pill = screen.getByRole('button', { name: /Setup 2\/4/i });
+    const pill = screen.getByRole('button', { name: /Setup Awal · 2\/4/i });
     expect(pill).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(pill);
@@ -151,21 +164,23 @@ describe('FloatingOnboardingChecklist', () => {
   });
 
   it('auto-collapses panel on route change and closes on Escape key', () => {
+    markOnboardingAutoExpandedInSession();
     const { rerender } = render(<FloatingOnboardingChecklist />);
-    fireEvent.click(screen.getByRole('button', { name: /Setup 2\/4/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Setup Awal · 2\/4/i }));
     expect(screen.getByText('Setup Awal (2/4 Wajib)')).toBeInTheDocument();
 
     usePathnameMock.mockReturnValue('/purchasing/supplier');
     rerender(<FloatingOnboardingChecklist />);
     expect(screen.queryByText('Setup Awal (2/4 Wajib)')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Setup 2\/4/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Setup Awal · 2\/4/i }));
     expect(screen.getByText('Setup Awal (2/4 Wajib)')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByText('Setup Awal (2/4 Wajib)')).not.toBeInTheDocument();
   });
 
   it('shows progress toast when requiredCompleted increases and auto-hides at 4/4', () => {
+    markOnboardingAutoExpandedInSession();
     const { rerender, container } = render(<FloatingOnboardingChecklist />);
     expect(toastSuccessMock).not.toHaveBeenCalled();
 
@@ -178,7 +193,7 @@ describe('FloatingOnboardingChecklist', () => {
     expect(toastSuccessMock).toHaveBeenCalledWith(
       'Setup awal diperbarui: 3/4 item wajib selesai.',
     );
-    expect(screen.getByRole('button', { name: /Setup 3\/4/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Setup Awal · 3\/4/i })).toBeInTheDocument();
 
     useOnboardingStatusMock.mockReturnValue({
       data: makeResponse(4),
@@ -193,6 +208,7 @@ describe('FloatingOnboardingChecklist', () => {
   });
 
   it('dismisses for 24h via localStorage and wakes back up when ready cache is cleared', () => {
+    markOnboardingAutoExpandedInSession();
     window.localStorage.setItem(getOnboardingReadyStorageKey(), String(Date.now()));
     const { container } = render(<FloatingOnboardingChecklist />);
     expect(container.firstChild).toBeNull();
@@ -200,9 +216,9 @@ describe('FloatingOnboardingChecklist', () => {
     act(() => {
       setOnboardingReadyCache(false);
     });
-    expect(screen.getByRole('button', { name: /Setup 2\/4/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Setup Awal · 2\/4/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Setup 2\/4/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Setup Awal · 2\/4/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Sembunyikan 24 jam' }));
     expect(container.firstChild).toBeNull();
     expect(Number(window.localStorage.getItem(getOnboardingDismissedStorageKey()))).toBeGreaterThan(

@@ -2,10 +2,16 @@ import { supabase } from './client';
 import { safeQuery } from './utils';
 import { HelpArticle } from '@/app/(main)/help/types';
 
+const HELP_ARTICLE_COLUMNS =
+  'id, slug, title, category, content_md, storage_path, icon_name, order_index, is_published, created_by, created_at, updated_at';
+
 export const helpDocsApi = {
   async getAll(options?: { publishedOnly?: boolean }) {
     return safeQuery<HelpArticle[]>(async () => {
-      let query = supabase.from('help_articles').select('*').order('order_index', { ascending: true });
+      let query = supabase
+        .from('help_articles')
+        .select(HELP_ARTICLE_COLUMNS)
+        .order('order_index', { ascending: true });
       if (options?.publishedOnly !== false) {
         query = query.eq('is_published', true);
       }
@@ -18,7 +24,7 @@ export const helpDocsApi = {
     return safeQuery<HelpArticle>(async () => {
       const result = await supabase
         .from('help_articles')
-        .select('*')
+        .select(HELP_ARTICLE_COLUMNS)
         .eq('slug', slug)
         .maybeSingle();
       return { data: result.data as HelpArticle | null, error: result.error as Error | null };
@@ -29,7 +35,7 @@ export const helpDocsApi = {
     return safeQuery<HelpArticle>(async () => {
       const result = await supabase
         .from('help_articles')
-        .select('*')
+        .select(HELP_ARTICLE_COLUMNS)
         .eq('id', id)
         .single();
       return { data: result.data as HelpArticle | null, error: result.error as Error | null };

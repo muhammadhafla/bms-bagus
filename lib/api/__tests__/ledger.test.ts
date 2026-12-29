@@ -162,12 +162,14 @@ describe('ledgerApi', () => {
     it('applies date, category, and gudang filters in getPengeluaranOperasional', async () => {
       const chain = {
         order: vi.fn(),
+        range: vi.fn(),
         gte: vi.fn(),
         lte: vi.fn(),
         eq: vi.fn(),
         then: undefined as unknown,
       };
       chain.order.mockReturnValue(chain);
+      chain.range.mockReturnValue(chain);
       chain.gte.mockReturnValue(chain);
       chain.lte.mockReturnValue(chain);
       chain.eq.mockReturnValue(chain);

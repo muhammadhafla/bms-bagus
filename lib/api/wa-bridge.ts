@@ -2,13 +2,20 @@ import { supabase } from './client';
 import { safeQuery } from './utils';
 import { WaBridgeStatus, WaOutboxItem, WaOutboxFilter, WaSettings } from '@/types/wa-bridge';
 
+const WA_BRIDGE_STATUS_COLUMNS =
+  'id, id_gudang, connected, phone, name, qr_base64, qr_expires_at, is_session_corrupted, queue_stats, updated_at';
+const WA_SETTINGS_COLUMNS =
+  'id, wa_receipt_promo_footer, enable_inactivity_reminder, inactivity_reminder_interval_days, inactivity_reminder_phone, last_phone_active_date, updated_at';
+const WA_OUTBOX_COLUMNS =
+  'id, reference_id, phone, message, type, source, status, error_message, id_gudang, created_at, read_at';
+
 export const waBridgeApi = {
   /**
    * Mengambil status bridge WhatsApp terbaru (global atau per gudang)
    */
   async getBridgeStatus(gudangId?: string | null) {
     return safeQuery<WaBridgeStatus | null>(async () => {
-      let query = supabase.from('wa_bridge_status').select('*');
+      let query = supabase.from('wa_bridge_status').select(WA_BRIDGE_STATUS_COLUMNS);
       if (gudangId) {
         query = query.eq('id_gudang', gudangId);
       } else {
@@ -27,7 +34,7 @@ export const waBridgeApi = {
     return safeQuery<WaSettings | null>(async () => {
       const result = await supabase
         .from('wa_settings')
-        .select('*')
+        .select(WA_SETTINGS_COLUMNS)
         .order('updated_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -78,7 +85,7 @@ export const waBridgeApi = {
 
       let query = supabase
         .from('wa_outbox')
-        .select('*, gudang:id_gudang(id, kode_gudang, nama)', { count: 'exact' });
+        .select(`${WA_OUTBOX_COLUMNS}, gudang:id_gudang(id, kode_gudang, nama)`, { count: 'exact' });
 
       // Exclude internal system commands from user transaction history view
       query = query.neq('type', 'system_command');

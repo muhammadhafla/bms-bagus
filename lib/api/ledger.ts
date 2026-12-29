@@ -37,18 +37,25 @@ export interface LedgerPaginatedResult {
 }
 
 export const ledgerApi = {
-  // Mengambil daftar Pengeluaran Operasional
+  // Mengambil daftar Pengeluaran Operasional (dibatasi agar tidak unbounded)
   async getPengeluaranOperasional(
     startDate?: string,
     endDate?: string,
     kategori?: string,
-    gudangId?: string
+    gudangId?: string,
+    options?: { limit?: number; offset?: number },
   ) {
+    const limit = Math.max(1, Math.min(1000, options?.limit ?? 500));
+    const offset = Math.max(0, options?.offset ?? 0);
+
     let query = supabase
       .from('pengeluaran_operasional')
-      .select('*, profiles(nama), gudang:gudang_id(id, nama, kode_gudang)')
+      .select(
+        'id, tanggal, kategori, nominal, keterangan, metode_pembayaran, gudang_id, created_by, created_at, updated_at, profiles(nama), gudang:gudang_id(id, nama, kode_gudang)',
+      )
       .order('tanggal', { ascending: false })
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
 
     if (startDate) query = query.gte('tanggal', startDate);
     if (endDate) query = query.lte('tanggal', endDate);

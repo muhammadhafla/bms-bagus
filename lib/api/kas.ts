@@ -128,46 +128,13 @@ export const kasApi = {
         };
       }
 
-      let query = supabase.from('kas_log').select('tipe, jumlah');
-
-      if (options.startDate) {
-        query = query.gte('created_at', options.startDate + 'T00:00:00+07:00');
-      }
-      if (options.endDate) {
-        query = query.lte('created_at', options.endDate + 'T23:59:59+07:00');
-      }
-      if (options.userId) {
-        query = query.eq('created_by', options.userId);
-      }
-      if (options.gudangId) {
-        query = query.eq('gudang_id', options.gudangId);
-      }
-
-      const { data, error } = await safeQuery(async () => {
-        const res = await query;
-        return {
-          data: res.data as { tipe: string; jumlah: number }[],
-          error: res.error as Error | null,
-        };
-      });
-
-      if (error || !data) {
-        return { pemasukan: 0, pengeluaran: 0, saldo: 0, error };
-      }
-
-      let pemasukan = 0;
-      let pengeluaran = 0;
-
-      data.forEach((row) => {
-        if (row.tipe === 'JUAL' || row.tipe === 'SETOR') {
-          pemasukan += Number(row.jumlah);
-        } else if (row.tipe === 'TARIK' || row.tipe === 'RETURN') {
-          pengeluaran += Number(row.jumlah);
-        }
-        // TUTUP_SHIFT diabaikan dalam kalkulasi saldo karena jumlahnya 0 atau tidak mempengaruhi cash flow
-      });
-
-      return { pemasukan, pengeluaran, saldo: pemasukan - pengeluaran, error: null };
+      // Fail-closed: jangan fallback ke agregasi client-side yang rawan terpotong limit 1.000 PostgREST
+      return {
+        pemasukan: 0,
+        pengeluaran: 0,
+        saldo: 0,
+        error: rpcRes.error || { message: 'Gagal memuat ringkasan kas dari server.' },
+      };
     } catch (err: any) {
       console.error('Error calculating kas summary:', err);
       return {
@@ -197,7 +164,8 @@ export const kasApi = {
         )
         .gte('created_at', date + 'T00:00:00+07:00')
         .lte('created_at', date + 'T23:59:59+07:00')
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: true })
+        .limit(1000);
 
       if (gudangId) {
         query = query.eq('gudang_id', gudangId);
@@ -276,50 +244,31 @@ export const kasApi = {
   },
 
   /**
-   * Menghitung saldo shift berjalan untuk user aktif.
-   * Dihitung sejak TUTUP_SHIFT terakhir.
+   * Menghitung saldo shift berjalan untuk user aktif secara server-side (bebas limit 1.000 PostgREST).
+   * Dihitung sejak TUTUP_SHIFT terakhir via RPC get_current_shift_balance.
    */
   async getCurrentShiftBalance(userId: string) {
     try {
-      // 1. Cari TUTUP_SHIFT terakhir
-      const lastTutup = await supabase
-        .from('kas_log')
-        .select('created_at')
-        .eq('created_by', userId)
-        .eq('tipe', 'TUTUP_SHIFT')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const rpcRes = await supabase.rpc('get_current_shift_balance', {
+        p_user_id: userId,
+      });
 
-      // 2. Ambil semua log sejak saat itu
-      let query = supabase.from('kas_log').select('tipe, jumlah').eq('created_by', userId);
-
-      if (lastTutup.data?.created_at) {
-        query = query.gt('created_at', lastTutup.data.created_at);
+      if (rpcRes.error || !rpcRes.data) {
+        return {
+          pemasukan: 0,
+          pengeluaran: 0,
+          saldo: 0,
+          error: rpcRes.error || { message: 'Gagal memuat saldo kas shift.' },
+        };
       }
 
-      const { data, error } = await safeQuery(async () => {
-        const res = await query;
-        return {
-          data: res.data as { tipe: string; jumlah: number }[],
-          error: res.error as Error | null,
-        };
-      });
-
-      if (error || !data) return { pemasukan: 0, pengeluaran: 0, saldo: 0, error };
-
-      let pemasukan = 0;
-      let pengeluaran = 0;
-
-      data.forEach((row) => {
-        if (row.tipe === 'JUAL' || row.tipe === 'SETOR') {
-          pemasukan += Number(row.jumlah);
-        } else if (row.tipe === 'TARIK' || row.tipe === 'RETURN') {
-          pengeluaran += Number(row.jumlah);
-        }
-      });
-
-      return { pemasukan, pengeluaran, saldo: pemasukan - pengeluaran, error: null };
+      const raw = rpcRes.data as { pemasukan?: number; pengeluaran?: number; saldo?: number };
+      return {
+        pemasukan: Number(raw.pemasukan || 0),
+        pengeluaran: Number(raw.pengeluaran || 0),
+        saldo: Number(raw.saldo || 0),
+        error: null,
+      };
     } catch (err: any) {
       console.error('Error calculating current shift balance:', err);
       return {

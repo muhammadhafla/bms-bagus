@@ -43,32 +43,34 @@ describe('kasApi & stockAdjustmentApi', () => {
       });
     });
 
-    it('falls back to manual row aggregation (ignoring TUTUP_SHIFT) when RPC fails', async () => {
-      rpcMock.mockResolvedValueOnce({ data: null, error: new Error('RPC missing') });
-
-      const chain: any = {
-        gte: vi.fn(() => chain),
-        lte: vi.fn(() => chain),
-        eq: vi.fn(() => chain),
-        then: (resolve: (v: unknown) => void) =>
-          Promise.resolve({
-            data: [
-              { tipe: 'JUAL', jumlah: 100000 },
-              { tipe: 'SETOR', jumlah: 50000 },
-              { tipe: 'TARIK', jumlah: 20000 },
-              { tipe: 'RETURN', jumlah: 10000 },
-              { tipe: 'TUTUP_SHIFT', jumlah: 999999 },
-            ],
-            error: null,
-          }).then(resolve),
-      };
-      fromMock.mockReturnValue({ select: () => chain });
+    it('fails closed (no client-side fallback truncation) when RPC fails', async () => {
+      const rpcErr = new Error('RPC missing');
+      rpcMock.mockResolvedValueOnce({ data: null, error: rpcErr });
 
       const res = await kasApi.getSummary({});
       expect(res).toEqual({
-        pemasukan: 150000,
-        pengeluaran: 30000,
-        saldo: 120000,
+        pemasukan: 0,
+        pengeluaran: 0,
+        saldo: 0,
+        error: rpcErr,
+      });
+      expect(fromMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('kasApi.getCurrentShiftBalance', () => {
+    it('uses get_current_shift_balance RPC server-side', async () => {
+      rpcMock.mockResolvedValueOnce({
+        data: { pemasukan: '250000', pengeluaran: '50000', saldo: '200000' },
+        error: null,
+      });
+
+      const res = await kasApi.getCurrentShiftBalance('u-1');
+      expect(rpcMock).toHaveBeenCalledWith('get_current_shift_balance', { p_user_id: 'u-1' });
+      expect(res).toEqual({
+        pemasukan: 250000,
+        pengeluaran: 50000,
+        saldo: 200000,
         error: null,
       });
     });
@@ -80,6 +82,7 @@ describe('kasApi & stockAdjustmentApi', () => {
         gte: vi.fn(() => chain),
         lte: vi.fn(() => chain),
         order: vi.fn(() => chain),
+        limit: vi.fn(() => chain),
         eq: vi.fn(() => chain),
         then: (resolve: (v: unknown) => void) =>
           Promise.resolve({

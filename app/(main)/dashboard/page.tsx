@@ -66,8 +66,10 @@ function HomeContent() {
     isLoading: statsLoading,
     refetch: refetchStats,
   } = useQuery({
-    queryKey: ['dashboard', 'stats'],
-    queryFn: () => dashboardApi.getStats().then((res) => res.data),
+    queryKey: ['dashboard', 'stats', isAdminUser ? 'admin' : 'staff'],
+    queryFn: () =>
+      dashboardApi.getStats({ includeProfit: isAdminUser }).then((res) => res.data),
+    enabled: !!user && initialized,
     staleTime: 60 * 1000,
     refetchOnWindowFocus: true,
   });

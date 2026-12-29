@@ -458,43 +458,13 @@ export const supplierInquiryApi = {
   ) {
     return safeQuery<boolean>(
       async () => {
-        const touchedInquiryIds = new Set<string>();
+        if (!updates.length) return { data: true, error: null };
 
-        for (const u of updates) {
-          const hasReply = u.harga_penawaran !== null || u.qty_tersedia !== null;
-          const nextStatus: InquiryItemStatus | undefined =
-            u.item_status && u.item_status !== 'pending'
-              ? u.item_status
-              : hasReply
-                ? 'quoted'
-                : u.item_status;
+        const { error } = await supabase.rpc('bulk_update_supplier_inquiry_replies', {
+          p_updates: updates as unknown as Database['public']['Functions']['bulk_update_supplier_inquiry_replies']['Args']['p_updates'],
+        });
 
-          const payload: Database['public']['Tables']['supplier_inquiry_items']['Update'] = {
-            harga_penawaran: u.harga_penawaran,
-            qty_tersedia: u.qty_tersedia,
-          };
-          if (u.qty_minta !== undefined) payload.qty_minta = u.qty_minta;
-          if (u.catatan_item !== undefined) payload.catatan_item = u.catatan_item;
-          if (nextStatus !== undefined) payload.item_status = nextStatus;
-
-          const { error } = await supabase
-            .from('supplier_inquiry_items')
-            .update(payload)
-            .eq('id', u.id);
-
-          if (error) return { data: null, error: error as Error };
-          if (nextStatus === 'quoted') touchedInquiryIds.add(u.inquiry_id);
-        }
-
-        if (touchedInquiryIds.size > 0) {
-          const nowIso = new Date().toISOString();
-          await supabase
-            .from('supplier_inquiries')
-            .update({ status: 'quoted', quoted_at: nowIso })
-            .in('id', Array.from(touchedInquiryIds))
-            .in('status', ['draft', 'sent']);
-        }
-
+        if (error) return { data: null, error: error as Error };
         return { data: true, error: null };
       },
       { isMutation: true },

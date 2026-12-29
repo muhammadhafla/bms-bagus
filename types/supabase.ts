@@ -3962,6 +3962,10 @@ export type Database = {
         Args: { p_items: Json; p_opname_id: string }
         Returns: Json
       }
+      bulk_update_supplier_inquiry_replies: {
+        Args: { p_updates: Json }
+        Returns: boolean
+      }
       calculate_distance: {
         Args: { lat1: number; lat2: number; lon1: number; lon2: number }
         Returns: number
@@ -4311,6 +4315,7 @@ export type Database = {
           updated_at: string
         }[]
       }
+      get_current_shift_balance: { Args: { p_user_id?: string }; Returns: Json }
       get_dashboard_stats: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -4600,6 +4605,16 @@ export type Database = {
           total_modal: number
           total_penjualan: number
           total_profit: number
+        }[]
+      }
+      get_recent_transactions: {
+        Args: { p_limit?: number }
+        Returns: {
+          created_at: string
+          id: string
+          tanggal: string
+          total: number
+          type: string
         }[]
       }
       get_returns_export_paginated: {
@@ -5405,6 +5420,34 @@ export type Database = {
       update_supplier_ocr_custom_note: {
         Args: { p_custom_note: string; p_supplier_id: string }
         Returns: undefined
+      }
+      upsert_promosi_with_items: {
+        Args: {
+          p_id: string
+          p_is_member_only: boolean
+          p_items: Json
+          p_nama: string
+          p_status: string
+          p_tanggal_mulai: string
+          p_tanggal_selesai: string
+        }
+        Returns: {
+          created_at: string | null
+          created_by: string | null
+          id: string
+          is_member_only: boolean
+          nama: string
+          status: string
+          tanggal_mulai: string
+          tanggal_selesai: string
+          updated_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "promosi"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       upsert_supplier_ocr_aliases: {
         Args: { p_entries: Json; p_supplier_id: string }

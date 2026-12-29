@@ -6,6 +6,22 @@ import {
   fetchWithAbortTimeout,
   safeSupabaseQuery,
 } from './utils';
+import { sanitizeSearchQuery } from '@/lib/utils';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function applyPenjualanSearch<T>(query: T, search?: string): T {
+  if (!search) return query;
+  const cleanSearch = sanitizeSearchQuery(search);
+  if (!cleanSearch) return query;
+  if (UUID_REGEX.test(cleanSearch)) {
+    return (query as { eq: (col: string, val: string) => T }).eq('id', cleanSearch);
+  }
+  return (query as { ilike: (col: string, val: string) => T }).ilike(
+    'nomor_struk',
+    `%${cleanSearch}%`,
+  );
+}
 
 export interface PenjualanItem {
   inventory_id: string;
@@ -77,16 +93,13 @@ export const penjualanApi = {
       let query = supabase
         .from('penjualan')
         .select(
-          '*, profiles:created_by(nama, username), members:member_id(name, whatsapp_number), gudang:gudang_id(id, nama, kode_gudang)',
+          'id, idempotency_key, tanggal, total, subtotal_sebelum_diskon, diskon_nominal, diskon_persen, discount_member_amount, payment_method, cash_amount, qris_amount, kembalian, member_id, points_earned, points_redeemed, status, paid_at, created_at, created_by, gudang_id, shift_id, nomor_struk, profiles:created_by(nama, username), members:member_id(name, whatsapp_number), gudang:gudang_id(id, nama, kode_gudang)',
           { count: 'exact' },
         )
         .order(sortBy, { ascending: isAscending })
         .range(offset, offset + limit - 1);
 
-      if (options?.search) {
-        // Asumsi penjualan memiliki id (atau kolom lain) yang bisa dicari.
-        query = query.ilike('id', `%${options.search}%`);
-      }
+      query = applyPenjualanSearch(query, options?.search);
       query = applyTransactionFilters(query, options);
 
       return await executePagedSupabaseList<any>(query);
@@ -103,10 +116,8 @@ export const penjualanApi = {
     gudangId?: string;
   }) {
     try {
-      let query = supabase.from('penjualan').select('*', { count: 'exact', head: true });
-      if (options?.search) {
-        query = query.ilike('id', `%${options.search}%`);
-      }
+      let query = supabase.from('penjualan').select('id', { count: 'exact', head: true });
+      query = applyPenjualanSearch(query, options?.search);
       query = applyTransactionFilters(query, options);
       return await executeHeadCount(query);
     } catch (err: any) {

@@ -61,7 +61,15 @@ export async function GET(request: Request) {
       .from('print_jobs')
       .select(
         `
-        *,
+        id,
+        template_id,
+        payload_json,
+        status,
+        gudang_id,
+        device_name,
+        claimed_at,
+        printed_at,
+        created_at,
         label_templates (
           name,
           language,

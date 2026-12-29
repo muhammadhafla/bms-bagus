@@ -39,8 +39,28 @@ describe('penjualanApi', () => {
       gudangId: 'g-1',
     });
     expect(res).toEqual({ data: [{ id: 'sale-1', total: 50000 }], total: 1, error: null });
-    expect(chain.ilike).toHaveBeenCalledWith('id', '%sale-1%');
+    expect(chain.ilike).toHaveBeenCalledWith('nomor_struk', '%sale-1%');
     expect(chain.eq).toHaveBeenCalledWith('gudang_id', 'g-1');
+  });
+
+  it('uses exact eq match when search is a valid UUID', async () => {
+    const uuid = '11111111-2222-3333-4444-555555555555';
+    const chain: any = {
+      order: vi.fn(() => chain),
+      range: vi.fn(() => chain),
+      ilike: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
+      then: (resolve: (v: unknown) => void) =>
+        Promise.resolve({ data: [{ id: uuid, total: 50000 }], count: 1, error: null }).then(
+          resolve,
+        ),
+    };
+    fromMock.mockReturnValue({ select: () => chain });
+
+    const res = await penjualanApi.getAll({ search: uuid });
+    expect(res.total).toBe(1);
+    expect(chain.eq).toHaveBeenCalledWith('id', uuid);
+    expect(chain.ilike).not.toHaveBeenCalled();
   });
 
   it('returns count or error in getCount', async () => {

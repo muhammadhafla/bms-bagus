@@ -35,10 +35,11 @@ export interface RecentTransaction {
 }
 
 export const dashboardApi = {
-  async getStats(): Promise<{ data: DashboardStats | null; error: unknown }> {
+  async getStats(options?: { includeProfit?: boolean }): Promise<{ data: DashboardStats | null; error: unknown }> {
+    const includeProfit = options?.includeProfit !== false;
     const today = format(new Date(), 'yyyy-MM-dd');
 
-    const [statsResult, todayProfitResult] = await Promise.all([
+    const [statsResult, todayResult] = await Promise.all([
       safeQuery<{ total_inventory_value: number; total_items: number; low_stock_items: number }>(
         async () => {
           const result = await supabase.rpc('get_dashboard_stats').single();
@@ -52,32 +53,57 @@ export const dashboardApi = {
           };
         },
       ),
-      // Gunakan RPC get_today_profit — profit benar berdasarkan cost_at_sale (HPP)
-      safeQuery<{
-        today_sales: number;
-        today_cogs: number;
-        today_profit: number;
-        today_purchases: number;
-        today_transactions: number;
-      }>(async () => {
-        const result = await supabase.rpc('get_today_profit', { p_date: today }).single();
-        return {
-          data: result.data as {
+      includeProfit
+        ? // Gunakan RPC get_today_profit — khusus admin/finance, profit berdasarkan cost_at_sale (HPP)
+          safeQuery<{
             today_sales: number;
             today_cogs: number;
             today_profit: number;
             today_purchases: number;
             today_transactions: number;
-          } | null,
-          error: result.error as Error | null,
-        };
-      }),
+          }>(async () => {
+            const result = await supabase.rpc('get_today_profit', { p_date: today }).single();
+            return {
+              data: result.data as {
+                today_sales: number;
+                today_cogs: number;
+                today_profit: number;
+                today_purchases: number;
+                today_transactions: number;
+              } | null,
+              error: result.error as Error | null,
+            };
+          })
+        : // Non-admin: hanya hitung transaksi cabang sendiri (ter-scope otomatis oleh RLS)
+          safeQuery<{
+            today_sales: number;
+            today_cogs: number;
+            today_profit: number;
+            today_purchases: number;
+            today_transactions: number;
+          }>(async () => {
+            const res = await supabase
+              .from('penjualan')
+              .select('id', { count: 'exact', head: true })
+              .eq('tanggal', today)
+              .in('status', ['paid', 'completed']);
+            return {
+              data: {
+                today_sales: 0,
+                today_cogs: 0,
+                today_profit: 0,
+                today_purchases: 0,
+                today_transactions: res.count || 0,
+              },
+              error: res.error as Error | null,
+            };
+          }),
     ]);
 
-    if (statsResult.error || todayProfitResult.error) {
+    if (statsResult.error || todayResult.error) {
       return {
         data: null,
-        error: statsResult.error || todayProfitResult.error,
+        error: statsResult.error || todayResult.error,
       };
     }
 
@@ -85,12 +111,12 @@ export const dashboardApi = {
       data: {
         totalInventoryValue: statsResult.data?.total_inventory_value || 0,
         totalItems: statsResult.data?.total_items || 0,
-        todaySales: todayProfitResult.data?.today_sales || 0,
-        todayPurchases: todayProfitResult.data?.today_purchases || 0,
+        todaySales: todayResult.data?.today_sales || 0,
+        todayPurchases: todayResult.data?.today_purchases || 0,
         // Profit = revenue - cost_at_sale (HPP), bukan penjualan - pembelian hari ini
-        todayProfit: todayProfitResult.data?.today_profit || 0,
+        todayProfit: todayResult.data?.today_profit || 0,
         lowStockItems: statsResult.data?.low_stock_items || 0,
-        todayTransactions: todayProfitResult.data?.today_transactions || 0,
+        todayTransactions: todayResult.data?.today_transactions || 0,
       },
       error: null,
     };
@@ -145,11 +171,7 @@ export const dashboardApi = {
 
   async getRecentTransactions(): Promise<{ data: RecentTransaction[]; error: unknown }> {
     const result = await safeQuery<RecentTransaction[]>(async () => {
-      const res = await supabase
-        .from('v_recent_transactions')
-        .select('id, type, total, tanggal, created_at')
-        .order('created_at', { ascending: false })
-        .limit(10);
+      const res = await supabase.rpc('get_recent_transactions', { p_limit: 10 });
       return { data: res.data as RecentTransaction[] | null, error: res.error as Error | null };
     });
 

@@ -24,12 +24,15 @@ export interface PromoItem {
   inventory?: Partial<InventoryItem> | null;
 }
 
+const PROMO_COLUMNS =
+  'id, nama, tanggal_mulai, tanggal_selesai, status, is_member_only, created_at, updated_at, created_by';
+
 export const promoApi = {
   async getAll() {
     return safeQuery<Promo[]>(async () => {
       const result = await supabase
         .from('promosi')
-        .select('*')
+        .select(PROMO_COLUMNS)
         .order('tanggal_mulai', { ascending: false });
       return { data: result.data, error: result.error as Error | null };
     });
@@ -37,12 +40,18 @@ export const promoApi = {
 
   async getById(id: string) {
     return safeQuery<{ promo: Promo; items: PromoItem[] }>(async () => {
-      const promoResult = await supabase.from('promosi').select('*').eq('id', id).single();
+      const promoResult = await supabase
+        .from('promosi')
+        .select(PROMO_COLUMNS)
+        .eq('id', id)
+        .single();
       if (promoResult.error) return { data: null, error: promoResult.error as Error };
 
       const itemsResult = await supabase
         .from('promosi_items')
-        .select('*, inventory:inventory_id(*)')
+        .select(
+          'id, promosi_id, inventory_id, diskon_nominal, created_at, inventory:inventory_id(id, kode_barcode, nama_barang, harga_jual, stok, unit, is_discontinued)',
+        )
         .eq('promosi_id', id);
 
       if (itemsResult.error) return { data: null, error: itemsResult.error as Error };
@@ -59,64 +68,22 @@ export const promoApi = {
 
   async upsert(promo: Partial<Promo>, items: { inventory_id: string; diskon_nominal: number }[]) {
     return safeQuery<Promo>(async () => {
-      let promoId = promo.id;
-
-      if (promoId) {
-        const { error } = await supabase
-          .from('promosi')
-          .update({
-            nama: promo.nama,
-            tanggal_mulai: promo.tanggal_mulai,
-            tanggal_selesai: promo.tanggal_selesai,
-            status: promo.status || 'aktif',
-            is_member_only: promo.is_member_only ?? false,
-          })
-          .eq('id', promoId);
-        if (error) throw error;
-      } else {
-        if (!promo.nama || !promo.tanggal_mulai || !promo.tanggal_selesai) {
-          throw new Error('Nama dan periode promo wajib diisi');
-        }
-        const { data, error } = await supabase
-          .from('promosi')
-          .insert({
-            nama: promo.nama,
-            tanggal_mulai: promo.tanggal_mulai,
-            tanggal_selesai: promo.tanggal_selesai,
-            status: promo.status || 'aktif',
-            is_member_only: promo.is_member_only ?? false,
-          })
-          .select('id')
-          .single();
-        if (error) throw error;
-        promoId = data.id;
+      if (!promo.nama || !promo.tanggal_mulai || !promo.tanggal_selesai) {
+        throw new Error('Nama dan periode promo wajib diisi');
       }
 
-      if (promoId) {
-        const { error: delError } = await supabase
-          .from('promosi_items')
-          .delete()
-          .eq('promosi_id', promoId);
-        if (delError) throw delError;
+      const { data, error } = await supabase.rpc('upsert_promosi_with_items', {
+        p_id: promo.id ?? (null as unknown as string),
+        p_nama: promo.nama,
+        p_tanggal_mulai: promo.tanggal_mulai,
+        p_tanggal_selesai: promo.tanggal_selesai,
+        p_status: promo.status || 'aktif',
+        p_is_member_only: promo.is_member_only ?? false,
+        p_items: items || [],
+      });
 
-        if (items && items.length > 0) {
-          const insertData = items.map((i) => ({
-            promosi_id: promoId,
-            inventory_id: i.inventory_id,
-            diskon_nominal: i.diskon_nominal,
-          }));
-          const { error: insError } = await supabase.from('promosi_items').insert(insertData);
-          if (insError) throw insError;
-        }
-      }
-
-      if (!promoId) throw new Error('Promo ID tidak ditemukan');
-      const { data: finalPromo } = await supabase
-        .from('promosi')
-        .select('*')
-        .eq('id', promoId)
-        .single();
-      return { data: finalPromo, error: null };
+      if (error) return { data: null, error: error as Error };
+      return { data: data as Promo, error: null };
     });
   },
 

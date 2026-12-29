@@ -35,7 +35,7 @@ export async function GET(request: Request) {
 
     let query = supabase
       .from('wa_outbox')
-      .select('*')
+      .select('id, reference_id, phone, message, type, source, status, error_message, id_gudang, created_at, read_at')
       .eq('status', 'pending')
       .order('created_at', { ascending: true })
       .limit(limit);

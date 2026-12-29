@@ -158,7 +158,10 @@ export const purchasesApi = {
 
       let query = supabase
         .from('pembelian')
-        .select('*, gudang:gudang_id(id, nama, kode_gudang)', { count: 'exact' })
+        .select(
+          'id, idempotency_key, supplier_id, gudang_id, tanggal, total_sistem, subtotal_sebelum_diskon, diskon_nominal, diskon_persen, total_diskon_item, total_supplier, potongan_retur, created_at, nomor_nota, supplier_nama, note, created_by, gudang:gudang_id(id, nama, kode_gudang)',
+          { count: 'exact' },
+        )
         .order(sortBy, { ascending: isAscending })
         .range(offset, offset + limit - 1);
 

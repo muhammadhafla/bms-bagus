@@ -48,6 +48,8 @@ vi.mock('@/lib/api', () => ({
   kategoriApi: {
     getAll: () => mocks.getAllCategories(),
   },
+  resolveDefaultKategori: (cats: Array<{ is_default?: boolean }> | null | undefined) =>
+    cats?.find((c) => c.is_default === true) ?? null,
   purchasesApi: {
     getSupplierItemHints: vi.fn().mockResolvedValue([]),
   },
@@ -109,7 +111,7 @@ describe('ImportOCRWizard guards and flow', () => {
       ],
     });
     mocks.getAllCategories.mockResolvedValue({
-      data: [{ id: 'cat-1', nama: 'Umum' }],
+      data: [{ id: 'cat-1', nama: 'Umum', is_default: true }],
     });
     mocks.fetchApi.mockImplementation((url: string, init?: { method?: string }) => {
       if (init?.method === 'GET') {

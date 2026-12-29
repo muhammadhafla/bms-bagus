@@ -795,17 +795,20 @@ export type Database = {
         Row: {
           created_at: string | null
           id: string
+          is_default: boolean
           nama: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
+          is_default?: boolean
           nama: string
         }
         Update: {
           created_at?: string | null
           id?: string
+          is_default?: boolean
           nama?: string
         }
         Relationships: []
@@ -5160,6 +5163,21 @@ export type Database = {
           tanggal: string
           total: number
         }[]
+      }
+      set_default_kategori: {
+        Args: { p_kategori_id: string }
+        Returns: {
+          created_at: string | null
+          id: string
+          is_default: boolean
+          nama: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "kategori"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       set_inventory_discontinued_batch: {
         Args: { p_ids: string[]; p_is_discontinued: boolean }

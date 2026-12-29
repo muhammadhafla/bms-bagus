@@ -26,7 +26,7 @@ export {
   type PaginatedResult,
   type TopSellingItem,
 } from './reports';
-export { kategoriApi, type Kategori } from './kategori';
+export { kategoriApi, resolveDefaultKategori, type Kategori } from './kategori';
 export {
   stockOpnameApi,
   type StockOpname,

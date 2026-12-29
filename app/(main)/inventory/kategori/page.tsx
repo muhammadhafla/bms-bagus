@@ -9,9 +9,11 @@ import {
   IconSearch,
   IconPlus,
   IconDeviceFloppy,
-  IconX,
   IconDotsVertical,
   IconArrowDown,
+  IconStar,
+  IconStarFilled,
+  IconAlertTriangle,
 } from '@tabler/icons-react';
 import { AdminOnly } from '@/components/role';
 import { useIsAdmin } from '@/lib/auth';
@@ -21,6 +23,8 @@ const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ss
 import { toast } from 'sonner';
 import {
   AmbientLayout,
+  Badge,
+  CheckboxInput,
   ConfirmDialog,
   Spinner,
   RowChevronHint,
@@ -38,6 +42,23 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invalidateOnboardingStatus, queryKeys } from '@/lib/queryKeys';
 import { formatDateWIB } from '@/lib/utils';
 
+function sortKategoris(list: Kategori[]): Kategori[] {
+  return [...list].sort((a, b) => {
+    if (a.is_default !== b.is_default) {
+      return a.is_default ? -1 : 1;
+    }
+    return a.nama.localeCompare(b.nama, 'id');
+  });
+}
+
+function isForeignKeyDeleteError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return (
+    err.code === '23503' ||
+    Boolean(err.message && /foreign key|violates.*constraint|referenced/i.test(err.message))
+  );
+}
+
 export default function KategoriPage() {
   const queryClient = useQueryClient();
   const isAdmin = useIsAdmin();
@@ -45,7 +66,11 @@ export default function KategoriPage() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingIsDefault, setEditingIsDefault] = useState(false);
   const [formNama, setFormNama] = useState('');
+  const [formIsDefault, setFormIsDefault] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [settingDefaultId, setSettingDefaultId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [openActionId, setOpenActionId] = useState<string | null>(null);
 
@@ -59,22 +84,19 @@ export default function KategoriPage() {
     isOpen: boolean;
     id: string | null;
     nama: string | null;
+    isDefault: boolean;
   }>({
     isOpen: false,
     id: null,
     nama: null,
+    isDefault: false,
   });
 
-  const fetchKategoris = useCallback(async (showSpinner = true) => {
-    if (showSpinner) setLoading(true);
-    const result = await kategoriApi.getAll();
-    if (result.error) {
-      toast.error('Gagal memuat data kategori');
-    } else {
-      setKategoris(result.data || []);
-    }
-    setLoading(false);
-  }, []);
+  const invalidateKategoriCaches = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.kategori.all });
+    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
+    void invalidateOnboardingStatus(queryClient);
+  }, [queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -83,7 +105,7 @@ export default function KategoriPage() {
       if (result.error) {
         toast.error('Gagal memuat data kategori');
       } else {
-        setKategoris(result.data || []);
+        setKategoris(sortKategoris(result.data || []));
       }
       setLoading(false);
     });
@@ -92,13 +114,22 @@ export default function KategoriPage() {
     };
   }, []);
 
+  const hasDefaultKategori = useMemo(
+    () => kategoris.some((k) => k.is_default === true),
+    [kategoris],
+  );
+
   const handleOpenModal = (kategori?: Kategori) => {
     if (kategori) {
       setEditingId(kategori.id);
+      setEditingIsDefault(Boolean(kategori.is_default));
       setFormNama(kategori.nama);
+      setFormIsDefault(Boolean(kategori.is_default));
     } else {
       setEditingId(null);
+      setEditingIsDefault(false);
       setFormNama('');
+      setFormIsDefault(false);
     }
     setIsModalOpen(true);
   };
@@ -106,42 +137,151 @@ export default function KategoriPage() {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingId(null);
+    setEditingIsDefault(false);
     setFormNama('');
+    setFormIsDefault(false);
+  };
+
+  const handleSetDefault = async (kategori: Kategori) => {
+    if (kategori.is_default || settingDefaultId) return;
+    setSettingDefaultId(kategori.id);
+    const result = await kategoriApi.setDefault(kategori.id);
+    setSettingDefaultId(null);
+
+    if (result.error || !result.data) {
+      toast.error(result.error?.message || 'Gagal mengatur kategori default');
+      return;
+    }
+
+    setKategoris((prev) =>
+      sortKategoris(
+        prev.map((k) => ({
+          ...k,
+          is_default: k.id === result.data!.id,
+        })),
+      ),
+    );
+    invalidateKategoriCaches();
+    toast.success(`"${result.data.nama}" ditetapkan sebagai kategori default`);
   };
 
   const handleSave = async () => {
-    if (!formNama.trim()) {
+    const trimmed = formNama.trim();
+    if (!trimmed) {
       toast.error('Nama kategori tidak boleh kosong');
       return;
     }
 
-    if (editingId) {
-      const result = await kategoriApi.update(editingId, formNama);
-      if (result.error) {
-        toast.error('Gagal memperbarui kategori');
-      } else {
-        toast.success('Kategori berhasil diperbarui');
-        setKategoris((prev) =>
-          prev.map((k) => (k.id === editingId ? { ...k, nama: formNama } : k)),
-        );
-        queryClient.invalidateQueries({ queryKey: queryKeys.kategori.all });
-        queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
-        void invalidateOnboardingStatus(queryClient);
-        handleCloseModal();
-      }
-    } else {
-      const result = await kategoriApi.create(formNama);
-      if (result.error) {
-        toast.error('Gagal menambahkan kategori');
-      } else if (result.data) {
-        toast.success('Kategori berhasil ditambahkan');
-        setKategoris((prev) => [...prev, result.data as Kategori]);
-        queryClient.invalidateQueries({ queryKey: queryKeys.kategori.all });
-        queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
-        void invalidateOnboardingStatus(queryClient);
-        handleCloseModal();
-      }
+    const duplicate = kategoris.find(
+      (k) => k.id !== editingId && k.nama.trim().toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      toast.error(`Kategori "${duplicate.nama}" sudah ada (nama tidak membedakan huruf besar/kecil).`);
+      return;
     }
+
+    setSaving(true);
+    try {
+      if (editingId) {
+        const current = kategoris.find((k) => k.id === editingId);
+        let updatedRow = current;
+
+        if (!current || current.nama !== trimmed) {
+          const result = await kategoriApi.update(editingId, trimmed);
+          if (result.error || !result.data) {
+            toast.error('Gagal memperbarui kategori');
+            return;
+          }
+          updatedRow = result.data;
+        }
+
+        const shouldPromoteDefault = formIsDefault && !editingIsDefault;
+        if (shouldPromoteDefault) {
+          const defaultRes = await kategoriApi.setDefault(editingId);
+          if (defaultRes.error || !defaultRes.data) {
+            if (updatedRow) {
+              setKategoris((prev) =>
+                sortKategoris(prev.map((k) => (k.id === editingId ? updatedRow! : k))),
+              );
+            }
+            invalidateKategoriCaches();
+            toast.warning(
+              'Nama kategori diperbarui, tetapi gagal dijadikan default. Silakan klik "Jadikan Default".',
+            );
+            handleCloseModal();
+            return;
+          }
+          setKategoris((prev) =>
+            sortKategoris(
+              prev.map((k) =>
+                k.id === editingId
+                  ? { ...defaultRes.data!, is_default: true }
+                  : { ...k, is_default: false },
+              ),
+            ),
+          );
+          toast.success(`Kategori "${defaultRes.data.nama}" diperbarui & dijadikan default`);
+        } else if (updatedRow) {
+          setKategoris((prev) =>
+            sortKategoris(prev.map((k) => (k.id === editingId ? updatedRow! : k))),
+          );
+          toast.success('Kategori berhasil diperbarui');
+        }
+
+        invalidateKategoriCaches();
+        handleCloseModal();
+      } else {
+        const result = await kategoriApi.create(trimmed);
+        if (result.error || !result.data) {
+          toast.error('Gagal menambahkan kategori');
+          return;
+        }
+
+        const created = result.data as Kategori;
+        if (formIsDefault) {
+          const defaultRes = await kategoriApi.setDefault(created.id);
+          if (defaultRes.error || !defaultRes.data) {
+            setKategoris((prev) => sortKategoris([...prev, created]));
+            invalidateKategoriCaches();
+            toast.warning(
+              'Kategori dibuat, tetapi gagal dijadikan default. Silakan klik "Jadikan Default".',
+            );
+            handleCloseModal();
+            return;
+          }
+          setKategoris((prev) =>
+            sortKategoris([
+              ...prev.map((k) => ({ ...k, is_default: false })),
+              { ...defaultRes.data!, is_default: true },
+            ]),
+          );
+          toast.success(`Kategori "${defaultRes.data.nama}" ditambahkan & dijadikan default`);
+        } else {
+          setKategoris((prev) => sortKategoris([...prev, created]));
+          toast.success('Kategori berhasil ditambahkan');
+        }
+
+        invalidateKategoriCaches();
+        handleCloseModal();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRequestDelete = (kategori: Kategori) => {
+    if (kategori.is_default && kategoris.length > 1) {
+      toast.error(
+        'Pindahkan status default ke kategori lain terlebih dahulu sebelum menghapus kategori ini.',
+      );
+      return;
+    }
+    setDeleteConfirm({
+      isOpen: true,
+      id: kategori.id,
+      nama: kategori.nama,
+      isDefault: Boolean(kategori.is_default),
+    });
   };
 
   const handleDelete = async () => {
@@ -149,27 +289,29 @@ export default function KategoriPage() {
 
     const result = await kategoriApi.delete(deleteConfirm.id);
     if (result.error) {
-      toast.error('Gagal menghapus kategori');
+      if (isForeignKeyDeleteError(result.error)) {
+        toast.error('Kategori tidak dapat dihapus karena masih digunakan oleh barang.');
+      } else {
+        toast.error('Gagal menghapus kategori');
+      }
     } else {
       toast.success('Kategori berhasil dihapus');
-      setKategoris((prev) => prev.filter((k) => k.id !== deleteConfirm.id));
-      queryClient.invalidateQueries({ queryKey: queryKeys.kategori.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
-      void invalidateOnboardingStatus(queryClient);
+      setKategoris((prev) => sortKategoris(prev.filter((k) => k.id !== deleteConfirm.id)));
+      invalidateKategoriCaches();
     }
-    setDeleteConfirm({ isOpen: false, id: null, nama: null });
+    setDeleteConfirm({ isOpen: false, id: null, nama: null, isDefault: false });
   };
 
   const filteredKategoris = useMemo(() => {
     if (!searchQuery) return kategoris;
     const fuse = new Fuse(kategoris, { keys: ['nama'], threshold: 0.4 });
-    return fuse.search(searchQuery).map((result) => result.item);
+    return sortKategoris(fuse.search(searchQuery).map((result) => result.item));
   }, [kategoris, searchQuery]);
 
   const handleRefresh = async () => {
     const result = await kategoriApi.getAll();
     if (!result.error) {
-      setKategoris(result.data || []);
+      setKategoris(sortKategoris(result.data || []));
     }
   };
 
@@ -198,7 +340,7 @@ export default function KategoriPage() {
                     Manajemen Kategori
                   </h1>
                   <p className="mt-0.5 hidden md:block text-xs font-medium text-neutral-500 lg:mt-2 lg:text-base dark:text-neutral-400">
-                    Kelola kategori barang
+                    Kelola kategori barang dan tetapkan kategori default
                   </p>
                 </div>
               </div>
@@ -230,6 +372,23 @@ export default function KategoriPage() {
                 </AdminOnly>
               </div>
             </div>
+
+            {!loading && kategoris.length > 0 && !hasDefaultKategori && (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <IconAlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div>
+                  <p className="font-semibold">Belum ada kategori default</p>
+                  <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
+                    Pilih salah satu kategori melalui menu aksi → <strong>Jadikan Default</strong>{' '}
+                    (atau edit kategori) agar modal barang baru dan import otomatis mengenali
+                    kategori utama.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           <div
@@ -287,8 +446,18 @@ export default function KategoriPage() {
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className={`truncate font-medium text-neutral-900 dark:text-neutral-100 ${isAdmin ? INTERACTIVE_TITLE_CLASSES : ''}`}>
-                          {kategori.nama}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`truncate font-medium text-neutral-900 dark:text-neutral-100 ${isAdmin ? INTERACTIVE_TITLE_CLASSES : ''}`}
+                          >
+                            {kategori.nama}
+                          </span>
+                          {kategori.is_default && (
+                            <Badge variant="info" size="sm">
+                              <IconStarFilled size={11} className="mr-1" />
+                              Default
+                            </Badge>
+                          )}
                         </div>
                         {/* Mobile Date */}
                         <div className="mt-1 text-xs text-neutral-500 md:hidden">
@@ -322,7 +491,21 @@ export default function KategoriPage() {
                             </button>
 
                             {openActionId === kategori.id && (
-                              <div className="animate-fade-in-up absolute top-full right-0 z-50 mt-2 min-w-[140px] rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
+                              <div className="animate-fade-in-up absolute top-full right-0 z-50 mt-2 min-w-[175px] rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
+                                {!kategori.is_default && (
+                                  <button
+                                    type="button"
+                                    disabled={settingDefaultId !== null}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenActionId(null);
+                                      void handleSetDefault(kategori);
+                                    }}
+                                    className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-50 dark:text-brand-300 dark:hover:bg-brand-950/40"
+                                  >
+                                    <IconStar className="h-4 w-4" /> Jadikan Default
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -338,12 +521,8 @@ export default function KategoriPage() {
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setDeleteConfirm({
-                                      isOpen: true,
-                                      id: kategori.id,
-                                      nama: kategori.nama,
-                                    });
                                     setOpenActionId(null);
+                                    handleRequestDelete(kategori);
                                   }}
                                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/30"
                                 >
@@ -379,14 +558,36 @@ export default function KategoriPage() {
               required
               autoFocus
             />
+
+            {editingIsDefault ? (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <IconStarFilled size={13} /> Kategori Default Aktif
+                </p>
+                <p className="mt-1 text-sky-700 dark:text-sky-300">
+                  Untuk memindahkan status default, pilih menu <strong>Jadikan Default</strong>{' '}
+                  pada kategori lain.
+                </p>
+              </div>
+            ) : (
+              <CheckboxInput
+                id="kategori-is-default"
+                label="Jadikan Kategori Default (dipakai otomatis di Barang Baru & Import)"
+                checked={formIsDefault}
+                onChange={setFormIsDefault}
+              />
+            )}
+
             <div className="border-t border-neutral-200 pt-4 dark:border-neutral-800">
               <Button
                 variant="primary"
-                onClick={handleSave}
+                onClick={() => void handleSave()}
                 className="w-full"
+                loading={saving}
+                disabled={saving}
                 leftIcon={<IconDeviceFloppy size={18} />}
               >
-                Simpan
+                {saving ? 'Menyimpan...' : 'Simpan'}
               </Button>
             </div>
           </div>
@@ -395,11 +596,17 @@ export default function KategoriPage() {
         <ConfirmDialog
           isOpen={deleteConfirm.isOpen}
           title="Hapus Kategori"
-          message={`Apakah Anda yakin ingin menghapus kategori "${deleteConfirm.nama}"? Tindakan ini tidak dapat dibatalkan.`}
+          message={
+            deleteConfirm.isDefault
+              ? `Kategori "${deleteConfirm.nama}" sedang berstatus Default. Menghapusnya akan membuat sistem tidak memiliki kategori default hingga Anda menetapkannya kembali. Lanjutkan?`
+              : `Apakah Anda yakin ingin menghapus kategori "${deleteConfirm.nama}"? Tindakan ini tidak dapat dibatalkan.`
+          }
           confirmLabel="Hapus"
           cancelLabel="Batal"
           onConfirm={handleDelete}
-          onCancel={() => setDeleteConfirm({ isOpen: false, id: null, nama: null })}
+          onCancel={() =>
+            setDeleteConfirm({ isOpen: false, id: null, nama: null, isDefault: false })
+          }
           danger
         />
       </PullToRefresh>

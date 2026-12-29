@@ -240,6 +240,54 @@ function buildGudangCheck(gudangRes: {
   };
 }
 
+function buildKategoriCheck(kategoriRes: {
+  rows: Array<{ id: string; is_default: boolean | null }>;
+  error: boolean;
+}): OnboardingCheckItem {
+  if (kategoriRes.error) {
+    return {
+      id: 'kategori',
+      tier: 'required',
+      title: 'Kategori Barang',
+      description: 'Wajib ada minimal 1 kategori dan tepat 1 kategori default (is_default = true).',
+      status: 'error',
+      summary: 'Gagal memeriksa tabel kategori.',
+      href: '/inventory/kategori',
+      actionLabel: 'Atur',
+    };
+  }
+
+  const total = kategoriRes.rows.length;
+  const defaults = kategoriRes.rows.filter((k) => k.is_default === true);
+
+  let status: OnboardingCheckItem['status'] = 'missing';
+  let summary = 'Belum ada kategori barang.';
+  if (total === 0) {
+    status = 'missing';
+    summary = 'Belum ada kategori barang.';
+  } else if (defaults.length === 1) {
+    status = 'ready';
+    summary = `${total} kategori tersedia, tepat 1 kategori default.`;
+  } else if (defaults.length > 1) {
+    status = 'partial';
+    summary = `Ditemukan ${defaults.length} kategori default (seharusnya tepat 1).`;
+  } else {
+    status = 'partial';
+    summary = `${total} kategori tersedia, tetapi belum ada kategori default.`;
+  }
+
+  return {
+    id: 'kategori',
+    tier: 'required',
+    title: 'Kategori Barang',
+    description: 'Wajib memiliki minimal 1 kategori dan tepat 1 kategori ditandai default.',
+    status,
+    summary,
+    href: '/inventory/kategori',
+    actionLabel: 'Atur',
+  };
+}
+
 function buildKaryawanCheck(
   karyawanRes: {
     rows: Array<{
@@ -378,7 +426,7 @@ async function buildOnboardingPayload(supabase: AdminClient): Promise<Onboarding
   ] = await Promise.all([
     safeRows(() => supabase.from('profiles').select('id, roles, username, default_gudang_id')),
     safeRows(() => supabase.from('gudang').select('id, is_active, is_default')),
-    safeCount(() => supabase.from('kategori').select('id', { count: 'exact', head: true })),
+    safeRows(() => supabase.from('kategori').select('id, is_default')),
     safeCount(() =>
       supabase.from('supplier').select('id', { count: 'exact', head: true }).eq('is_active', true),
     ),
@@ -434,21 +482,7 @@ async function buildOnboardingPayload(supabase: AdminClient): Promise<Onboarding
 
   const { adminUsernameItem, userDefaultGudangItem, adminIds } = buildProfilesChecks(profilesRes);
   const defaultGudangItem = buildGudangCheck(gudangRes);
-
-  const kategoriItem: OnboardingCheckItem = {
-    id: 'kategori',
-    tier: 'required',
-    title: 'Kategori Barang',
-    description: 'Minimal 1 kategori produk untuk pengelompokan barang.',
-    status: kategoriRes.error ? 'error' : kategoriRes.count >= 1 ? 'ready' : 'missing',
-    summary: kategoriRes.error
-      ? 'Gagal memeriksa tabel kategori.'
-      : kategoriRes.count >= 1
-        ? `${kategoriRes.count} kategori tersedia.`
-        : 'Belum ada kategori barang.',
-    href: '/inventory/kategori',
-    actionLabel: 'Atur',
-  };
+  const kategoriItem = buildKategoriCheck(kategoriRes);
 
   const supplierItem: OnboardingCheckItem = {
     id: 'supplier',

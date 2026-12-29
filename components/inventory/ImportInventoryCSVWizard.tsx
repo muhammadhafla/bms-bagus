@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 
 import {
   IconUpload,
@@ -13,7 +13,8 @@ import {
 import { Button } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
 import { formatCurrency } from '@/lib/utils';
-import { inventoryApi, kategoriApi } from '@/lib/api';
+import { inventoryApi, kategoriApi, resolveDefaultKategori } from '@/lib/api';
+import { useKategoris } from '@/lib/hooks/useKategoris';
 
 interface ImportInventoryCSVWizardProps {
   open: boolean;
@@ -58,6 +59,15 @@ export default function ImportInventoryCSVWizard({
     }>
   >([]);
   const [summary, setSummary] = useState({ newCount: 0, updateCount: 0, duplicateCount: 0 });
+  const { data: existingCategories = [] } = useKategoris();
+  const defaultKategori = useMemo(
+    () => resolveDefaultKategori(existingCategories),
+    [existingCategories],
+  );
+  const emptyKategoriCount = useMemo(
+    () => mappedData.filter((d) => !d.kategori.trim()).length,
+    [mappedData],
+  );
 
   useEffect(() => {
     if (open) {
@@ -223,28 +233,39 @@ export default function ImportInventoryCSVWizard({
     setLoading(true);
     setError(null);
     try {
-      // 1. Get or create categories
+      // 1. Get or create categories (reuse cached list to avoid duplicate fetch)
       const categoryNames = mappedData.map((d) => d.kategori).filter(Boolean);
-      const catRes = await kategoriApi.getOrCreateCategories(categoryNames);
+      const catRes = await kategoriApi.getOrCreateCategories(
+        categoryNames,
+        existingCategories.length > 0 ? existingCategories : undefined,
+      );
 
       if (catRes.error) {
         throw new Error(catRes.error.message);
       }
 
       const categories = catRes.data || [];
-      const catMap = new Map(categories.map((c) => [c.nama.toLowerCase(), c.id]));
+      const catMap = new Map(categories.map((c) => [c.nama.trim().toLowerCase(), c.id]));
 
-      // 2. Prepare payload
-      const payload = mappedData.map((item) => ({
-        nama_barang: item.nama_barang,
-        kode_barcode: item.kode_barcode || undefined,
-        id_kategori: item.kategori ? catMap.get(item.kategori.toLowerCase()) : undefined,
-        kategori: item.kategori || undefined,
-        harga_jual: item.harga_jual,
-        harga_beli: item.harga_beli,
-        stok: item.stok,
-        diskon: item.diskon,
-      }));
+      // 2. Prepare payload (empty CSV category falls back strictly to explicit is_default)
+      const payload = mappedData.map((item) => {
+        const trimmedCat = item.kategori.trim();
+        const resolvedId = trimmedCat
+          ? catMap.get(trimmedCat.toLowerCase())
+          : defaultKategori?.id;
+        const resolvedName = trimmedCat || defaultKategori?.nama || undefined;
+
+        return {
+          nama_barang: item.nama_barang,
+          kode_barcode: item.kode_barcode || undefined,
+          id_kategori: resolvedId,
+          kategori: resolvedName,
+          harga_jual: item.harga_jual,
+          harga_beli: item.harga_beli,
+          stok: item.stok,
+          diskon: item.diskon,
+        };
+      });
 
       // 3. Upsert Batch
       const importRes = await inventoryApi.upsertBatch(payload);
@@ -395,6 +416,13 @@ export default function ImportInventoryCSVWizard({
                     Jika nama barang sudah ada di sistem, data akan diperbarui (ditimpa). Jika belum
                     ada, barang baru akan dibuat beserta kategorinya (jika belum ada).
                   </p>
+                  {emptyKategoriCount > 0 && (
+                    <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+                      {defaultKategori
+                        ? `${emptyKategoriCount} baris tanpa kategori akan otomatis masuk ke kategori default "${defaultKategori.nama}".`
+                        : `${emptyKategoriCount} baris tidak memiliki kategori dan belum ada kategori default yang ditetapkan (akan disimpan tanpa kategori hingga Anda mengaturnya di Manajemen Kategori).`}
+                    </p>
+                  )}
                 </div>
 
                 <div className="mb-4 grid grid-cols-3 gap-4">
@@ -458,7 +486,14 @@ export default function ImportInventoryCSVWizard({
                               {row.nama_barang}
                             </td>
                             <td className="px-4 py-3 text-neutral-600 dark:text-neutral-400">
-                              {row.kategori || '-'}
+                              {row.kategori ||
+                                (defaultKategori ? (
+                                  <span className="italic text-neutral-500">
+                                    {defaultKategori.nama} (default)
+                                  </span>
+                                ) : (
+                                  '-'
+                                ))}
                             </td>
                             <td className="px-4 py-3 font-mono text-xs text-neutral-600 dark:text-neutral-400">
                               {row.kode_barcode || '-'}

@@ -135,7 +135,7 @@ describe('BulkCategoryModal', () => {
 
   it('updates only eligible items, shows skipped info, and calls onSuccess & onClose', async () => {
     vi.mocked(kategoriApi.getByName).mockResolvedValueOnce({
-      data: { id: 'kat-2', nama: 'Buku', created_at: null },
+      data: { id: 'kat-2', nama: 'Buku', is_default: false, created_at: null },
       error: null,
     });
     vi.mocked(inventoryApi.updateCategoryBatch).mockResolvedValueOnce({
@@ -193,7 +193,7 @@ describe('BulkCategoryModal', () => {
 
   it('shows warning instead of success toast when updateCategoryBatch updates 0 rows', async () => {
     vi.mocked(kategoriApi.getByName).mockResolvedValueOnce({
-      data: { id: 'kat-2', nama: 'Buku', created_at: null },
+      data: { id: 'kat-2', nama: 'Buku', is_default: false, created_at: null },
       error: null,
     });
     vi.mocked(inventoryApi.updateCategoryBatch).mockResolvedValueOnce({

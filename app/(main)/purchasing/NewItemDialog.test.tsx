@@ -2,22 +2,15 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NewItemDialog } from './NewItemDialog';
-import { kategoriApi } from '@/lib/api';
+import type { Kategori } from '@/lib/api/kategori';
 
-vi.mock('@/lib/api', () => ({
-  kategoriApi: {
-    getOrCreate: vi.fn(),
-  },
-}));
+let mockKategorisState: { data: Kategori[] | undefined; isLoading: boolean } = {
+  data: [],
+  isLoading: false,
+};
 
 vi.mock('@/lib/hooks/useKategoris', () => ({
-  useKategoris: () => ({
-    data: [
-      { id: 'cat-1', nama: 'Umum' },
-      { id: 'cat-2', nama: 'Alat Tulis' },
-      { id: 'cat-3', nama: 'Sandal' },
-    ],
-  }),
+  useKategoris: () => mockKategorisState,
 }));
 
 vi.mock('@/hooks/useMediaQuery', () => ({
@@ -61,22 +54,28 @@ vi.mock('@/components/ui', async (importOriginal) => {
   };
 });
 
-describe('NewItemDialog auto barcode', () => {
+const defaultCategories: Kategori[] = [
+  { id: 'cat-1', nama: 'umum', is_default: true, created_at: null },
+  { id: 'cat-2', nama: 'Alat Tulis', is_default: false, created_at: null },
+  { id: 'cat-3', nama: 'Sandal', is_default: false, created_at: null },
+];
+
+describe('NewItemDialog default kategori & auto barcode', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(kategoriApi.getOrCreate).mockResolvedValue({
-      data: { id: 'cat-1', nama: 'Umum', created_at: null },
-      error: null,
-    });
+    mockKategorisState = { data: defaultCategories, isLoading: false };
   });
 
-  it('generates UM-[8 CHAR] on open without initialBarcode and shows auto indicator', async () => {
+  it('auto-selects explicit is_default kategori and generates matching prefix barcode', async () => {
     render(<NewItemDialog open onClose={vi.fn()} onSubmit={vi.fn()} />);
 
     const barcodeInput = screen.getByLabelText(/barcode/i) as HTMLInputElement;
+    const kategoriTrigger = screen.getByLabelText(/kategori/i);
+
     await waitFor(() => {
       expect(barcodeInput.value).toMatch(/^UM-[0-9A-HJ-NP-Z]{8}$/);
     });
+    expect(kategoriTrigger).toHaveTextContent('umum (Default)');
     expect(screen.getByText(/Barcode dihasilkan otomatis oleh sistem/i)).toBeInTheDocument();
   });
 
@@ -98,8 +97,65 @@ describe('NewItemDialog auto barcode', () => {
     expect(kategoriTrigger).toHaveTextContent('Alat Tulis');
 
     fireEvent.click(kategoriTrigger);
-    fireEvent.click(screen.getByRole('option', { name: 'Umum' }));
+    fireEvent.click(screen.getByRole('option', { name: 'umum (Default)' }));
     expect(barcodeInput.value).toBe(`UM-${suffix}`);
+  });
+
+  it('does not guess kategori or UM prefix when no kategori is marked is_default', async () => {
+    mockKategorisState = {
+      data: [
+        { id: 'cat-1', nama: 'umum', is_default: false, created_at: null },
+        { id: 'cat-2', nama: 'Alat Tulis', is_default: false, created_at: null },
+      ],
+      isLoading: false,
+    };
+
+    render(<NewItemDialog open onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    const namaInput = screen.getByLabelText(/nama barang/i);
+    const barcodeInput = screen.getByLabelText(/barcode/i) as HTMLInputElement;
+    const submitBtn = screen.getByRole('button', { name: /simpan/i });
+
+    fireEvent.change(namaInput, { target: { value: 'Produk Baru' } });
+    expect(barcodeInput.value).toBe('');
+    expect(submitBtn).toBeDisabled();
+    expect(screen.getByText(/Pilih kategori terlebih dahulu/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(/kategori/i));
+    fireEvent.click(screen.getByRole('option', { name: 'Alat Tulis' }));
+
+    await waitFor(() => {
+      expect(barcodeInput.value).toMatch(/^AT-[0-9A-HJ-NP-Z]{8}$/);
+    });
+    expect(submitBtn).not.toBeDisabled();
+  });
+
+  it('hydrates default kategori once async query finishes without overriding loading state', async () => {
+    mockKategorisState = { data: undefined, isLoading: true };
+    const { rerender } = render(<NewItemDialog open onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    expect(screen.queryByText(/Belum ada kategori/i)).not.toBeInTheDocument();
+
+    mockKategorisState = {
+      data: [{ id: 'cat-2', nama: 'Alat Tulis', is_default: true, created_at: null }],
+      isLoading: false,
+    };
+    rerender(<NewItemDialog open onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    const barcodeInput = screen.getByLabelText(/barcode/i) as HTMLInputElement;
+    await waitFor(() => {
+      expect(barcodeInput.value).toMatch(/^AT-[0-9A-HJ-NP-Z]{8}$/);
+    });
+    expect(screen.getByLabelText(/kategori/i)).toHaveTextContent('Alat Tulis (Default)');
+  });
+
+  it('shows link to Manajemen Kategori and disables submit when there are zero categories', () => {
+    mockKategorisState = { data: [], isLoading: false };
+    render(<NewItemDialog open onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText(/nama barang/i), { target: { value: 'Item Kosong' } });
+    expect(screen.getByText(/Belum ada kategori\./i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /simpan/i })).toBeDisabled();
   });
 
   it('does not overwrite manual barcode when kategori changes, and regenerates when cleared', async () => {
@@ -119,11 +175,13 @@ describe('NewItemDialog auto barcode', () => {
     expect(barcodeInput.value).toBe('UM-MANUAL12');
 
     fireEvent.change(barcodeInput, { target: { value: '' } });
-    expect(barcodeInput.value).toMatch(/^SA-[0-9A-HJ-NP-Z]{8}$/);
+    await waitFor(() => {
+      expect(barcodeInput.value).toMatch(/^SA-[0-9A-HJ-NP-Z]{8}$/);
+    });
     expect(screen.getByText(/Barcode dihasilkan otomatis oleh sistem/i)).toBeInTheDocument();
   });
 
-  it('submits selected category with matched id_kategori without calling getOrCreate', async () => {
+  it('submits selected default category using exact DB casing and id_kategori', async () => {
     const onSubmit = vi.fn();
     render(<NewItemDialog open onClose={vi.fn()} onSubmit={onSubmit} />);
 
@@ -133,18 +191,15 @@ describe('NewItemDialog auto barcode', () => {
     });
 
     fireEvent.change(screen.getByLabelText(/nama barang/i), { target: { value: 'Barang Tes' } });
-    fireEvent.click(screen.getByLabelText(/kategori/i));
-    fireEvent.click(screen.getByRole('option', { name: 'Sandal' }));
     fireEvent.submit(barcodeInput.closest('form')!);
 
     await waitFor(() => {
-      expect(kategoriApi.getOrCreate).not.toHaveBeenCalled();
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
           nama_barang: 'Barang Tes',
-          kategori: 'Sandal',
-          id_kategori: 'cat-3',
-          barcode: expect.stringMatching(/^SA-[0-9A-HJ-NP-Z]{8}$/),
+          kategori: 'umum',
+          id_kategori: 'cat-1',
+          barcode: expect.stringMatching(/^UM-[0-9A-HJ-NP-Z]{8}$/),
         }),
       );
     });
@@ -163,7 +218,6 @@ describe('NewItemDialog auto barcode', () => {
     });
     const suffix = barcodeInput.value.split('-')[1];
 
-    // Enter moves focus Nama Barang -> Barcode -> Kategori dropdown button
     namaInput.focus();
     fireEvent.keyDown(namaInput, { key: 'Enter' });
     expect(document.activeElement).toBe(barcodeInput);
@@ -171,7 +225,6 @@ describe('NewItemDialog auto barcode', () => {
     fireEvent.keyDown(barcodeInput, { key: 'Enter' });
     expect(document.activeElement).toBe(kategoriTrigger);
 
-    // ArrowDown opens dropdown; Escape closes only dropdown without closing modal
     fireEvent.keyDown(kategoriTrigger, { key: 'ArrowDown' });
     expect(screen.getByRole('listbox')).toBeInTheDocument();
 
@@ -179,7 +232,7 @@ describe('NewItemDialog auto barcode', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
 
-    // Open again, move to Alat Tulis (options sorted: Alat Tulis, Sandal, Umum), select with Enter
+    // Options sorted: umum (Default), Alat Tulis, Sandal
     fireEvent.keyDown(kategoriTrigger, { key: 'Enter' });
     fireEvent.keyDown(kategoriTrigger, { key: 'ArrowDown' });
     fireEvent.keyDown(kategoriTrigger, { key: 'Enter' });
@@ -187,7 +240,6 @@ describe('NewItemDialog auto barcode', () => {
     expect(barcodeInput.value).toBe(`AT-${suffix}`);
     expect(document.activeElement).toBe(kategoriTrigger);
 
-    // Pressing Escape when dropdown is closed closes the modal
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });

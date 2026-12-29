@@ -19,7 +19,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
-import { inventoryApi, kategoriApi, purchasesApi } from '@/lib/api';
+import { inventoryApi, kategoriApi, purchasesApi, resolveDefaultKategori } from '@/lib/api';
 import { ocrAliasesApi, type SupplierOcrAlias, type UpsertSupplierOcrAliasInput } from '@/lib/api/ocr-aliases';
 import { fetchApi } from '@/lib/fetchApi';
 import { useAuthStore } from '@/lib/auth';
@@ -191,7 +191,7 @@ function computeHeaderTotal(
 function mapExtractedItemsToRows(
   extractedItems: OcrInvoiceResult['items'],
   catalog: InventoryItem[],
-  categories: Array<{ id: string; nama: string }>,
+  categories: Array<{ id: string; nama: string; is_default?: boolean }>,
   supplierAliases: SupplierOcrAlias[],
   pageIndexOverride?: { mode: 'offset'; offset: number } | { mode: 'fixed'; pageIndex: number },
 ): OcrReviewRow[] {
@@ -201,8 +201,7 @@ function mapExtractedItemsToRows(
     5,
     toAliasRules(supplierAliases),
   );
-  const defaultCat =
-    categories.find((c) => c.nama.toLowerCase() === 'umum') ?? categories[0] ?? null;
+  const defaultCat = resolveDefaultKategori(categories);
   const stamp = Date.now();
 
   return extractedItems.map((item, index) => {
@@ -252,7 +251,7 @@ function mapExtractedItemsToRows(
         nama_barang: item.nama_barang,
         harga_jual: Math.round(hargaBeli * 1.2),
         barcode: '',
-        kategori: defaultCat?.nama || 'Umum',
+        kategori: defaultCat?.nama || '',
         id_kategori: defaultCat?.id || null,
       },
     };
@@ -316,7 +315,7 @@ export default function ImportOCRWizard({
 
   // Reference data
   const [catalog, setCatalog] = useState<InventoryItem[]>([]);
-  const [categories, setCategories] = useState<Array<{ id: string; nama: string }>>([]);
+  const [categories, setCategories] = useState<Array<{ id: string; nama: string; is_default?: boolean }>>([]);
   const [itemHints, setItemHints] = useState<string[]>([]);
 
   // OCR result & review state
@@ -353,7 +352,7 @@ export default function ImportOCRWizard({
   const rowsRef = useRef<OcrReviewRow[]>([]);
   const headerRef = useRef<OcrHeaderState>(header);
   const catalogRef = useRef<InventoryItem[]>([]);
-  const categoriesRef = useRef<Array<{ id: string; nama: string }>>([]);
+  const categoriesRef = useRef<Array<{ id: string; nama: string; is_default?: boolean }>>([]);
   const itemHintsRef = useRef<string[]>([]);
   const supplierAliasesRef = useRef<SupplierOcrAlias[]>([]);
   const loadedAliasSupplierIdRef = useRef<string | null>(null);

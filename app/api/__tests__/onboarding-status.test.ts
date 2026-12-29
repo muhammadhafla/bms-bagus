@@ -85,7 +85,7 @@ describe('/api/admin/onboarding-status GET handler', () => {
       createMockSupabase({
         profiles: { data: [{ id: 'admin-1', roles: ['admin'], username: '', default_gudang_id: null }] },
         gudang: { data: [] },
-        kategori: { count: 0 },
+        kategori: { data: [] },
         supplier: { count: 0 },
         lokasi_kerja: { count: 0 },
         karyawan: { data: [{ user_id: 'admin-1', status_karyawan: 'aktif', gaji_harian: 0, gaji_bulanan: 0 }] },
@@ -135,7 +135,13 @@ describe('/api/admin/onboarding-status GET handler', () => {
           ],
         },
         gudang: { data: [{ id: 'gdg-1', is_active: true, is_default: true }] },
-        kategori: { count: 3 },
+        kategori: {
+          data: [
+            { id: 'cat-1', is_default: true },
+            { id: 'cat-2', is_default: false },
+            { id: 'cat-3', is_default: false },
+          ],
+        },
         supplier: { count: 2 },
         lokasi_kerja: { count: 1 },
         karyawan: {
@@ -216,7 +222,7 @@ describe('/api/admin/onboarding-status GET handler', () => {
             { id: 'gdg-2', is_active: true, is_default: true },
           ],
         },
-        kategori: { count: 1 },
+        kategori: { data: [{ id: 'cat-1', is_default: true }] },
         supplier: { count: 1 },
       }),
     );
@@ -227,6 +233,25 @@ describe('/api/admin/onboarding-status GET handler', () => {
 
     expect(gudangItem.status).toBe('partial');
     expect(gudangItem.summary).toContain('2 gudang default aktif');
+    expect(json.data.summary.isReadyForOperations).toBe(false);
+  });
+
+  it('marks kategori as partial when categories exist without any is_default', async () => {
+    createAdminClientMock.mockReturnValue(
+      createMockSupabase({
+        profiles: { data: [{ id: 'admin-1', roles: ['admin'], username: 'owner', default_gudang_id: null }] },
+        gudang: { data: [{ id: 'gdg-1', is_active: true, is_default: true }] },
+        kategori: { data: [{ id: 'cat-1', is_default: false }] },
+        supplier: { count: 1 },
+      }),
+    );
+
+    const res = await GET(new Request('http://localhost/api/admin/onboarding-status'));
+    const json = await res.json();
+    const kategoriItem = json.data.items.find((i: { id: string }) => i.id === 'kategori');
+
+    expect(kategoriItem.status).toBe('partial');
+    expect(kategoriItem.summary).toContain('belum ada kategori default');
     expect(json.data.summary.isReadyForOperations).toBe(false);
   });
 

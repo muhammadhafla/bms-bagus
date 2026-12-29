@@ -6,7 +6,7 @@ import { IconUpload, IconArrowRight, IconCheck, IconX, IconAlertCircle } from '@
 import { Button } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
 import { formatCurrency } from '@/lib/utils';
-import { inventoryApi, kategoriApi } from '@/lib/api';
+import { inventoryApi, kategoriApi, resolveDefaultKategori, type Kategori } from '@/lib/api';
 import { InventoryItem } from '@/types/inventory';
 import { PriceInput } from '@/components/ui/PriceInput';
 
@@ -75,7 +75,7 @@ export default function ImportCSVWizard({
       { harga_jual: number; barcode: string; kategori: string; id_kategori: string | null }
     >
   >({});
-  const [categories, setCategories] = useState<{ id: string; nama: string }[]>([]);
+  const [categories, setCategories] = useState<Kategori[]>([]);
 
   const processFile = useCallback(async (selectedFile: File, isCancelled?: () => boolean) => {
     if (!isValidCsvFile(selectedFile)) {
@@ -153,12 +153,12 @@ export default function ImportCSVWizard({
   }, [open, initialFile, processFile]);
 
   useEffect(() => {
-    if (step === 3 && categories.length === 0) {
+    if (open && categories.length === 0) {
       kategoriApi.getAll().then((res) => {
         if (res.data) setCategories(res.data);
       });
     }
-  }, [step, categories.length]);
+  }, [open, categories.length]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
@@ -254,9 +254,16 @@ export default function ImportCSVWizard({
       if (res.missing && res.missing.length > 0) {
         setMissingItems(res.missing);
 
-        // Initialize state for missing items
-        const defaultCategory =
-          categories.find((c) => c.nama.toLowerCase() === 'umum') || categories[0];
+        // Initialize state for missing items strictly from explicit is_default
+        let availableCategories = categories;
+        if (availableCategories.length === 0) {
+          const catRes = await kategoriApi.getAll();
+          if (catRes.data) {
+            availableCategories = catRes.data;
+            setCategories(catRes.data);
+          }
+        }
+        const defaultCategory = resolveDefaultKategori(availableCategories);
 
         const initialNewData: typeof newItemsData = {};
         res.missing.forEach((name) => {
@@ -269,7 +276,7 @@ export default function ImportCSVWizard({
           initialNewData[name] = {
             harga_jual: Math.round(harga_beli * 1.2), // Default 20% margin
             barcode: '',
-            kategori: defaultCategory?.nama || 'Umum',
+            kategori: defaultCategory?.nama || '',
             id_kategori: defaultCategory?.id || null,
           };
         });
@@ -314,7 +321,16 @@ export default function ImportCSVWizard({
     onComplete(finalResult);
   };
 
+  const hasMissingNewItemKategori = useMemo(
+    () => missingItems.some((name) => !newItemsData[name]?.id_kategori),
+    [missingItems, newItemsData],
+  );
+
   const handleCreateAndComplete = async () => {
+    if (hasMissingNewItemKategori) {
+      setError('Pilih kategori untuk semua barang baru terlebih dahulu.');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -626,9 +642,10 @@ export default function ImportCSVWizard({
                                     );
                                   }}
                                 >
+                                  <option value="">— Pilih kategori —</option>
                                   {categories.map((c) => (
                                     <option key={c.id} value={c.nama}>
-                                      {c.nama}
+                                      {c.is_default ? `${c.nama} (Default)` : c.nama}
                                     </option>
                                   ))}
                                 </select>
@@ -707,16 +724,23 @@ export default function ImportCSVWizard({
               )}
 
               {step === 3 && (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleCreateAndComplete}
-                  disabled={loading}
-                  leftIcon={<IconCheck size={16} />}
-                  className="whitespace-nowrap"
-                >
-                  {loading ? 'Menyimpan...' : 'Masukkan Keranjang'}
-                </Button>
+                <div className="flex items-center gap-2">
+                  {hasMissingNewItemKategori && (
+                    <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                      Lengkapi kategori barang baru
+                    </span>
+                  )}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={handleCreateAndComplete}
+                    disabled={loading || hasMissingNewItemKategori}
+                    leftIcon={<IconCheck size={16} />}
+                    className="whitespace-nowrap"
+                  >
+                    {loading ? 'Menyimpan...' : 'Masukkan Keranjang'}
+                  </Button>
+                </div>
               )}
             </div>
           </div>

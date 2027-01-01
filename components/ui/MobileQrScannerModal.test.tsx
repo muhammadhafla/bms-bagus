@@ -492,4 +492,13 @@ describe('MobileQrScannerModal', () => {
     });
     unmount();
   });
+
+  it('marks root dialog portal with data-top-layer-overlay and pointer-events-auto', async () => {
+    installMockBarcodeDetector(['qr_code']);
+    render(<MobileQrScannerModal onClose={vi.fn()} onScan={vi.fn()} />);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAttribute('data-top-layer-overlay', 'true');
+    expect(dialog.className).toContain('pointer-events-auto');
+  });
 });

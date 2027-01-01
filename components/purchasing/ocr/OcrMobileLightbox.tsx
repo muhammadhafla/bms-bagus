@@ -297,10 +297,11 @@ export function OcrMobileLightbox({
       <div
         ref={dialogRef}
         data-ocr-lightbox="true"
+        data-top-layer-overlay="true"
         role="dialog"
         aria-modal="true"
         aria-label={`Preview nota halaman ${safePage + 1}`}
-        className="fixed inset-0 z-[135] flex flex-col overscroll-contain bg-neutral-950/95 lg:hidden"
+        className="pointer-events-auto fixed inset-0 z-[135] flex flex-col overscroll-contain bg-neutral-950/95 lg:hidden"
       >
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-2.5 text-white">
           <div className="flex items-center gap-1">

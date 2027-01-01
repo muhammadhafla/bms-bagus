@@ -6,24 +6,10 @@ import { IconX } from '@tabler/icons-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
+import { getVaulTopLayerGuardProps } from './vaulOverlayGuards';
 import './overlays.css';
 
 const emptySubscribe = () => () => {};
-const TOP_LAYER_DIALOG_SELECTOR = 'dialog.mwg-dialog';
-
-function isTopLayerDialogActive(
-  event?: Event | { target: EventTarget | null; detail?: { originalEvent?: Event } },
-): boolean {
-  if (typeof document === 'undefined') return false;
-  const rawTarget =
-    event && 'detail' in event && event.detail?.originalEvent
-      ? event.detail.originalEvent.target
-      : event?.target;
-  if (rawTarget instanceof Element && rawTarget.closest(TOP_LAYER_DIALOG_SELECTOR)) {
-    return true;
-  }
-  return Boolean(document.querySelector(`${TOP_LAYER_DIALOG_SELECTOR}[open]`));
-}
 
 interface ModalProps {
   isOpen: boolean;
@@ -224,18 +210,7 @@ export function Modal({
         <Drawer.Portal>
           <Drawer.Overlay className={`fixed inset-0 bg-black/50 ${nested ? 'z-[120]' : 'z-[100]'}`} />
           <Drawer.Content
-            onPointerDownOutside={(e) => {
-              if (isTopLayerDialogActive(e)) e.preventDefault();
-            }}
-            onInteractOutside={(e) => {
-              if (isTopLayerDialogActive(e)) e.preventDefault();
-            }}
-            onFocusOutside={(e) => {
-              if (isTopLayerDialogActive(e)) e.preventDefault();
-            }}
-            onEscapeKeyDown={(e) => {
-              if (isTopLayerDialogActive(e)) e.preventDefault();
-            }}
+            {...getVaulTopLayerGuardProps()}
             style={
               keyboardInset > 0 && viewportHeight > 0
                 ? {

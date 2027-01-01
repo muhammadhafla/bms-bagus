@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 import { Button, useConfirm } from '@/components/ui';
 import { Portal } from '@/components/ui/Portal';
+import { getVaulTopLayerGuardProps } from '@/components/ui/vaulOverlayGuards';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
@@ -2057,6 +2058,7 @@ function OcrVaulDrawerShell({
         <Drawer.Content
           ref={modalRef}
           data-ocr-root-drawer="true"
+          {...getVaulTopLayerGuardProps()}
           style={
             isMobileKeyboardOpen
               ? {

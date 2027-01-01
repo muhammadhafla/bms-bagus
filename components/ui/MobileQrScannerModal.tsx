@@ -1012,10 +1012,11 @@ export function MobileQrScannerModal({
   return (
     <Portal>
       <div
+        data-top-layer-overlay="true"
         role="dialog"
         aria-modal="true"
         aria-labelledby="mobile-qr-scanner-title"
-        className="animate-fade-in fixed inset-0 z-[150] flex flex-col bg-neutral-950 sm:items-center sm:justify-center sm:bg-black/85 sm:p-4 sm:backdrop-blur-sm"
+        className="animate-fade-in pointer-events-auto fixed inset-0 z-[150] flex flex-col bg-neutral-950 sm:items-center sm:justify-center sm:bg-black/85 sm:p-4 sm:backdrop-blur-sm"
       >
         <div className="relative flex h-full w-full flex-col overflow-hidden bg-neutral-950 text-white sm:h-auto sm:max-h-[90vh] sm:max-w-md sm:rounded-3xl sm:border sm:border-neutral-800 sm:bg-neutral-900 sm:shadow-2xl">
           {/* Header */}

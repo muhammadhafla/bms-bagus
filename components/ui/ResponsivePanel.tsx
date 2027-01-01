@@ -5,6 +5,7 @@ import { Drawer } from 'vaul';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
+import { getVaulTopLayerGuardProps } from './vaulOverlayGuards';
 
 interface ResponsivePanelProps {
   isOpen: boolean;
@@ -58,6 +59,7 @@ export function ResponsivePanel({
         <Drawer.Content
           ref={contentRef}
           tabIndex={-1}
+          {...getVaulTopLayerGuardProps()}
           onOpenAutoFocus={(e) => {
             // Move focus off the opener synchronously before Radix's hideOthers sets aria-hidden on the page wrapper,
             // without auto-focusing child inputs (which would pop up the soft keyboard on mobile).

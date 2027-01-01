@@ -255,5 +255,32 @@ describe('RiwayatPembelianTab inline price audit', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Tetap\s*\(1\)/i })).toBeInTheDocument();
     });
+
+    // Original invoice line number (#2 for SWALLOW BLACK) stays intact while filtered
+    const swallowRow = screen.getByText('SWALLOW BLACK').closest('tr');
+    expect(swallowRow?.querySelector('td')?.textContent?.trim()).toBe('2');
+
+    // Also persists when filtering by price pill (Naik) with empty search
+    fireEvent.change(screen.getByPlaceholderText('Cari nama barang...'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Naik\s*\(1\)/i }));
+    await waitFor(() => {
+      const naikRow = screen.getByText('SWALLOW BLACK').closest('tr');
+      expect(naikRow?.querySelector('td')?.textContent?.trim()).toBe('2');
+    });
+  });
+
+  it('renders invoice line numbers (#) matching original item order', async () => {
+    renderTab();
+    fireEvent.click(screen.getByText('TAN Pekalongan'));
+    await screen.findByText('BARANG TETAP');
+
+    expect(screen.getByRole('columnheader', { name: '#' })).toBeInTheDocument();
+    const expectedOrder = ['BARANG TETAP', 'SWALLOW BLACK', 'BARANG BARU', 'BONUS GRATIS'];
+    expectedOrder.forEach((name, idx) => {
+      const row = screen.getByText(name).closest('tr');
+      expect(row?.querySelector('td')?.textContent?.trim()).toBe(String(idx + 1));
+    });
   });
 });

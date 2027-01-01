@@ -77,36 +77,65 @@ describe('purchasesApi & purchaseApi', () => {
 
   describe('purchasesApi.getById', () => {
     it('loads header + gudang + embedded items in 1 query and calculates selisih & discounts', async () => {
-      const selectPembelianMock = vi.fn(() => ({
-        eq: () => ({
-          abortSignal: () => ({
-            single: vi.fn().mockResolvedValue({
-              data: {
-                id: 'p-1',
-                total_sistem: 50000,
-                total_supplier: 45000,
-                gudang_id: 'g-2',
-                gudang: { id: 'g-2', nama: 'Gudang Cabang', kode_gudang: 'CBG' },
-                items: [
-                  {
-                    id: 'pi-1',
-                    nama_barang: 'Kertas',
-                    qty: 2,
-                    harga_beli: 25000,
-                    diskon: 1000,
-                    inventory: {
-                      kode_barcode: 'B-01',
-                      harga_jual: 30000,
-                      harga_beli_terakhir: 24000,
-                    },
-                  },
-                ],
+      const orderMock = vi.fn();
+      const singleMock = vi.fn().mockResolvedValue({
+        data: {
+          id: 'p-1',
+          total_sistem: 50000,
+          total_supplier: 45000,
+          gudang_id: 'g-2',
+          gudang: { id: 'g-2', nama: 'Gudang Cabang', kode_gudang: 'CBG' },
+          items: [
+            {
+              id: 'pi-1',
+              nama_barang: 'Kertas',
+              qty: 2,
+              harga_beli: 25000,
+              diskon: 1000,
+              sort_order: 2,
+              inventory: {
+                kode_barcode: 'B-01',
+                harga_jual: 30000,
+                harga_beli_terakhir: 24000,
               },
-              error: null,
-            }),
-          }),
-        }),
-      }));
+            },
+            {
+              id: 'pi-2',
+              nama_barang: 'Pulpen',
+              qty: 1,
+              harga_beli: 5000,
+              diskon: 0,
+              sort_order: 1,
+              inventory: {
+                kode_barcode: 'B-02',
+                harga_jual: 7000,
+                harga_beli_terakhir: 5000,
+              },
+            },
+            {
+              id: 'pi-3',
+              nama_barang: 'Map',
+              qty: 1,
+              harga_beli: 3000,
+              diskon: 0,
+              sort_order: 2,
+              inventory: {
+                kode_barcode: 'B-03',
+                harga_jual: 4000,
+                harga_beli_terakhir: 3000,
+              },
+            },
+          ],
+        },
+        error: null,
+      });
+      const chain: Record<string, any> = {};
+      chain.eq = () => chain;
+      chain.order = orderMock.mockImplementation(() => chain);
+      chain.abortSignal = () => chain;
+      chain.single = singleMock;
+
+      const selectPembelianMock = vi.fn(() => chain);
 
       fromMock.mockImplementation((table: string) => {
         if (table === 'pembelian') {
@@ -123,21 +152,30 @@ describe('purchasesApi & purchaseApi', () => {
       expect(selectPembelianMock).toHaveBeenCalledWith(
         '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir)), return_allocations:pembelian_return_allocations(id, pembelian_return_id, nominal)',
       );
+      expect(orderMock).toHaveBeenNthCalledWith(1, 'sort_order', {
+        referencedTable: 'items',
+        ascending: true,
+      });
+      expect(orderMock).toHaveBeenNthCalledWith(2, 'id', {
+        referencedTable: 'items',
+        ascending: true,
+      });
       expect(res.data?.gudang?.nama).toBe('Gudang Cabang');
       expect(res.data?.selisih).toBe(-5000);
       expect(res.data?.total_diskon_item).toBe(2000);
       expect(res.data?.potongan_retur).toBe(0);
       expect(res.data?.return_allocations).toEqual([]);
-      expect(res.data?.items[0].barcode).toBe('B-01');
+      // Sorted by sort_order ASC with stable ordering on ties (pi-1 stays before pi-3)
+      expect(res.data?.items.map((it: any) => it.id)).toEqual(['pi-2', 'pi-1', 'pi-3']);
+      expect(res.data?.items[1].barcode).toBe('B-01');
 
+      const errChain: Record<string, any> = {};
+      errChain.eq = () => errChain;
+      errChain.order = () => errChain;
+      errChain.abortSignal = () => errChain;
+      errChain.single = vi.fn().mockResolvedValue({ data: null, error: new Error('Not found') });
       fromMock.mockImplementationOnce(() => ({
-        select: () => ({
-          eq: () => ({
-            abortSignal: () => ({
-              single: vi.fn().mockResolvedValue({ data: null, error: new Error('Not found') }),
-            }),
-          }),
-        }),
+        select: () => errChain,
       }));
       const errRes = await purchasesApi.getById('missing');
       expect(errRes.data).toBeNull();

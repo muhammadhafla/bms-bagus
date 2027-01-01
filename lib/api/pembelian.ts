@@ -23,6 +23,7 @@ export interface PembelianItem {
   diskon_persen?: number;
   harga_final: number;
   subtotal: number;
+  sort_order?: number;
   created_at?: string;
   updated_at?: string;
   created_by?: string;
@@ -206,6 +207,8 @@ export const purchasesApi = {
               '*, gudang:gudang_id(id, nama, kode_gudang), items:pembelian_items(*, inventory(kode_barcode, harga_jual, harga_beli_terakhir)), return_allocations:pembelian_return_allocations(id, pembelian_return_id, nominal)',
             )
             .eq('id', id)
+            .order('sort_order', { referencedTable: 'items', ascending: true })
+            .order('id', { referencedTable: 'items', ascending: true })
             .abortSignal(signal)
             .single(),
         );
@@ -235,6 +238,17 @@ export const purchasesApi = {
             harga_beli_terakhir: item.inventory?.harga_beli_terakhir ?? hargaFinal,
           };
         });
+
+        const hasSortOrder = formattedItems.some((it: any) => typeof it.sort_order === 'number');
+        if (hasSortOrder) {
+          formattedItems.sort((a: any, b: any) => {
+            const orderA =
+              typeof a.sort_order === 'number' ? a.sort_order : Number.MAX_SAFE_INTEGER;
+            const orderB =
+              typeof b.sort_order === 'number' ? b.sort_order : Number.MAX_SAFE_INTEGER;
+            return orderA === orderB ? 0 : orderA - orderB;
+          });
+        }
 
         const computedItemsDiskon = formattedItems.reduce(
           (sum: number, it: any) => sum + (it.diskon || 0) * (it.qty || 0),

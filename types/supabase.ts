@@ -1470,6 +1470,7 @@ export type Database = {
           nama_barang: string
           pembelian_id: string
           qty: number
+          sort_order: number
         }
         ComputedFields: never
         Insert: {
@@ -1482,6 +1483,7 @@ export type Database = {
           nama_barang: string
           pembelian_id: string
           qty: number
+          sort_order?: number
         }
         Update: {
           diskon?: number | null
@@ -1493,6 +1495,7 @@ export type Database = {
           nama_barang?: string
           pembelian_id?: string
           qty?: number
+          sort_order?: number
         }
         Relationships: [
           {

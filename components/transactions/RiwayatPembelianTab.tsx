@@ -342,13 +342,17 @@ export function RiwayatPembelianTab({
   const displayedEntries = useMemo(() => {
     if (!detailItems) return [];
     const query = itemSearch.toLowerCase().trim();
-    const entries: Array<{ item: PembelianItem; comparison: PriceComparison }> = [];
+    const entries: Array<{
+      item: PembelianItem;
+      comparison: PriceComparison;
+      lineNumber: number;
+    }> = [];
     for (let i = 0; i < detailItems.length; i += 1) {
       const item = detailItems[i];
       const comparison = itemComparisons[i];
       if (query && !item.nama_barang?.toLowerCase().includes(query)) continue;
       if (priceFilter !== 'all' && comparison.status !== priceFilter) continue;
-      entries.push({ item, comparison });
+      entries.push({ item, comparison, lineNumber: i + 1 });
     }
     return entries;
   }, [detailItems, itemComparisons, itemSearch, priceFilter]);
@@ -1116,6 +1120,9 @@ export function RiwayatPembelianTab({
                         <table className="w-full text-sm">
                           <thead className="bg-neutral-50 dark:bg-neutral-900">
                             <tr>
+                              <th className="w-10 px-2.5 py-3 text-left font-semibold text-neutral-600 dark:text-neutral-400">
+                                #
+                              </th>
                               <th className="px-3.5 py-3 text-left font-semibold text-neutral-600 dark:text-neutral-400">
                                 Nama Barang
                               </th>
@@ -1137,7 +1144,7 @@ export function RiwayatPembelianTab({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                            {displayedEntries.map(({ item, comparison }, idx) => {
+                            {displayedEntries.map(({ item, comparison, lineNumber }, idx) => {
                               const hargaAwal = Number(item.harga_beli || 0);
                               const diskonItem = Number(item.diskon || 0);
                               const diskonPersen = Number(item.diskon_persen || 0);
@@ -1162,6 +1169,9 @@ export function RiwayatPembelianTab({
                                   key={item.id || idx}
                                   className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
                                 >
+                                  <td className="px-2.5 py-3 text-left text-neutral-500 tabular-nums dark:text-neutral-400">
+                                    {lineNumber}
+                                  </td>
                                   <td className="px-3.5 py-3 font-medium text-neutral-900 dark:text-neutral-100">
                                     <div className="flex items-center justify-between gap-2">
                                       <span>{item.nama_barang}</span>

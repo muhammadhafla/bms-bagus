@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, act } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TopLayerToaster } from './TopLayerToaster';
@@ -18,6 +20,15 @@ describe('TopLayerToaster', () => {
     const host = sonner.parentElement!;
     expect(host).not.toHaveAttribute('popover');
     expect(host).not.toHaveClass('mwg-toaster-host');
+  });
+
+  it('keeps host click-through while re-enabling pointer-events on visible Sonner toasts', () => {
+    const cssPath = resolve(process.cwd(), 'components/ui/overlays.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toMatch(/\[popover\]\.mwg-toaster-host\s*\{[^}]*pointer-events:\s*none;/);
+    expect(css).toMatch(
+      /\[popover\]\.mwg-toaster-host\s+\[data-sonner-toast\]:not\(\[data-visible='false'\]\):not\(\[data-removed='true'\]\)\s*\{[^}]*pointer-events:\s*auto;/,
+    );
   });
 
   it('promotes host with popover="manual" when toast nodes are added and hides when cleared', async () => {

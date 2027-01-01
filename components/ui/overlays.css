@@ -162,3 +162,10 @@ dialog.mwg-dialog[open]:where(:not([data-closing]))::backdrop {
   pointer-events: none;
   overflow: visible;
 }
+
+/* Re-enable hit-testing on visible Sonner toasts because pointer-events inherits
+   `none` from `.mwg-toaster-host` and Sonner's CSS does not restore `auto`. */
+[popover].mwg-toaster-host
+  [data-sonner-toast]:not([data-visible='false']):not([data-removed='true']) {
+  pointer-events: auto;
+}

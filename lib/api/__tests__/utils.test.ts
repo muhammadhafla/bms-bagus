@@ -103,4 +103,49 @@ describe('safeQuery', () => {
     expect(res.error?.message).toBe('Invalid session');
     expect(op).toHaveBeenCalledTimes(1);
   });
+
+  it('normalizes raw network error messages returned by mutations without throwing', async () => {
+    const failedFetchOp = vi.fn().mockResolvedValue({
+      data: null,
+      error: { name: 'Error', message: 'Failed to fetch' },
+    });
+    const r1 = await safeQuery(failedFetchOp, { isMutation: true });
+    expect(r1.data).toBeNull();
+    expect(r1.error?.message).toBe(
+      'Error koneksi jaringan. Silakan periksa koneksi internet Anda.',
+    );
+
+    const networkReqOp = vi.fn().mockResolvedValue({
+      data: null,
+      error: { name: 'TypeError', message: 'Network request failed' },
+    });
+    const r2 = await safeQuery(networkReqOp, { isMutation: true });
+    expect(r2.data).toBeNull();
+    expect(r2.error?.message).toBe(
+      'Error koneksi jaringan. Silakan periksa koneksi internet Anda.',
+    );
+  });
+
+  it('normalizes network error returned on retry after session refresh', async () => {
+    isAuthErrorMock.mockReturnValue(true);
+    refreshSessionMock.mockResolvedValue(true);
+
+    const op = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: null,
+        error: Object.assign(new Error('JWT expired'), { name: 'JWTError' }),
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { name: 'Error', message: 'Failed to fetch' },
+      });
+
+    const res = await safeQuery(op, { isMutation: true });
+    expect(res.data).toBeNull();
+    expect(res.error?.message).toBe(
+      'Error koneksi jaringan. Silakan periksa koneksi internet Anda.',
+    );
+    expect(op).toHaveBeenCalledTimes(2);
+  });
 });

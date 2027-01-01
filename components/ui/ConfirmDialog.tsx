@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
 import { Button } from './Button';
+import { Portal } from './Portal';
 import { useHaptic } from '@/hooks/useHaptic';
 import { useBackButtonGuard } from '@/hooks/useBackButtonGuard';
 import './overlays.css';
@@ -177,13 +178,14 @@ export function ConfirmDialog({
   if (!isOpen) return null;
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      aria-describedby={descId}
-      {...({ closedby: isLoading ? 'none' : 'any' } as Record<string, string>)}
-      className="mwg-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-visible border-0 bg-transparent p-0 open:flex open:flex-col"
-    >
+    <Portal>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        {...({ closedby: isLoading ? 'none' : 'any' } as Record<string, string>)}
+        className="mwg-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-visible border-0 bg-transparent p-0 open:flex open:flex-col"
+      >
       <div
         tabIndex={-1}
         aria-busy={isLoading || undefined}
@@ -265,6 +267,7 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </dialog>
+      </dialog>
+    </Portal>
   );
 }

@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Modal } from './Modal';
@@ -218,5 +220,118 @@ describe('Modal Accessibility (Native <dialog>)', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Lanjut' })).toHaveFocus();
+  });
+
+  it('portals ConfirmDialog directly to document.body outside aria-hidden ancestors and keeps pointer-events auto CSS rule', () => {
+    const cssPath = resolve(process.cwd(), 'components/ui/overlays.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toMatch(/dialog\.mwg-dialog\s*\{[^}]*pointer-events:\s*auto;/);
+
+    const { container } = render(
+      <div aria-hidden="true" data-testid="hidden-root">
+        <ConfirmDialog
+          isOpen={true}
+          title="Setujui Stock Opname?"
+          message="Konfirmasi tindakan."
+          confirmLabel="Ya, Setujui"
+          cancelLabel="Batal"
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </div>,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.parentElement).toBe(document.body);
+    expect(dialog.closest('[aria-hidden="true"]')).toBeNull();
+    expect(container.querySelector('dialog')).toBeNull();
+  });
+
+  it('keeps Vaul mobile bottom sheet Modal open when interacting with or pressing Escape on ConfirmDialog', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    const onModalClose = vi.fn();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+
+    try {
+      const { rerender } = render(
+        <div>
+          <Modal
+            isOpen={true}
+            onClose={onModalClose}
+            isBottomSheetOnMobile={true}
+            title="Tinjau Stock Opname"
+          >
+            <button type="button">Setujui</button>
+          </Modal>
+          <ConfirmDialog
+            isOpen={false}
+            title="Setujui Stock Opname?"
+            message="Stok akan disesuaikan."
+            confirmLabel="Ya, Setujui & Sesuaikan"
+            cancelLabel="Batal"
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+          />
+        </div>,
+      );
+
+      // Open ConfirmDialog AFTER the Vaul drawer has mounted (real user flow)
+      rerender(
+        <div>
+          <Modal
+            isOpen={true}
+            onClose={onModalClose}
+            isBottomSheetOnMobile={true}
+            title="Tinjau Stock Opname"
+          >
+            <button type="button">Setujui</button>
+          </Modal>
+          <ConfirmDialog
+            isOpen={true}
+            title="Setujui Stock Opname?"
+            message="Stok akan disesuaikan."
+            confirmLabel="Ya, Setujui & Sesuaikan"
+            cancelLabel="Batal"
+            onConfirm={onConfirm}
+            onCancel={onCancel}
+          />
+        </div>,
+      );
+
+      const confirmDialog = screen.getByRole('dialog', { name: 'Setujui Stock Opname?' });
+      expect(confirmDialog.tagName).toBe('DIALOG');
+      expect(confirmDialog.parentElement).toBe(document.body);
+      expect(confirmDialog).not.toHaveAttribute('aria-hidden');
+
+      const confirmBtn = screen.getByRole('button', { name: 'Ya, Setujui & Sesuaikan' });
+      fireEvent.pointerDown(confirmBtn);
+      fireEvent.mouseDown(confirmBtn);
+      fireEvent.click(confirmBtn);
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+      expect(onModalClose).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(confirmDialog, { key: 'Escape' });
+      expect(onModalClose).not.toHaveBeenCalled();
+
+      const cancelBtn = screen.getByRole('button', { name: 'Batal' });
+      fireEvent.pointerDown(cancelBtn);
+      fireEvent.click(cancelBtn);
+      expect(onCancel).toHaveBeenCalledTimes(1);
+      expect(onModalClose).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

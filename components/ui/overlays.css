@@ -8,6 +8,7 @@ dialog.mwg-dialog:modal {
 }
 
 dialog.mwg-dialog {
+  pointer-events: auto;
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
   transition-duration: 0.2s;

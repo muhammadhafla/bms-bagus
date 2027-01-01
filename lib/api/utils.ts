@@ -5,6 +5,20 @@ export interface ApiError {
   details?: string;
 }
 
+const NETWORK_ERROR_MESSAGE = 'Error koneksi jaringan. Silakan periksa koneksi internet Anda.';
+
+function isNetworkErrorMessage(message: string): boolean {
+  return (
+    message.includes('Failed to fetch') ||
+    message.includes('FetchError') ||
+    message.includes('Network request failed')
+  );
+}
+
+function normalizeErrorMessage(message: string): string {
+  return isNetworkErrorMessage(message) ? NETWORK_ERROR_MESSAGE : message;
+}
+
 export function createError(message: string, details?: string): ApiError {
   return { message, details: details || message };
 }
@@ -37,26 +51,17 @@ export async function safeQuery<T>(
       result = await retryWithBackoff(async () => {
         const res = await operation();
         const msg = res.error?.message || '';
-        if (
-          res.error &&
-          (msg.includes('Failed to fetch') ||
-            msg.includes('FetchError') ||
-            msg.includes('Network request failed'))
-        ) {
+        if (res.error && isNetworkErrorMessage(msg)) {
           throw res.error;
         }
         return res;
       });
     }
   } catch (err) {
-    let errorMessage = err instanceof Error ? err.message : (err as any)?.message || String(err);
+    const rawMessage = err instanceof Error ? err.message : (err as any)?.message || String(err);
     const errorName = err instanceof Error ? err.name : (err as any)?.name || 'Error';
-    
-    if (errorMessage.includes('Failed to fetch') || errorMessage.includes('FetchError') || errorMessage.includes('Network request failed')) {
-      errorMessage = 'Error koneksi jaringan. Silakan periksa koneksi internet Anda.';
-    }
-    
-    return { data: null, error: createError(errorMessage, errorName) };
+
+    return { data: null, error: createError(normalizeErrorMessage(rawMessage), errorName) };
   }
 
   // Check if operation returned an error (e.g., auth error, 400, etc.)
@@ -69,7 +74,10 @@ export async function safeQuery<T>(
           if (retryResult.error) {
             return {
               data: null,
-              error: createError(retryResult.error.message, retryResult.error.name),
+              error: createError(
+                normalizeErrorMessage(retryResult.error.message || ''),
+                retryResult.error.name,
+              ),
             };
           }
           return { data: retryResult.data as T, error: null };
@@ -80,7 +88,10 @@ export async function safeQuery<T>(
     }
 
     // Non-auth error or refresh failed - return the original error
-    return { data: null, error: createError(result.error.message, result.error.name) };
+    return {
+      data: null,
+      error: createError(normalizeErrorMessage(result.error.message || ''), result.error.name),
+    };
   }
 
   // Success

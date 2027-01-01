@@ -5,6 +5,13 @@ import StockOpnameDetailPage from './page';
 import { toast } from 'sonner';
 import { stockOpnameApi } from '@/lib/api/stockOpname';
 
+const { confirmMock } = vi.hoisted(() => ({
+  confirmMock: vi.fn((opts: { onConfirm?: () => Promise<void> | void }) => {
+    void opts.onConfirm?.();
+    return Promise.resolve(true);
+  }),
+}));
+
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'opname-1' }),
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
@@ -267,10 +274,7 @@ vi.mock('@/components/ui', async () => {
   return {
     SelectInput: selectMod.default,
     ConfirmDialog: confirmMod.ConfirmDialog,
-    useConfirm: () => (opts: { onConfirm?: () => Promise<void> | void }) => {
-      void opts.onConfirm?.();
-      return Promise.resolve(true);
-    },
+    useConfirm: () => confirmMock,
     useIsConfirmOpen: () => false,
     Button: ({
     children,
@@ -347,6 +351,10 @@ describe('StockOpnameDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    confirmMock.mockImplementation((opts: { onConfirm?: () => Promise<void> | void }) => {
+      void opts.onConfirm?.();
+      return Promise.resolve(true);
+    });
     (stockOpnameApi.getById as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: baseOpname,
       error: null,
@@ -399,6 +407,56 @@ describe('StockOpnameDetailPage', () => {
       'Stock Opname berhasil disetujui dan stok telah disesuaikan',
     );
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('keeps StockOpnameMobileSheet open when approval is cancelled or fails, and closes it on success', async () => {
+    render(<StockOpnameDetailPage />);
+
+    const openSheetBtn = await screen.findByRole('button', {
+      name: 'Buka ringkasan dan aksi stock opname',
+    });
+    fireEvent.click(openSheetBtn);
+    expect(screen.getByRole('dialog', { name: 'Tinjau Stock Opname' })).toBeInTheDocument();
+
+    // Case 1: user cancels confirmation -> sheet stays open, API not called
+    confirmMock.mockResolvedValueOnce(false);
+    const getSheetApproveBtn = () => {
+      const sheet = screen.getByRole('dialog', { name: 'Tinjau Stock Opname' });
+      return Array.from(sheet.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Setujui'),
+      )!;
+    };
+    await act(async () => {
+      fireEvent.click(getSheetApproveBtn());
+    });
+    expect(stockOpnameApi.approve).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Tinjau Stock Opname' })).toBeInTheDocument();
+
+    // Case 2: API returns error -> shows reason toast and sheet stays open
+    (stockOpnameApi.approve as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: { message: 'Error koneksi jaringan. Silakan periksa koneksi internet Anda.' },
+    });
+    await act(async () => {
+      fireEvent.click(getSheetApproveBtn());
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      'Gagal menyetujui dan menyesuaikan stok: Error koneksi jaringan. Silakan periksa koneksi internet Anda.',
+    );
+    expect(screen.getByRole('dialog', { name: 'Tinjau Stock Opname' })).toBeInTheDocument();
+
+    // Case 3: API succeeds -> closes sheet and shows success toast
+    (stockOpnameApi.approve as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      error: null,
+    });
+    await act(async () => {
+      fireEvent.click(getSheetApproveBtn());
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Tinjau Stock Opname' })).toBeNull();
+    });
+    expect(toast.success).toHaveBeenCalledWith(
+      'Stock Opname berhasil disetujui dan stok telah disesuaikan',
+    );
   });
 
   it('maps error and info toasts to toast.error and toast.info', async () => {

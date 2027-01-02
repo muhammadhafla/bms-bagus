@@ -189,8 +189,11 @@ export function ReceiptLogoManager({
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-          Galeri Logo (`logo/receipt-logos/`)
+        <span
+          className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400"
+          title="Folder penyimpanan: logo/receipt-logos/"
+        >
+          Galeri Logo
         </span>
         <input
           ref={fileRef}
@@ -203,7 +206,7 @@ export function ReceiptLogoManager({
           type="button"
           disabled={uploading}
           onClick={() => fileRef.current?.click()}
-          className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
         >
           <IconUpload size={12} />
           <span>{uploading ? 'Mengunggah…' : 'Upload Logo'}</span>
@@ -239,7 +242,7 @@ export function ReceiptLogoManager({
           onClick={() => onSelect('')}
           className={`mb-1 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[11px] transition-colors ${
             !selectedLogoName.trim()
-              ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+              ? 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
               : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
           }`}
         >
@@ -261,7 +264,7 @@ export function ReceiptLogoManager({
                   key={logo.name}
                   className={`flex items-center gap-2 rounded-md border px-1.5 py-1 transition-colors ${
                     isSelected
-                      ? 'border-indigo-300 bg-indigo-50/70 dark:border-indigo-700 dark:bg-indigo-950/40'
+                      ? 'border-brand-300 bg-brand-50/70 dark:border-brand-700 dark:bg-brand-950/40'
                       : 'border-transparent hover:bg-neutral-100 dark:hover:bg-neutral-800'
                   }`}
                 >

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import {
   IconAlertTriangle,
   IconArrowRight,
@@ -27,7 +27,7 @@ import { ReceiptLogoManager } from './ReceiptLogoManager';
 import { ReceiptVariablePicker } from './ReceiptVariablePicker';
 
 const INPUT_CLS =
-  'w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 transition-colors focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white';
+  'w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 transition-colors focus:border-brand-500 focus:ring-1 focus:ring-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white';
 const LABEL_CLS = 'mb-1 block text-[11px] font-medium text-neutral-600 dark:text-neutral-400';
 
 export interface ReceiptElementInspectorProps {
@@ -92,6 +92,7 @@ export function ReceiptElementInspector({
   const rightRef = useRef<HTMLInputElement>(null);
   const qrRef = useRef<HTMLInputElement>(null);
   const footerLineRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const idPrefix = useId();
 
   const band =
     selectedBandIndex !== null && selectedBandIndex >= 0 && selectedBandIndex < doc.bands.length
@@ -120,7 +121,7 @@ export function ReceiptElementInspector({
       <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-2 dark:border-neutral-800">
           <div>
-            <p className="text-[10px] font-semibold tracking-wider text-indigo-600 uppercase dark:text-indigo-400">
+            <p className="text-[10px] font-semibold tracking-wider text-brand-600 uppercase dark:text-brand-400">
               Band Inspector
             </p>
             <h4 className="text-sm font-bold text-neutral-900 dark:text-white">{band.name}</h4>
@@ -150,8 +151,9 @@ export function ReceiptElementInspector({
 
         <div className="grid gap-2.5 sm:grid-cols-2">
           <div>
-            <label className={LABEL_CLS}>Nama Band</label>
+            <label htmlFor={`${idPrefix}-band-name`} className={LABEL_CLS}>Nama Band</label>
             <input
+              id={`${idPrefix}-band-name`}
               type="text"
               value={band.name}
               onChange={(e) => onUpdateBand(selectedBandIndex, { name: e.target.value })}
@@ -159,8 +161,9 @@ export function ReceiptElementInspector({
             />
           </div>
           <div>
-            <label className={LABEL_CLS}>Jenis Band</label>
+            <label htmlFor={`${idPrefix}-band-kind`} className={LABEL_CLS}>Jenis Band</label>
             <select
+              id={`${idPrefix}-band-kind`}
               value={band.kind}
               onChange={(e) => {
                 const nextKind = e.target.value as 'static' | 'repeat';
@@ -181,8 +184,9 @@ export function ReceiptElementInspector({
         {isRepeatBand && (
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div>
-              <label className={LABEL_CLS}>Source Data</label>
+              <label htmlFor={`${idPrefix}-band-source`} className={LABEL_CLS}>Source Data</label>
               <input
+                id={`${idPrefix}-band-source`}
                 type="text"
                 value={band.source ?? 'items'}
                 onChange={(e) => onUpdateBand(selectedBandIndex, { source: e.target.value })}
@@ -191,8 +195,9 @@ export function ReceiptElementInspector({
               />
             </div>
             <div>
-              <label className={LABEL_CLS}>Alias Item (`as`)</label>
+              <label htmlFor={`${idPrefix}-band-as`} className={LABEL_CLS}>Alias Item (`as`)</label>
               <input
+                id={`${idPrefix}-band-as`}
                 type="text"
                 value={band.as ?? 'item'}
                 onChange={(e) => onUpdateBand(selectedBandIndex, { as: e.target.value })}
@@ -230,7 +235,7 @@ export function ReceiptElementInspector({
     <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-2 dark:border-neutral-800">
         <div>
-          <p className="text-[10px] font-semibold tracking-wider text-indigo-600 uppercase dark:text-indigo-400">
+          <p className="text-[10px] font-semibold tracking-wider text-brand-600 uppercase dark:text-brand-400">
             {band.name} · Elemen #{selectedElementIndex + 1}
           </p>
           <h4 className="text-sm font-bold text-neutral-900 dark:text-white">
@@ -288,7 +293,7 @@ export function ReceiptElementInspector({
         <div className="space-y-2.5">
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <label className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
+              <label htmlFor={`${idPrefix}-el-text`} className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
                 Isi Teks
               </label>
               <ReceiptVariablePicker
@@ -305,6 +310,7 @@ export function ReceiptElementInspector({
               />
             </div>
             <textarea
+              id={`${idPrefix}-el-text`}
               ref={valueRef}
               rows={2}
               value={element.value ?? ''}
@@ -370,7 +376,7 @@ export function ReceiptElementInspector({
                 type="checkbox"
                 checked={Boolean(element.bold)}
                 onChange={(e) => patchEl({ bold: e.target.checked })}
-                className="rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500"
+                className="rounded border-neutral-300 text-brand-600 focus:ring-brand-500"
               />
               <span>Tebal (Bold)</span>
             </label>
@@ -379,7 +385,7 @@ export function ReceiptElementInspector({
                 type="checkbox"
                 checked={element.wrap ?? true}
                 onChange={(e) => patchEl({ wrap: e.target.checked })}
-                className="rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500"
+                className="rounded border-neutral-300 text-brand-600 focus:ring-brand-500"
               />
               <span>Auto Wrap</span>
             </label>
@@ -487,7 +493,7 @@ export function ReceiptElementInspector({
               type="checkbox"
               checked={Boolean(element.bold)}
               onChange={(e) => patchEl({ bold: e.target.checked })}
-              className="rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500"
+              className="rounded border-neutral-300 text-brand-600 focus:ring-brand-500"
             />
             <span>Tebal (Bold)</span>
           </label>
@@ -513,7 +519,7 @@ export function ReceiptElementInspector({
                   onClick={() => patchEl({ char: ch })}
                   className={`h-8 w-8 rounded-md border font-mono text-sm transition-colors ${
                     (element.char ?? '-') === ch
-                      ? 'border-indigo-500 bg-indigo-50 font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      ? 'border-brand-500 bg-brand-50 font-bold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
                       : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200'
                   }`}
                 >
@@ -562,8 +568,9 @@ export function ReceiptElementInspector({
           />
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className={LABEL_CLS}>Align</label>
+              <label htmlFor={`${idPrefix}-img-align`} className={LABEL_CLS}>Align</label>
               <select
+                id={`${idPrefix}-img-align`}
                 value={element.align ?? 'center'}
                 onChange={(e) => patchEl({ align: e.target.value as (typeof TEXT_ALIGNS)[number] })}
                 className={INPUT_CLS}
@@ -576,8 +583,9 @@ export function ReceiptElementInspector({
               </select>
             </div>
             <div>
-              <label className={LABEL_CLS}>Fallback</label>
+              <label htmlFor={`${idPrefix}-img-fallback`} className={LABEL_CLS}>Fallback</label>
               <select
+                id={`${idPrefix}-img-fallback`}
                 value={element.fallback ?? 'store_logo'}
                 onChange={(e) =>
                   patchEl({ fallback: e.target.value as (typeof IMAGE_FALLBACKS)[number] })
@@ -589,8 +597,15 @@ export function ReceiptElementInspector({
               </select>
             </div>
             <div>
-              <label className={LABEL_CLS}>Lebar Maks (px, 8..576)</label>
+              <label
+                htmlFor={`${idPrefix}-img-width`}
+                className={LABEL_CLS}
+                title="Rentang 8–576 piksel (dibulatkan kelipatan 8)"
+              >
+                Lebar Maks (px)
+              </label>
               <input
+                id={`${idPrefix}-img-width`}
                 type="number"
                 min={8}
                 max={576}
@@ -605,8 +620,15 @@ export function ReceiptElementInspector({
               />
             </div>
             <div>
-              <label className={LABEL_CLS}>Threshold (1..254)</label>
+              <label
+                htmlFor={`${idPrefix}-img-threshold`}
+                className={LABEL_CLS}
+                title="Rentang 1–254 (ambang hitam-putih thermal)"
+              >
+                Threshold
+              </label>
               <input
+                id={`${idPrefix}-img-threshold`}
                 type="number"
                 min={1}
                 max={254}
@@ -626,7 +648,7 @@ export function ReceiptElementInspector({
             max={254}
             value={element.threshold ?? 128}
             onChange={(e) => patchEl({ threshold: Number(e.target.value) })}
-            className="w-full accent-indigo-600"
+            className="w-full accent-brand-600"
             aria-label="Slider threshold hitam-putih logo"
           />
         </div>
@@ -735,7 +757,7 @@ export function ReceiptElementInspector({
                 <button
                   type="button"
                   onClick={() => patchEl({ lines: [...footerLines, ''] })}
-                  className="inline-flex items-center gap-0.5 text-[10px] font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  className="inline-flex items-center gap-0.5 text-[10px] font-medium text-brand-600 hover:underline dark:text-brand-400"
                 >
                   <IconPlus size={11} /> Tambah baris
                 </button>

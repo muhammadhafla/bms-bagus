@@ -19,7 +19,7 @@ interface ModalProps {
   footer?: React.ReactNode;
   footerClassName?: string;
   children: React.ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | 'full';
   isBottomSheetOnMobile?: boolean;
   isFullScreenOnMobile?: boolean;
   nested?: boolean;
@@ -184,6 +184,7 @@ export function Modal({
     '2xl': 'max-w-3xl',
     '3xl': 'max-w-4xl',
     '4xl': 'max-w-5xl',
+    full: 'w-[calc(100vw-1rem)] max-w-[1600px]',
   };
 
   const smSizeClasses = {
@@ -194,7 +195,11 @@ export function Modal({
     '2xl': 'sm:max-w-3xl',
     '3xl': 'sm:max-w-4xl',
     '4xl': 'sm:max-w-5xl',
+    full: 'sm:w-[96vw] sm:max-w-[1600px]',
   };
+
+  const maxHeightClass = size === 'full' ? 'sm:max-h-[94dvh]' : 'sm:max-h-[90dvh]';
+  const dialogMaxHeightClass = size === 'full' ? 'max-h-[94dvh]' : 'max-h-[90dvh]';
 
   if (useVaulDrawer) {
     return (
@@ -272,10 +277,10 @@ export function Modal({
       {...({ closedby: preventClose ? 'none' : 'any' } as Record<string, string>)}
       className={`mwg-dialog flex-col overflow-hidden border border-neutral-200/80 bg-white p-0 shadow-xl open:flex dark:border-neutral-800 dark:bg-neutral-950 ${
         isFullScreenOnMobile
-          ? `m-0 h-[100dvh] max-h-none w-screen max-w-none rounded-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:w-full ${smSizeClasses[size]} sm:rounded-2xl sm:pt-0 sm:pb-0`
+          ? `m-0 h-[100dvh] max-h-none w-screen max-w-none rounded-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:m-auto sm:h-auto ${maxHeightClass} sm:w-full ${smSizeClasses[size]} sm:rounded-2xl sm:pt-0 sm:pb-0`
           : isBottomSheetOnMobile
-            ? `m-auto mb-0 max-h-[90dvh] w-full ${sizeClasses[size]} rounded-t-2xl pb-[env(safe-area-inset-bottom)] sm:mb-auto sm:w-[calc(100vw-2rem)] sm:rounded-2xl sm:pb-0`
-            : `m-auto max-h-[90dvh] w-[calc(100vw-1.5rem)] sm:w-full ${sizeClasses[size]} rounded-2xl`
+            ? `m-auto mb-0 ${dialogMaxHeightClass} w-full ${sizeClasses[size]} rounded-t-2xl pb-[env(safe-area-inset-bottom)] sm:mb-auto sm:w-[calc(100vw-2rem)] sm:rounded-2xl sm:pb-0`
+            : `m-auto ${dialogMaxHeightClass} w-[calc(100vw-1.5rem)] sm:w-full ${sizeClasses[size]} rounded-2xl`
       }`}
     >
       {isBottomSheetOnMobile && (

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   IconAdjustments,
   IconAlertTriangle,
@@ -83,6 +83,9 @@ export function ReceiptTemplateModal({
   const confirm = useConfirm();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const { submitting: saving, runWithLock } = useSubmitLock();
+  const nameInputId = useId();
+  const typeSelectId = useId();
+  const scopeSelectId = useId();
 
   const editingId = template?.id ?? null;
   const wasOriginallyActive = Boolean(template?.is_active);
@@ -468,10 +471,10 @@ export function ReceiptTemplateModal({
       ];
 
   return (
-    <Modal isOpen={isOpen} onClose={handleRequestClose} size="4xl" showCloseButton={false}>
-      <div className="flex h-[85vh] max-h-[85vh] flex-col overflow-hidden bg-neutral-50 dark:bg-neutral-950">
+    <Modal isOpen={isOpen} onClose={handleRequestClose} size="full" isFullScreenOnMobile showCloseButton={false}>
+      <div className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden bg-neutral-50 sm:h-[92dvh] sm:max-h-[92dvh] dark:bg-neutral-950">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2.5 dark:border-neutral-800 dark:bg-neutral-900">
           <div className="flex min-w-0 items-center gap-2.5">
             <h2 className="truncate text-base font-bold text-neutral-900 dark:text-white">
               {editingId ? 'Edit Template Struk' : 'Template Struk Baru'}
@@ -522,28 +525,36 @@ export function ReceiptTemplateModal({
         </div>
 
         {/* Metadata bar */}
-        <div className="grid gap-2.5 border-b border-neutral-200 bg-white px-4 py-2.5 sm:grid-cols-12 dark:border-neutral-800 dark:bg-neutral-900/80">
+        <div className="grid gap-2.5 border-b border-neutral-200 bg-white px-4 py-2 sm:grid-cols-12 sm:items-end dark:border-neutral-800 dark:bg-neutral-900/80">
           <div className="sm:col-span-4">
-            <label className="mb-0.5 block text-[10px] font-semibold text-neutral-500 uppercase">
+            <label
+              htmlFor={nameInputId}
+              className="mb-0.5 block text-[10px] font-semibold text-neutral-500 uppercase dark:text-neutral-400"
+            >
               Nama Template
             </label>
             <input
+              id={nameInputId}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Mis. Struk Penjualan Utama"
-              className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 focus:border-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+              className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="mb-0.5 block text-[10px] font-semibold text-neutral-500 uppercase">
+            <label
+              htmlFor={typeSelectId}
+              className="mb-0.5 block text-[10px] font-semibold text-neutral-500 uppercase dark:text-neutral-400"
+            >
               Tipe Struk
             </label>
             <select
+              id={typeSelectId}
               value={receiptType}
               disabled={Boolean(editingId)}
               onChange={(e) => handleTypeChange(e.target.value as ReceiptType)}
-              className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 disabled:opacity-60 focus:border-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+              className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 disabled:opacity-60 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
             >
               {RECEIPT_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -553,13 +564,17 @@ export function ReceiptTemplateModal({
             </select>
           </div>
           <div className="sm:col-span-3">
-            <label className="mb-0.5 block text-[10px] font-semibold text-neutral-500 uppercase">
+            <label
+              htmlFor={scopeSelectId}
+              className="mb-0.5 block text-[10px] font-semibold text-neutral-500 uppercase dark:text-neutral-400"
+            >
               Cakupan Cabang
             </label>
             <select
+              id={scopeSelectId}
               value={gudangId}
               onChange={(e) => setGudangId(e.target.value)}
-              className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 focus:border-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+              className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
             >
               <option value="">Global (Semua Cabang)</option>
               {gudangList.map((g) => (
@@ -569,7 +584,7 @@ export function ReceiptTemplateModal({
               ))}
             </select>
           </div>
-          <div className="flex flex-wrap items-end gap-4 pb-1 sm:col-span-3">
+          <div className="flex flex-wrap items-center gap-4 pb-1 sm:col-span-3">
             <CheckboxInput
               label="Aktifkan"
               checked={isActive}
@@ -590,11 +605,11 @@ export function ReceiptTemplateModal({
           </div>
         )}
 
-        {/* Main body */}
-        <div className="grid min-h-0 flex-1 lg:grid-cols-12">
-          {/* Left editor pane */}
-          <div className="flex min-h-0 flex-col border-r border-neutral-200 lg:col-span-7 dark:border-neutral-800">
-            <div className="border-b border-neutral-200 bg-white px-2 dark:border-neutral-800 dark:bg-neutral-900">
+        {/* Main body: 3 independent-scroll columns on desktop (Band | Inspector | Preview) */}
+        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(600px,1.4fr)_minmax(350px,1fr)] xl:grid-cols-[minmax(720px,1.45fr)_minmax(420px,1fr)]">
+          {/* Left editor pane (contains Tabs + Band/Inspector or JSON/Guide) */}
+          <div className="flex min-h-0 flex-col border-neutral-200 lg:border-r dark:border-neutral-800">
+            <div className="shrink-0 border-b border-neutral-200 bg-white px-3 dark:border-neutral-800 dark:bg-neutral-900">
               <Tabs
                 items={tabItems}
                 activeId={activeTab}
@@ -602,98 +617,96 @@ export function ReceiptTemplateModal({
               />
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              {activeTab === 'visual' && (
-                <div className="grid gap-3 xl:grid-cols-12">
-                  <div className="xl:col-span-7">
-                    <ReceiptDnDDesigner
-                      doc={doc}
-                      selectedBandIndex={selectedBandIndex}
-                      selectedElementIndex={selectedElementIndex}
-                      onChange={commitDoc}
-                      onSelect={(bIdx, eIdx) => {
-                        setSelectedBandIndex(bIdx);
-                        setSelectedElementIndex(eIdx);
-                      }}
-                      onHover={setHoveredTarget}
-                      onDeleteElement={handleDeleteElement}
-                      onDuplicateElement={handleDuplicateElement}
-                    />
-                  </div>
-                  <div className="xl:col-span-5">
-                    <div className="xl:sticky xl:top-0">
-                      <ReceiptElementInspector
-                        doc={doc}
-                        selectedBandIndex={selectedBandIndex}
-                        selectedElementIndex={selectedElementIndex}
-                        sampleContext={activePreset.context}
-                        storedLogos={storedLogos}
-                        allLogoReferences={allLogoReferences}
-                        onUpdateBand={handleUpdateBand}
-                        onUpdateElement={handleUpdateElement}
-                        onDuplicateElement={handleDuplicateElement}
-                        onMoveElementToBand={handleMoveElementToBand}
-                        onDeleteElement={handleDeleteElement}
-                        onDeleteBand={handleDeleteBand}
-                        onDuplicateBand={handleDuplicateBand}
-                        onLogosChanged={onLogosChanged}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'json' && (
-                <div className="flex h-full flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-neutral-500">
-                      Editor JSON FRX-style v2 (validasi Zod real-time)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleFormatJson}
-                      className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-                    >
-                      <IconSparkles size={12} /> Rapikan JSON
-                    </button>
-                  </div>
-                  {jsonError && (
-                    <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-                      {jsonError}
-                    </div>
-                  )}
-                  <textarea
-                    value={jsonText}
-                    onChange={(e) => handleJsonChange(e.target.value)}
-                    spellCheck={false}
-                    className="min-h-[420px] flex-1 rounded-xl border border-neutral-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-neutral-900 focus:border-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-                    aria-label="JSON Template Struk"
+            {activeTab === 'visual' ? (
+              <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[290px_minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[330px_minmax(0,1fr)]">
+                <div className="p-3 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-neutral-200 dark:lg:border-neutral-800">
+                  <ReceiptDnDDesigner
+                    doc={doc}
+                    selectedBandIndex={selectedBandIndex}
+                    selectedElementIndex={selectedElementIndex}
+                    onChange={commitDoc}
+                    onSelect={(bIdx, eIdx) => {
+                      setSelectedBandIndex(bIdx);
+                      setSelectedElementIndex(eIdx);
+                    }}
+                    onHover={setHoveredTarget}
+                    onDeleteElement={handleDeleteElement}
+                    onDuplicateElement={handleDuplicateElement}
                   />
                 </div>
-              )}
+                <div className="border-t border-neutral-200 p-3 lg:min-h-0 lg:overflow-y-auto lg:border-t-0 dark:border-neutral-800">
+                  <ReceiptElementInspector
+                    doc={doc}
+                    selectedBandIndex={selectedBandIndex}
+                    selectedElementIndex={selectedElementIndex}
+                    sampleContext={activePreset.context}
+                    storedLogos={storedLogos}
+                    allLogoReferences={allLogoReferences}
+                    onUpdateBand={handleUpdateBand}
+                    onUpdateElement={handleUpdateElement}
+                    onDuplicateElement={handleDuplicateElement}
+                    onMoveElementToBand={handleMoveElementToBand}
+                    onDeleteElement={handleDeleteElement}
+                    onDeleteBand={handleDeleteBand}
+                    onDuplicateBand={handleDuplicateBand}
+                    onLogosChanged={onLogosChanged}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                {activeTab === 'json' && (
+                  <div className="flex h-full flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-neutral-500">
+                        Editor JSON FRX-style v2 (validasi Zod real-time)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleFormatJson}
+                        className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+                      >
+                        <IconSparkles size={12} /> Rapikan JSON
+                      </button>
+                    </div>
+                    {jsonError && (
+                      <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                        {jsonError}
+                      </div>
+                    )}
+                    <textarea
+                      value={jsonText}
+                      onChange={(e) => handleJsonChange(e.target.value)}
+                      spellCheck={false}
+                      className="min-h-[420px] flex-1 rounded-xl border border-neutral-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+                      aria-label="JSON Template Struk"
+                    />
+                  </div>
+                )}
 
-              {activeTab === 'guide' && <ReceiptGuidePanel receiptType={receiptType} />}
+                {activeTab === 'guide' && <ReceiptGuidePanel receiptType={receiptType} />}
 
-              {activeTab === 'preview' && !isDesktop && (
-                <ReceiptPreview
-                  doc={doc}
-                  paperWidthMm={paperWidthMm}
-                  onPaperWidthChange={setPaperWidthMm}
-                  presetId={presetId}
-                  onPresetChange={setPresetId}
-                  selectedBandIndex={selectedBandIndex}
-                  selectedElementIndex={selectedElementIndex}
-                  hoveredTarget={hoveredTarget}
-                  storedLogos={storedLogos}
-                  onSelectTarget={handlePreviewSelect}
-                />
-              )}
-            </div>
+                {activeTab === 'preview' && !isDesktop && (
+                  <ReceiptPreview
+                    doc={doc}
+                    paperWidthMm={paperWidthMm}
+                    onPaperWidthChange={setPaperWidthMm}
+                    presetId={presetId}
+                    onPresetChange={setPresetId}
+                    selectedBandIndex={selectedBandIndex}
+                    selectedElementIndex={selectedElementIndex}
+                    hoveredTarget={hoveredTarget}
+                    storedLogos={storedLogos}
+                    onSelectTarget={handlePreviewSelect}
+                  />
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right sticky preview pane (desktop) */}
           {isDesktop && (
-            <div className="flex min-h-0 flex-col overflow-hidden p-3 lg:col-span-5">
+            <div className="flex min-h-0 flex-col overflow-hidden p-3">
               <ReceiptPreview
                 doc={doc}
                 paperWidthMm={paperWidthMm}

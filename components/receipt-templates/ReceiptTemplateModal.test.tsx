@@ -79,7 +79,9 @@ describe('ReceiptTemplateModal', () => {
     expect(screen.getByText('Edit Template Struk')).toBeInTheDocument();
     expect(screen.getByText('Palette Elemen (Seret / Klik)')).toBeInTheDocument();
 
-    // Toggle Grid Kolom, Batas Band, and Blok Tersembunyi (cache buttons to avoid repeated full-tree a11y scans)
+    // Toggle Grid Kolom, Batas Band, and Blok Tersembunyi inside Opsi Tampilan popover
+    const displayOptionsBtn = screen.getByRole('button', { name: /Opsi Tampilan/i });
+    fireEvent.click(displayOptionsBtn);
     const gridBtn = screen.getByText('Grid Kolom').closest('button')!;
     const bandBtn = screen.getByText('Batas Band').closest('button')!;
     const hiddenBtn = screen.getByText('Blok Tersembunyi').closest('button')!;
@@ -87,6 +89,12 @@ describe('ReceiptTemplateModal', () => {
     fireEvent.click(bandBtn);
     fireEvent.click(hiddenBtn);
     expect(gridBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(displayOptionsBtn).toHaveTextContent('3');
+    // Close popover with Escape
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Opsi Tampilan Preview' })).not.toBeInTheDocument();
+    // Ensure JSON size indicator is not duplicated (only footer modal)
+    expect(screen.getAllByText(/\/ 64 KB/)).toHaveLength(1);
 
     // Switch to JSON tab & verify content
     fireEvent.click(screen.getByText('JSON').closest('[role="tab"]')!);

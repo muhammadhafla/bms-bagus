@@ -151,7 +151,7 @@ export function ReceiptConditionBuilder({
               onClick={() => setMode(tab.id)}
               className={`rounded px-1.5 py-0.5 font-medium transition-colors ${
                 mode === tab.id
-                  ? 'bg-indigo-600 text-white'
+                  ? 'bg-brand-600 text-white'
                   : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800'
               }`}
             >
@@ -171,7 +171,7 @@ export function ReceiptConditionBuilder({
             }
             onChange(e.target.value);
           }}
-          className="w-full rounded-md border border-neutral-200 bg-white px-2 py-1.5 text-xs text-neutral-900 focus:border-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+          className="w-full rounded-md border border-neutral-200 bg-white px-2 py-1.5 text-xs text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
         >
           {presets.map((p) => (
             <option key={p.id} value={p.expr}>
@@ -202,7 +202,7 @@ export function ReceiptConditionBuilder({
                         );
                         applyClauses(next);
                       }}
-                      className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-indigo-300"
+                      className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-brand-300"
                     >
                       <option value="&&">DAN (&&)</option>
                       <option value="||">ATAU (||)</option>
@@ -309,7 +309,7 @@ export function ReceiptConditionBuilder({
                   },
                 ])
               }
-              className="inline-flex items-center gap-1 text-[10px] font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              className="inline-flex items-center gap-1 text-[10px] font-medium text-brand-600 hover:underline dark:text-brand-400"
             >
               <IconPlus size={11} /> Tambah aturan
             </button>
@@ -346,7 +346,7 @@ export function ReceiptConditionBuilder({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Contoh: flags.has_member && tx.total > 0"
-            className="w-full rounded-md border border-neutral-200 bg-white px-2 py-1.5 font-mono text-[11px] text-neutral-900 focus:border-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+            className="w-full rounded-md border border-neutral-200 bg-white px-2 py-1.5 font-mono text-[11px] text-neutral-900 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
           />
         </div>
       )}

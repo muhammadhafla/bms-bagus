@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import bwipjs from 'bwip-js';
 import {
+  IconAdjustmentsHorizontal,
   IconAlertTriangle,
   IconChevronDown,
   IconChevronUp,
@@ -24,7 +25,7 @@ import {
   type SimulationWarning,
 } from '@/lib/receipt-template/simulator';
 import { getPresetsForType } from '@/lib/receipt-template/presets';
-import { MAX_TEMPLATE_JSON_BYTES, type ReceiptTemplateDoc } from '@/lib/receipt-template/schema';
+import { type ReceiptTemplateDoc } from '@/lib/receipt-template/schema';
 import type { StoredReceiptLogo } from '@/lib/receipt-template/logos';
 import { BinaryThresholdCanvas } from './ReceiptLogoManager';
 
@@ -117,6 +118,36 @@ export function ReceiptPreview({
   const [simulateReprint, setSimulateReprint] = useState(false);
   const [simulateLogoFailure, setSimulateLogoFailure] = useState(false);
   const [warningsExpanded, setWarningsExpanded] = useState(false);
+  const [displayOptionsOpen, setDisplayOptionsOpen] = useState(false);
+  const optionsPopoverRef = useRef<HTMLDivElement>(null);
+
+  const activeOptionCount =
+    Number(showGrid) +
+    Number(showBandBorders) +
+    Number(showHidden) +
+    Number(simulateReprint) +
+    Number(simulateLogoFailure);
+
+  useEffect(() => {
+    if (!displayOptionsOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (optionsPopoverRef.current && !optionsPopoverRef.current.contains(e.target as Node)) {
+        setDisplayOptionsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setDisplayOptionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [displayOptionsOpen]);
 
   const paperWidthMm = controlledPaperMm ?? internalPaperMm;
   const activePreset =
@@ -299,7 +330,7 @@ export function ReceiptPreview({
       <div
         className={`whitespace-pre ${alignClass} ${line.bold ? 'font-bold' : 'font-normal'} ${
           line.font === 'B' ? 'text-[9.5px] tracking-tight' : ''
-        } ${renderMode === 'tokens' && line.text.includes('{{') ? 'bg-indigo-50/70 text-indigo-900' : ''}`}
+        } ${renderMode === 'tokens' && line.text.includes('{{') ? 'bg-brand-50/70 text-brand-900' : ''}`}
       >
         <span style={sizeStyle}>{line.text || '\u00A0'}</span>
       </div>
@@ -339,104 +370,181 @@ export function ReceiptPreview({
     return groups;
   }, [simulation.lines]);
 
-  const togglePillCls = (active: boolean) =>
-    `inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+  const optionItemCls = (active: boolean) =>
+    `flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${
       active
-        ? 'border-indigo-500 bg-indigo-600 text-white'
-        : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'
+        ? 'border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-500/80 dark:bg-brand-950/50 dark:text-brand-200'
+        : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
     }`;
 
   return (
-    <div className={compactThumbnail ? '' : 'flex h-full flex-col gap-2.5'}>
-      {/* 2-row compact toolbar */}
+    <div className={compactThumbnail ? '' : 'flex h-full min-h-0 flex-col gap-2.5'}>
+      {/* Single-row compact toolbar with Opsi Tampilan popover */}
       {!compactThumbnail && (
-        <div className="space-y-1.5 rounded-xl border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-900">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex shrink-0 rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 dark:border-neutral-700 dark:bg-neutral-800">
-              {([58, 80] as PaperWidthMm[]).map((mm) => (
-                <button
-                  key={mm}
-                  type="button"
-                  onClick={() => handlePaperChange(mm)}
-                  className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                    paperWidthMm === mm
-                      ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-900 dark:text-white'
-                      : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400'
-                  }`}
-                >
-                  {mm}mm ({mm === 58 ? 32 : 48})
-                </button>
-              ))}
-            </div>
-            <select
-              value={activePreset.id}
-              onChange={(e) => handlePresetChange(e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[11px] text-neutral-800 focus:border-indigo-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
-              aria-label="Pilih preset data preview"
-            >
-              {presets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-900">
+          <div className="inline-flex shrink-0 rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 dark:border-neutral-700 dark:bg-neutral-800">
+            {([58, 80] as PaperWidthMm[]).map((mm) => (
+              <button
+                key={mm}
+                type="button"
+                onClick={() => handlePaperChange(mm)}
+                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  paperWidthMm === mm
+                    ? 'bg-white text-neutral-900 shadow-xs dark:bg-neutral-900 dark:text-white'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400'
+                }`}
+              >
+                {mm}mm ({mm === 58 ? 32 : 48})
+              </button>
+            ))}
           </div>
+          <select
+            value={activePreset.id}
+            onChange={(e) => handlePresetChange(e.target.value)}
+            className="min-w-[140px] flex-1 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[11px] text-neutral-800 focus:border-brand-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+            aria-label="Pilih preset data preview"
+          >
+            {presets.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={renderMode === 'tokens'}
+            onClick={() => setRenderMode((m) => (m === 'values' ? 'tokens' : 'values'))}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+              renderMode === 'tokens'
+                ? 'border-brand-500 bg-brand-600 text-white'
+                : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
+            }`}
+          >
+            <IconBraces size={12} />
+            <span>{renderMode === 'tokens' ? 'Variabel' : 'Nilai'}</span>
+          </button>
+
+          <div ref={optionsPopoverRef} className="relative shrink-0">
             <button
               type="button"
-              aria-pressed={renderMode === 'tokens'}
-              onClick={() => setRenderMode((m) => (m === 'values' ? 'tokens' : 'values'))}
-              className={togglePillCls(renderMode === 'tokens')}
+              aria-expanded={displayOptionsOpen}
+              aria-haspopup="true"
+              onClick={() => setDisplayOptionsOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                displayOptionsOpen || activeOptionCount > 0
+                  ? 'border-brand-500/70 bg-brand-50 text-brand-700 dark:border-brand-500/60 dark:bg-brand-950/50 dark:text-brand-300'
+                  : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
+              }`}
             >
-              <IconBraces size={11} />
-              <span>{renderMode === 'tokens' ? 'Variabel' : 'Nilai'}</span>
+              <IconAdjustmentsHorizontal size={13} />
+              <span>Opsi Tampilan</span>
+              {activeOptionCount > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white">
+                  {activeOptionCount}
+                </span>
+              )}
             </button>
-            <button
-              type="button"
-              aria-pressed={showGrid}
-              onClick={() => setShowGrid((v) => !v)}
-              className={togglePillCls(showGrid)}
-            >
-              <IconGridDots size={11} />
-              <span>Grid Kolom</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={showBandBorders}
-              onClick={() => setShowBandBorders((v) => !v)}
-              className={togglePillCls(showBandBorders)}
-            >
-              <IconLayoutList size={11} />
-              <span>Batas Band</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={showHidden}
-              onClick={() => setShowHidden((v) => !v)}
-              className={togglePillCls(showHidden)}
-            >
-              <IconEyeOff size={11} />
-              <span>Blok Tersembunyi</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={simulateReprint}
-              onClick={() => setSimulateReprint((v) => !v)}
-              className={togglePillCls(simulateReprint)}
-            >
-              <IconPrinter size={11} />
-              <span>Reprint</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={simulateLogoFailure}
-              onClick={() => setSimulateLogoFailure((v) => !v)}
-              className={togglePillCls(simulateLogoFailure)}
-            >
-              <IconPhotoOff size={11} />
-              <span>Tanpa Logo</span>
-            </button>
+
+            {displayOptionsOpen && (
+              <div
+                role="dialog"
+                aria-label="Opsi Tampilan Preview"
+                className="absolute right-0 z-30 mt-1.5 w-64 space-y-1.5 rounded-xl border border-neutral-200 bg-white p-2.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+              >
+                <div className="flex items-center justify-between px-0.5 pb-1">
+                  <span className="text-[10px] font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                    Simulasi &amp; Panduan Visual
+                  </span>
+                  {activeOptionCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowGrid(false);
+                        setShowBandBorders(false);
+                        setShowHidden(false);
+                        setSimulateReprint(false);
+                        setSimulateLogoFailure(false);
+                      }}
+                      className="text-[10px] font-medium text-brand-600 hover:underline dark:text-brand-400"
+                    >
+                      Reset Opsi
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  aria-pressed={showGrid}
+                  onClick={() => setShowGrid((v) => !v)}
+                  className={optionItemCls(showGrid)}
+                >
+                  <IconGridDots size={14} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Grid Kolom</span>
+                    <span className="block text-[10px] opacity-75">
+                      Penggaris karakter &amp; garis tengah
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showBandBorders}
+                  onClick={() => setShowBandBorders((v) => !v)}
+                  className={optionItemCls(showBandBorders)}
+                >
+                  <IconLayoutList size={14} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Batas Band</span>
+                    <span className="block text-[10px] opacity-75">
+                      Outline tiap band &amp; label IF/repeat
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showHidden}
+                  onClick={() => setShowHidden((v) => !v)}
+                  className={optionItemCls(showHidden)}
+                >
+                  <IconEyeOff size={14} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Blok Tersembunyi</span>
+                    <span className="block text-[10px] opacity-75">
+                      Tampilkan elemen yang di-skip IF
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={simulateReprint}
+                  onClick={() => setSimulateReprint((v) => !v)}
+                  className={optionItemCls(simulateReprint)}
+                >
+                  <IconPrinter size={14} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Reprint</span>
+                    <span className="block text-[10px] opacity-75">
+                      Simulasikan cetak ulang (blok laci kas)
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={simulateLogoFailure}
+                  onClick={() => setSimulateLogoFailure((v) => !v)}
+                  className={optionItemCls(simulateLogoFailure)}
+                >
+                  <IconPhotoOff size={14} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Tanpa Logo</span>
+                    <span className="block text-[10px] opacity-75">
+                      Uji fallback saat logo gagal dimuat
+                    </span>
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -461,7 +569,7 @@ export function ReceiptPreview({
           {/* Optional Column Ruler */}
           {!compactThumbnail && showGrid && (
             <div
-              className="mb-1 border-b border-indigo-200 pb-0.5 text-[11px] font-semibold whitespace-pre text-indigo-600/80 select-none"
+              className="mb-1 border-b border-brand-200 pb-0.5 text-[11px] font-semibold whitespace-pre text-brand-600/80 select-none"
               style={paperWidthStyle}
             >
               {buildCharRuler(simulation.maxChars)}
@@ -473,7 +581,7 @@ export function ReceiptPreview({
             {!compactThumbnail && showGrid && (
               <>
                 <div
-                  className="pointer-events-none absolute inset-y-0 left-1/2 z-10 border-l border-dashed border-indigo-400/50"
+                  className="pointer-events-none absolute inset-y-0 left-1/2 z-10 border-l border-dashed border-brand-400/50"
                   aria-hidden="true"
                 />
                 <div
@@ -528,9 +636,9 @@ export function ReceiptPreview({
                           : ''
                       } ${
                         isSelected
-                          ? 'bg-indigo-100/80 ring-1 ring-indigo-500'
+                          ? 'bg-brand-100/80 ring-1 ring-brand-500'
                           : isHovered
-                            ? 'bg-indigo-50/70'
+                            ? 'bg-brand-50/70'
                             : ''
                       }`}
                     >
@@ -544,8 +652,8 @@ export function ReceiptPreview({
         </div>
       </div>
 
-      {/* Collapsible warning & size bar */}
-      {!compactThumbnail && (
+      {/* Collapsible warning & notes bar (KB size lives in modal footer) */}
+      {!compactThumbnail && simulation.warnings.length > 0 && (
         <div className="rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
           <button
             type="button"
@@ -553,15 +661,6 @@ export function ReceiptPreview({
             className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`font-mono font-semibold ${
-                  simulation.byteSize > MAX_TEMPLATE_JSON_BYTES
-                    ? 'text-rose-600'
-                    : 'text-neutral-600 dark:text-neutral-300'
-                }`}
-              >
-                {(simulation.byteSize / 1024).toFixed(1)} KB / 64 KB
-              </span>
               {warningCount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                   <IconAlertTriangle size={11} /> {warningCount} peringatan
@@ -573,8 +672,7 @@ export function ReceiptPreview({
                 </span>
               )}
             </div>
-            {simulation.warnings.length > 0 &&
-              (warningsExpanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />)}
+            {warningsExpanded ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
           </button>
 
           {warningsExpanded && simulation.warnings.length > 0 && (

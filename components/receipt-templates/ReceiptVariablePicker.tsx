@@ -94,7 +94,7 @@ export function ReceiptVariablePicker({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 font-medium text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50 ${
+        className={`inline-flex items-center gap-1 rounded-md border border-brand-200 bg-brand-50 font-medium text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-800/70 dark:bg-brand-950/50 dark:text-brand-300 dark:hover:bg-brand-900/50 ${
           compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
         }`}
         aria-expanded={open}

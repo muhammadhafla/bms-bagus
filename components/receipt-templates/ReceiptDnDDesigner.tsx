@@ -150,7 +150,7 @@ function PaletteItem({ type, onQuickAdd }: PaletteItemProps) {
       onClick={() => onQuickAdd(type)}
       {...attributes}
       {...listeners}
-      className={`inline-flex cursor-grab items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 shadow-xs transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 active:cursor-grabbing dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/50 ${
+      className={`inline-flex w-full cursor-grab items-center gap-1.5 truncate rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-[11px] font-medium text-neutral-700 shadow-xs transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:cursor-grabbing dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-brand-700 dark:hover:bg-brand-950/50 ${
         isDragging ? 'opacity-40' : ''
       }`}
       title="Seret ke band atau klik untuk menambah"
@@ -205,7 +205,7 @@ function SortableElementRow({
       onMouseLeave={() => onHover(false)}
       className={`group flex items-start gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
         isSelected
-          ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30 dark:border-indigo-500 dark:bg-indigo-950/40'
+          ? 'border-brand-500 bg-brand-50/70 ring-1 ring-brand-500/30 dark:border-brand-500 dark:bg-brand-950/40'
           : 'border-neutral-200 bg-white hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700'
       } ${isDragging ? 'opacity-40' : ''}`}
     >
@@ -291,7 +291,7 @@ function EmptyBandDropZone({ bandIndex }: EmptyBandDropZoneProps) {
       ref={setNodeRef}
       className={`rounded-lg border border-dashed px-3 py-4 text-center text-[11px] transition-colors ${
         isOver
-          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
+          ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300'
           : 'border-neutral-300 text-neutral-400 dark:border-neutral-700'
       }`}
     >
@@ -352,9 +352,9 @@ function SortableBandCard({
       style={style}
       className={`overflow-hidden rounded-xl border transition-colors ${
         isBandSelected && selectedElementIndex === null
-          ? 'border-indigo-500 ring-1 ring-indigo-500/30'
+          ? 'border-brand-500 ring-1 ring-brand-500/30'
           : isOver
-            ? 'border-indigo-400'
+            ? 'border-brand-400'
             : 'border-neutral-200 dark:border-neutral-800'
       } bg-neutral-50/80 dark:bg-neutral-950/60 ${isDragging ? 'opacity-40' : ''}`}
     >
@@ -458,6 +458,7 @@ export function ReceiptDnDDesigner({
   onDuplicateElement,
 }: ReceiptDnDDesignerProps) {
   const [collapsedMap, setCollapsedMap] = useState<Record<number, boolean>>({});
+  const [paletteCollapsed, setPaletteCollapsed] = useState(false);
   const [activeDragLabel, setActiveDragLabel] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -617,18 +618,30 @@ export function ReceiptDnDDesigner({
       onDragCancel={() => setActiveDragLabel(null)}
     >
       <div className="space-y-3">
-        {/* Element Palette */}
-        <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/60">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[10px] font-bold tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+        {/* Element Palette (compact collapsible 2-col grid) */}
+        <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-2 dark:border-neutral-800 dark:bg-neutral-950/60">
+          <button
+            type="button"
+            aria-expanded={!paletteCollapsed}
+            onClick={() => setPaletteCollapsed((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-neutral-200/50 dark:hover:bg-neutral-800/50"
+          >
+            <span className="text-[10px] font-bold tracking-wider text-neutral-600 uppercase dark:text-neutral-300">
               Palette Elemen (Seret / Klik)
             </span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {ELEMENT_TYPES.map((type) => (
-              <PaletteItem key={type} type={type} onQuickAdd={handleQuickAdd} />
-            ))}
-          </div>
+            {paletteCollapsed ? (
+              <IconChevronRight size={14} className="shrink-0 text-neutral-500" />
+            ) : (
+              <IconChevronDown size={14} className="shrink-0 text-neutral-500" />
+            )}
+          </button>
+          {!paletteCollapsed && (
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {ELEMENT_TYPES.map((type) => (
+                <PaletteItem key={type} type={type} onQuickAdd={handleQuickAdd} />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Band list */}
@@ -689,7 +702,7 @@ export function ReceiptDnDDesigner({
 
       <DragOverlay>
         {activeDragLabel ? (
-          <div className="rounded-lg border border-indigo-400 bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
+          <div className="rounded-lg border border-brand-400 bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
             {activeDragLabel}
           </div>
         ) : null}

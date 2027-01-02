@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -2604,30 +2604,47 @@ export type Database = {
       receipt_templates: {
         Row: {
           created_at: string | null
+          gudang_id: string | null
           id: string
           is_active: boolean | null
           name: string
+          schema_version: number
           template: NonNullable<Json>
           type: Database["public"]["Enums"]["receipt_type"]
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string | null
+          gudang_id?: string | null
           id?: string
           is_active?: boolean | null
           name: string
+          schema_version?: number
           template: NonNullable<Json>
           type: Database["public"]["Enums"]["receipt_type"]
+          updated_at?: string
         }
         Update: {
           created_at?: string | null
+          gudang_id?: string | null
           id?: string
           is_active?: boolean | null
           name?: string
+          schema_version?: number
           template?: NonNullable<Json>
           type?: Database["public"]["Enums"]["receipt_type"]
+          updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "receipt_templates_gudang_id_fkey"
+            columns: ["gudang_id"]
+            isOneToOne: false
+            referencedRelation: "gudang"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       shift_sessions: {
         Row: {
@@ -5182,6 +5199,26 @@ export type Database = {
           total: number
         }[]
       }
+      set_active_receipt_template: {
+        Args: { p_template_id: string }
+        Returns: {
+          created_at: string | null
+          gudang_id: string | null
+          id: string
+          is_active: boolean | null
+          name: string
+          schema_version: number
+          template: NonNullable<Json>
+          type: Database["public"]["Enums"]["receipt_type"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "receipt_templates"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       set_default_kategori: {
         Args: { p_kategori_id: string }
         Returns: {
@@ -5496,7 +5533,7 @@ export type Database = {
       payroll_mutasi_jenis: "kredit" | "debit"
       payroll_mutasi_kategori: "gaji" | "kasbon" | "pencairan" | "lainnya"
       payroll_mutasi_status: "pending" | "disetujui" | "ditolak"
-      receipt_type: "SALE" | "RETURN"
+      receipt_type: "SALE" | "RETURN" | "SHIFT_REPORT"
       status_transfer:
         | "DRAFT"
         | "REQUESTED"
@@ -5656,7 +5693,7 @@ export const Constants = {
       payroll_mutasi_jenis: ["kredit", "debit"],
       payroll_mutasi_kategori: ["gaji", "kasbon", "pencairan", "lainnya"],
       payroll_mutasi_status: ["pending", "disetujui", "ditolak"],
-      receipt_type: ["SALE", "RETURN"],
+      receipt_type: ["SALE", "RETURN", "SHIFT_REPORT"],
       status_transfer: [
         "DRAFT",
         "REQUESTED",

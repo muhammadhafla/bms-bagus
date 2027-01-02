@@ -71,6 +71,7 @@ describe('Navigation & Sidebar Restructuring', () => {
   it('keeps secondary routes hidden from sidebar still searchable in CommandPalette', () => {
     const allowedCommands = getFilteredCommands(adminPerms).map((c) => c.href);
     expect(allowedCommands).toContain('/master/label-templates');
+    expect(allowedCommands).toContain('/master/receipt-templates');
     expect(allowedCommands).toContain('/members/tiers');
     expect(allowedCommands).toContain('/loyalty');
     expect(allowedCommands).toContain('/admin/wa-bridge');

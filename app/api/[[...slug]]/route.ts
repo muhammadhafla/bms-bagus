@@ -32,6 +32,15 @@ import { POST as pushUnsubscribePost } from '@/app/api/_handlers/push/unsubscrib
 import { POST as cspReportPost } from '@/app/api/_handlers/security/csp-report';
 import { GET as templatesGet, POST as templatesPost } from '@/app/api/_handlers/templates/index';
 import { PUT as templatePut, DELETE as templateDelete } from '@/app/api/_handlers/templates/by-id';
+import {
+  GET as receiptTemplatesGet,
+  POST as receiptTemplatesPost,
+} from '@/app/api/_handlers/receipt-templates/index';
+import {
+  PUT as receiptTemplatePut,
+  DELETE as receiptTemplateDelete,
+} from '@/app/api/_handlers/receipt-templates/by-id';
+import { POST as receiptTemplateActivatePost } from '@/app/api/_handlers/receipt-templates/activate';
 import { POST as usersPost } from '@/app/api/_handlers/users/index';
 import { PATCH as userPatch, DELETE as userDelete } from '@/app/api/_handlers/users/by-id';
 import { PATCH as userPasswordPatch } from '@/app/api/_handlers/users/password';
@@ -75,6 +84,7 @@ const STATIC_ROUTES = new Map<string, StaticMethodMap>([
   ['push/unsubscribe', { POST: pushUnsubscribePost }],
   ['security/csp-report', { POST: cspReportPost }],
   ['templates', { GET: templatesGet, POST: templatesPost }],
+  ['receipt-templates', { GET: receiptTemplatesGet, POST: receiptTemplatesPost }],
   ['users', { POST: usersPost }],
   ['wa-bridge/outbox', { GET: waOutboxGet, PATCH: waOutboxPatch }],
   ['wa-bridge/status', { POST: waStatusPost }],
@@ -104,6 +114,15 @@ function resolveDynamicRoute(slug: string[]): { handlers: IdMethodMap; id: strin
   }
   if (slug.length === 2 && slug[0] === 'templates') {
     return { handlers: { PUT: templatePut, DELETE: templateDelete }, id: slug[1] };
+  }
+  if (slug.length === 2 && slug[0] === 'receipt-templates') {
+    return {
+      handlers: { PUT: receiptTemplatePut, DELETE: receiptTemplateDelete },
+      id: slug[1],
+    };
+  }
+  if (slug.length === 3 && slug[0] === 'receipt-templates' && slug[2] === 'activate') {
+    return { handlers: { POST: receiptTemplateActivatePost }, id: slug[1] };
   }
   if (slug.length === 2 && slug[0] === 'users') {
     return { handlers: { PATCH: userPatch, DELETE: userDelete }, id: slug[1] };

@@ -286,6 +286,19 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     keywords: ['template label', 'desain barcode', 'ukuran label', 'kustom stiker'],
     isAllowedForRole: (p) => p.isAdminUser,
   },
+  {
+    id: 'nav-receipt-templates',
+    href: '/master/receipt-templates',
+    title: 'Template Struk',
+    tabLabel: 'Template Struk',
+    subtitle: 'Desain tata letak struk thermal ESC/POS (penjualan, retur, laporan shift)',
+    icon: IconReceipt,
+    section: 'inventory',
+    showInSidebar: false,
+    tabGroup: 'label-cetak',
+    keywords: ['template struk', 'desain struk', 'receipt template', 'escpos', '58mm', '80mm', 'z-report'],
+    isAllowedForRole: (p) => p.isAdminUser,
+  },
 
   // --- KEUANGAN & SDM ---
   {

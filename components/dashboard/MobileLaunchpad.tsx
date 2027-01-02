@@ -21,7 +21,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { DashboardStats, LowStockItem, RecentTransaction } from '@/lib/api';
 import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsKepalaCabang, useIsKepalaGudang } from '@/lib/auth';
 import { useState } from 'react';
 import { TransactionModal } from './TransactionModal';
 import { formatTimeWIB, formatDateWIB } from '@/lib/utils';
@@ -71,18 +71,15 @@ export function MobileLaunchpad({
   isLoading,
   onRefresh,
 }: MobileLaunchpadProps) {
-  const { profile, user, isKepalaGudang, isKepalaCabang } = useAuthStore(
+  const { profile, user } = useAuthStore(
     useShallow((state) => ({
       profile: state.profile,
       user: state.user,
-      isKepalaGudang: state.isKepalaGudang,
-      isKepalaCabang: state.isKepalaCabang,
     })),
   );
-  const canAccessPosAuth =
-    isAdminUser ||
-    (typeof isKepalaGudang === 'function' && isKepalaGudang()) ||
-    (typeof isKepalaCabang === 'function' && isKepalaCabang());
+  const isKepalaGudang = useIsKepalaGudang();
+  const isKepalaCabang = useIsKepalaCabang();
+  const canAccessPosAuth = isAdminUser || isKepalaGudang || isKepalaCabang;
 
   const { data: activePosRequests } = useQuery({
     queryKey: ['pos-auth-active'],

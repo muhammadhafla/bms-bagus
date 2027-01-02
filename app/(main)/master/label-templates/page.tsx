@@ -26,8 +26,7 @@ import {
   getInteractiveRowKeyDown,
   shouldIgnoreRowActivation,
 } from '@/components/ui';
-import { AdminOnly } from '@/components/role';
-import { useAuthStore } from '@/lib/auth';
+import { RoleGuard } from '@/components/role';
 import { fetchApi } from '@/lib/fetchApi';
 import { formatDateWIB } from '@/lib/utils';
 import {
@@ -87,33 +86,22 @@ function computeTemplateMeta(raw: unknown): TemplateMeta {
   };
 }
 
-function AdminFallback() {
-  const initialized = useAuthStore((s) => s.initialized);
-  if (!initialized) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <PageLoadingSpinner message="Memeriksa hak akses..." />
-      </div>
-    );
-  }
+export default function LabelTemplatesPage() {
   return (
-    <div className="flex min-h-[50vh] items-center justify-center p-6">
-      <div className="max-w-sm rounded-2xl border border-neutral-200 bg-white p-6 text-center shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-          <IconShieldLock size={24} stroke={1.5} />
-        </div>
-        <h2 className="text-base font-bold text-neutral-900 dark:text-white">
-          Akses Khusus Admin
-        </h2>
-        <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-          Halaman pengelolaan Template Label hanya dapat diakses oleh akun Admin.
-        </p>
-      </div>
-    </div>
+    <AmbientLayout>
+      <RoleGuard
+        mode="page"
+        roles={['admin']}
+        title="Akses Khusus Admin"
+        description="Halaman pengelolaan Template Label hanya dapat diakses oleh akun Admin."
+      >
+        <LabelTemplatesContent />
+      </RoleGuard>
+    </AmbientLayout>
   );
 }
 
-export default function LabelTemplatesPage() {
+function LabelTemplatesContent() {
   const confirm = useConfirm();
   const [templates, setTemplates] = useState<LabelTemplateRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -253,9 +241,7 @@ export default function LabelTemplatesPage() {
   };
 
   return (
-    <AmbientLayout>
-      <AdminOnly fallback={<AdminFallback />}>
-        <PullToRefresh
+    <PullToRefresh
           onRefresh={handleRefresh}
           pullingContent={
             <div className="flex items-center justify-center py-4 text-neutral-400">
@@ -605,8 +591,6 @@ export default function LabelTemplatesPage() {
               void loadLogos();
             }}
           />
-        </PullToRefresh>
-      </AdminOnly>
-    </AmbientLayout>
+    </PullToRefresh>
   );
 }

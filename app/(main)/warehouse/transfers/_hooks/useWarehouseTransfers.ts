@@ -7,7 +7,7 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { toast } from 'sonner';
 import { transferStokApi, gudangApi } from '@/lib/api/warehouse';
 import { Gudang, TransferStok, StatusTransfer } from '@/types/warehouse';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { useHardwareBarcodeScanner } from '@/hooks/useHardwareBarcodeScanner';
 import { playScanSuccessSound, playScanErrorSound } from '@/lib/utils/audio-feedback';
 import { getLocalDateString } from '@/lib/utils';
@@ -31,16 +31,13 @@ export function useWarehouseTransfers({
 
   const user = useAuthStore((s) => s.user);
   const profile = useAuthStore((s) => s.profile);
-  const isAdmin = useAuthStore((s) => s.isAdmin);
-  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const isAdminUser = useIsAdmin();
+  const hasBranchRole = useHasAnyRole(['staff_gudang', 'kepala_gudang', 'kepala_cabang', 'kasir']);
+  const hasCancelRole = useHasAnyRole(['kepala_gudang', 'kepala_cabang']);
 
   const userGudangId = profile?.default_gudang_id || '';
-  const isRestrictedBranchUser =
-    !isAdmin() &&
-    !!userGudangId &&
-    hasAnyRole(['staff_gudang', 'kepala_gudang', 'kepala_cabang', 'kasir']);
-  const canCancelTransfer =
-    isAdmin() || hasAnyRole(['kepala_gudang', 'kepala_cabang']);
+  const isRestrictedBranchUser = !isAdminUser && !!userGudangId && hasBranchRole;
+  const canCancelTransfer = isAdminUser || hasCancelRole;
 
   const [activeTab, setActiveTab] = useState<TransferTabStatus>(
     (searchParams.get('status') as TransferTabStatus) || 'ALL',
@@ -138,7 +135,7 @@ export function useWarehouseTransfers({
       const targetGudangId = profile?.default_gudang_id;
       if (
         targetGudangId &&
-        !isAdmin() &&
+        !isAdminUser &&
         transfer.gudang_tujuan_id &&
         targetGudangId !== transfer.gudang_tujuan_id
       ) {
@@ -165,7 +162,7 @@ export function useWarehouseTransfers({
         console.error('Error fetching latest transfer detail:', err);
       }
     },
-    [profile?.default_gudang_id, isAdmin, userAssignedWarehouse?.nama],
+    [profile?.default_gudang_id, isAdminUser, userAssignedWarehouse?.nama],
   );
 
   useEffect(() => {

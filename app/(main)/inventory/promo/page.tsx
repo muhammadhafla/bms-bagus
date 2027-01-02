@@ -12,7 +12,7 @@ import {
   IconCrown,
   IconBuildingStore,
 } from '@tabler/icons-react';
-import { AdminOnly } from '@/components/role';
+import { RoleGuard } from '@/components/role';
 import { toast } from 'sonner';
 import {
   AmbientLayout,
@@ -40,6 +40,20 @@ import Fuse from 'fuse.js';
 const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ssr: false });
 
 export default function PromoListPage() {
+  return (
+    <AmbientLayout>
+      <RoleGuard
+        mode="page"
+        roles={['admin']}
+        description="Halaman Manajemen Promo hanya dapat diakses oleh Administrator."
+      >
+        <PromoListContent />
+      </RoleGuard>
+    </AmbientLayout>
+  );
+}
+
+function PromoListContent() {
   const router = useRouter();
   const [promos, setPromos] = useState<Promo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,9 +120,8 @@ export default function PromoListPage() {
   }, [promos, searchQuery, statusFilter, targetTab]);
 
   return (
-    <AdminOnly>
-      <AmbientLayout>
-        <PullToRefresh onRefresh={fetchPromos}>
+    <>
+      <PullToRefresh onRefresh={fetchPromos}>
           <div className="flex h-full flex-col lg:min-h-[calc(100vh-2rem)]">
             <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-center gap-3">
@@ -463,7 +476,6 @@ export default function PromoListPage() {
             </div>
           </div>
         </PullToRefresh>
-      </AmbientLayout>
 
       <ResponsivePanel
         isOpen={isFilterOpen}
@@ -505,6 +517,6 @@ export default function PromoListPage() {
           </div>
         </div>
       </ResponsivePanel>
-    </AdminOnly>
+    </>
   );
 }

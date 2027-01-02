@@ -375,6 +375,7 @@ function SetupContent() {
 export default function AdminSetupPage() {
   return (
     <RoleGuard
+      mode="page"
       roles={['admin']}
       loadingFallback={<PageLoadingSpinner />}
       fallback={<SetupAccessDenied />}

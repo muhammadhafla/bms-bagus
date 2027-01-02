@@ -18,9 +18,11 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/auth', () => ({
   useIsAdmin: () => true,
+  useHasAnyRole: () => true,
   useAuthStore: (selector: (s: Record<string, unknown>) => unknown) =>
     selector({
       initialized: true,
+      user: { id: 'u-1' },
       profile: { id: 'u-1', roles: ['admin'], default_gudang_id: null },
       isAdmin: () => true,
       hasAnyRole: () => true,

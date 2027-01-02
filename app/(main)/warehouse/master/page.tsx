@@ -23,13 +23,27 @@ import {
   SelectInput,
   CheckboxInput,
 } from '@/components/ui';
-import { AdminOnly } from '@/components/role';
+import { RoleGuard } from '@/components/role';
 import { gudangApi } from '@/lib/api/warehouse';
 import { lokasiKerjaApi } from '@/lib/api/payroll/lokasi_kerja';
 import { invalidateOnboardingStatus, queryKeys } from '@/lib/queryKeys';
 import { Gudang, TipeGudang } from '@/types/warehouse';
 
 export default function WarehouseMasterPage() {
+  return (
+    <AmbientLayout>
+      <RoleGuard
+        mode="page"
+        roles={['admin']}
+        description="Halaman Master Data Gudang & Lokasi hanya dapat diakses oleh Administrator."
+      >
+        <WarehouseMasterContent />
+      </RoleGuard>
+    </AmbientLayout>
+  );
+}
+
+function WarehouseMasterContent() {
   const queryClient = useQueryClient();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -216,9 +230,7 @@ export default function WarehouseMasterPage() {
   ];
 
   return (
-    <AdminOnly>
-      <AmbientLayout>
-        <div className="space-y-6">
+    <div className="space-y-6">
           {/* Header */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -403,7 +415,5 @@ export default function WarehouseMasterPage() {
             </Modal>
           )}
         </div>
-      </AmbientLayout>
-    </AdminOnly>
   );
 }

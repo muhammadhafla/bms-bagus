@@ -199,6 +199,7 @@ export default function AnalyticsPage() {
   return (
     <Suspense fallback={<PageLoadingSpinner message="Memuat analisis..." />}>
       <RoleGuard
+        mode="page"
         roles={['admin', 'finance']}
         loadingFallback={<PageLoadingSpinner message="Memeriksa hak akses..." />}
         fallback={

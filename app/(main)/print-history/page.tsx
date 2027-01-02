@@ -29,17 +29,16 @@ import { PrintHistoryTable } from './components/PrintHistoryTable';
 import { PrintHistoryMobileList } from './components/PrintHistoryMobileList';
 import { PrintFilterSidebar } from './components/PrintFilterSidebar';
 import { gudangApi } from '@/lib/api/warehouse';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { Gudang } from '@/types/warehouse';
 
 function PrintHistoryContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { profile, isAdmin } = useAuthStore(
-    useShallow((state) => ({ profile: state.profile, isAdmin: state.isAdmin })),
-  );
+  const profile = useAuthStore((state) => state.profile);
+  const isAdminUser = useIsAdmin();
+  const isAdmin = () => isAdminUser;
 
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [warehouses, setWarehouses] = useState<Gudang[]>([]);

@@ -1,12 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
+import { RoleGuard } from '@/components/role';
 import {
   IconGift,
   IconReceipt2,
@@ -46,15 +44,18 @@ interface LoyaltyDashboardMetricsRpc {
 }
 
 export default function LoyaltyPage() {
-  const router = useRouter();
-  const { isAdmin, initialized, user, profile } = useAuthStore(
-    useShallow((state) => ({
-      isAdmin: state.isAdmin,
-      initialized: state.initialized,
-      user: state.user,
-      profile: state.profile,
-    })),
+  return (
+    <RoleGuard
+      mode="page"
+      roles={['admin']}
+      description="Halaman Program Loyalitas hanya dapat diakses oleh Administrator."
+    >
+      <LoyaltyContent />
+    </RoleGuard>
   );
+}
+
+function LoyaltyContent() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'rewards' | 'vouchers' | 'broadcast'>(
     'overview',
@@ -98,14 +99,6 @@ export default function LoyaltyPage() {
     setPrevVoucherFilterKey(voucherFilterKey);
     setVoucherPage(1);
   }
-
-  // Proteksi Akses Khusus Admin
-  useEffect(() => {
-    const isAuthFullyLoaded = initialized && (!user || profile !== null);
-    if (isAuthFullyLoaded && !isAdmin()) {
-      router.push('/');
-    }
-  }, [initialized, isAdmin, router, user, profile]);
 
   const loadAllData = useCallback(async () => {
     try {
@@ -195,10 +188,8 @@ export default function LoyaltyPage() {
   }, [voucherPage, voucherStatusFilter, debouncedVoucherSearch]);
 
   useEffect(() => {
-    if (initialized && isAdmin()) {
-      loadAllData();
-    }
-  }, [initialized, isAdmin, loadAllData]);
+    loadAllData();
+  }, [loadAllData]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -206,7 +197,7 @@ export default function LoyaltyPage() {
     toast.success('Data loyalitas berhasil diperbarui');
   };
 
-  if (!initialized || loading) {
+  if (loading) {
     return (
       <div className="flex h-96 items-center justify-center">
         <PageLoadingSpinner />

@@ -55,6 +55,7 @@ describe('useAuthStore', () => {
       profile: null,
       loading: false,
       profileLoading: false,
+      profileError: false,
       initialized: false,
       isRefreshing: false,
       sessionExpiryTime: null,
@@ -135,7 +136,7 @@ describe('useAuthStore', () => {
       expect(useAuthStore.getState().initialized).toBe(true);
     });
 
-    it('calls supabase.auth.refreshSession when near expiry and clears auth on failure while online', async () => {
+    it('calls supabase.auth.refreshSession when near expiry and clears auth only on definitive session error', async () => {
       const staleExpiresAt = Math.floor(Date.now() / 1000) + 30;
       useAuthStore.setState({ user: { id: 'u-1' } as any, profile: baseProfile });
       getSessionMock.mockResolvedValue({
@@ -143,7 +144,12 @@ describe('useAuthStore', () => {
       });
       refreshSessionMock.mockResolvedValue({
         data: { session: null },
-        error: new Error('Refresh token revoked'),
+        error: {
+          name: 'AuthApiError',
+          status: 400,
+          code: 'refresh_token_not_found',
+          message: 'Invalid Refresh Token: Refresh Token Not Found',
+        },
       });
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -152,6 +158,99 @@ describe('useAuthStore', () => {
       expect(refreshSessionMock).toHaveBeenCalledTimes(1);
       expect(useAuthStore.getState().user).toBeNull();
       expect(useAuthStore.getState().profile).toBeNull();
+      errSpy.mockRestore();
+    });
+
+    it('preserves user and profile when refreshSession fails with transient AuthRetryableFetchError or 5xx', async () => {
+      const staleExpiresAt = Math.floor(Date.now() / 1000) + 30;
+      useAuthStore.setState({ user: { id: 'u-1' } as any, profile: baseProfile });
+      getSessionMock.mockResolvedValue({
+        data: { session: { user: { id: 'u-1' }, expires_at: staleExpiresAt } },
+      });
+      refreshSessionMock.mockResolvedValue({
+        data: { session: null },
+        error: {
+          name: 'AuthRetryableFetchError',
+          status: 0,
+          message: 'Failed to fetch',
+        },
+      });
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const ok = await useAuthStore.getState().refreshSession();
+      expect(ok).toBe(false);
+      expect(useAuthStore.getState().user?.id).toBe('u-1');
+      expect(useAuthStore.getState().profile).toEqual(baseProfile);
+      errSpy.mockRestore();
+    });
+
+    it('verifies via getSession when refreshSession returns null session without error', async () => {
+      const staleExpiresAt = Math.floor(Date.now() / 1000) + 30;
+      useAuthStore.setState({ user: { id: 'u-1' } as any, profile: baseProfile });
+      getSessionMock
+        .mockResolvedValueOnce({
+          data: { session: { user: { id: 'u-1' }, expires_at: staleExpiresAt } },
+        })
+        .mockResolvedValueOnce({
+          data: { session: { user: { id: 'u-1' }, expires_at: staleExpiresAt } },
+          error: null,
+        });
+      refreshSessionMock.mockResolvedValue({ data: { session: null }, error: null });
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const ok = await useAuthStore.getState().refreshSession();
+      expect(ok).toBe(false);
+      expect(getSessionMock).toHaveBeenCalledTimes(2);
+      expect(useAuthStore.getState().user?.id).toBe('u-1');
+      expect(useAuthStore.getState().profile).toEqual(baseProfile);
+      errSpy.mockRestore();
+    });
+
+    it('reloadProfile clears profileError when profile fetch succeeds', async () => {
+      useAuthStore.setState({
+        user: { id: 'u-1' } as any,
+        profile: null,
+        profileError: true,
+        initialized: true,
+      });
+
+      const ok = await useAuthStore.getState().reloadProfile();
+      expect(ok).toBe(true);
+      expect(useAuthStore.getState().profile).toEqual(baseProfile);
+      expect(useAuthStore.getState().profileError).toBe(false);
+    });
+
+    it('keeps existing profile and profileError=false if TOKEN_REFRESHED profile refetch fails', async () => {
+      let authCallback!: (event: string, session: any) => Promise<void>;
+      onAuthStateChangeMock.mockImplementation((cb: any) => {
+        authCallback = cb;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      });
+      fromMock.mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            single: vi.fn().mockResolvedValue({ data: null, error: new Error('network hiccup') }),
+          }),
+        }),
+      });
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      useAuthStore.setState({
+        user: { id: 'u-1' } as any,
+        profile: baseProfile,
+        profileError: false,
+      });
+      await useAuthStore.getState().initialize();
+      await authCallback('TOKEN_REFRESHED', {
+        user: { id: 'u-1' },
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+      });
+
+      await vi.waitFor(() => {
+        expect(useAuthStore.getState().profileLoading).toBe(false);
+      });
+      expect(useAuthStore.getState().profile).toEqual(baseProfile);
+      expect(useAuthStore.getState().profileError).toBe(false);
       errSpy.mockRestore();
     });
   });

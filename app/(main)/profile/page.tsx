@@ -30,21 +30,22 @@ import {
 } from '@tabler/icons-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasAnyRole, useHasRole } from '@/lib/auth';
 import { useDarkMode } from '@/components/DarkModeProvider';
 import { useRouter } from 'next/navigation';
 
 export default function ProfilePage() {
-  const { user, profile, refreshSession, signOut, hasRole } = useAuthStore(
+  const { user, profile, refreshSession, signOut } = useAuthStore(
     useShallow((state) => ({
       user: state.user,
       profile: state.profile,
       refreshSession: state.refreshSession,
       signOut: state.signOut,
-      hasRole: state.hasRole,
     })),
   );
   const isAdminUser = useIsAdmin();
+  const isWarehouseProfileRole = useHasAnyRole(['kepala_cabang', 'kepala_gudang', 'staff_gudang']);
+  const isFinanceProfileRole = useHasRole('finance');
   const { theme, toggleTheme } = useDarkMode();
   const router = useRouter();
 
@@ -580,7 +581,7 @@ export default function ProfilePage() {
             )}
 
             {/* Operasional Gudang */}
-            {(isAdminUser || hasRole('kepala_cabang') || hasRole('kepala_gudang') || hasRole('staff_gudang')) && (
+            {(isAdminUser || isWarehouseProfileRole) && (
               <div className="flex flex-col overflow-hidden rounded-2xl border border-neutral-100 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
                 <div className="px-4 pt-3 pb-1">
                   <p className="text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
@@ -603,7 +604,7 @@ export default function ProfilePage() {
             )}
 
             {/* Keuangan & Laporan */}
-            {(isAdminUser || hasRole('finance')) && (
+            {(isAdminUser || isFinanceProfileRole) && (
               <div className="flex flex-col overflow-hidden rounded-2xl border border-neutral-100 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
                 <div className="px-4 pt-3 pb-1">
                   <p className="text-[10px] font-bold tracking-wider text-neutral-400 uppercase">

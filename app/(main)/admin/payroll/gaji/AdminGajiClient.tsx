@@ -545,6 +545,7 @@ export default function AdminGajiDashboard() {
 
   return (
     <RoleGuard
+      mode="page"
       roles={['admin', 'finance']}
       loadingFallback={<PageLoadingSpinner message="Memeriksa hak akses..." />}
       fallback={<FinanceAccessDenied />}

@@ -27,9 +27,11 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/lib/auth', () => ({
   useIsAdmin: () => true,
+  useHasAnyRole: () => true,
   useAuthStore: (selector: (s: Record<string, unknown>) => unknown) =>
     selector({
       initialized: true,
+      user: { id: 'u-1' },
       profile: { id: 'u-1', roles: ['admin'], default_gudang_id: 'g-1' },
       isAdmin: () => true,
       hasAnyRole: () => true,

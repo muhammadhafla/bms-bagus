@@ -16,6 +16,7 @@ import {
   INTERACTIVE_TITLE_CLASSES,
   type Column,
 } from '@/components/ui';
+import { RoleGuard } from '@/components/role';
 import { IconUsers, IconSearch, IconClock, IconWallet } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { debounce } from '@/lib/utils';
@@ -23,9 +24,15 @@ import { queryKeys } from '@/lib/queryKeys';
 
 export default function AdminKaryawanPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-neutral-500">Memuat halaman...</div>}>
-      <AdminKaryawanContent />
-    </Suspense>
+    <RoleGuard
+      mode="page"
+      roles={['admin', 'finance']}
+      description="Halaman Data Karyawan hanya dapat diakses oleh Administrator atau Finance."
+    >
+      <Suspense fallback={<div className="p-8 text-center text-neutral-500">Memuat halaman...</div>}>
+        <AdminKaryawanContent />
+      </Suspense>
+    </RoleGuard>
   );
 }
 

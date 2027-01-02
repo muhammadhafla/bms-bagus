@@ -1,23 +1,19 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { IconSettings, IconShieldLock, IconArrowDown } from '@tabler/icons-react';
+import { IconSettings, IconArrowDown } from '@tabler/icons-react';
 import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
 import {
   AmbientLayout,
-  PageLoadingSpinner,
   Spinner,
   RowChevronHint,
   INTERACTIVE_CARD_CLASSES,
   getInteractiveRowKeyDown,
   shouldIgnoreRowActivation,
 } from '@/components/ui';
-import { useRouter } from 'next/navigation';
-import { AdminOnly } from '@/components/role';
+import { RoleGuard } from '@/components/role';
 import EditTierModal from './EditTierModal';
 import { formatDateWIB } from '@/lib/utils';
 
@@ -33,29 +29,26 @@ interface MemberTier {
 }
 
 export default function MemberTiersPage() {
+  return (
+    <AmbientLayout>
+      <RoleGuard
+        mode="page"
+        roles={['admin']}
+        description="Halaman ini hanya dapat diakses oleh Administrator."
+      >
+        <MemberTiersContent />
+      </RoleGuard>
+    </AmbientLayout>
+  );
+}
+
+function MemberTiersContent() {
   const [tiers, setTiers] = useState<MemberTier[]>([]);
   const [loading, setLoading] = useState(true);
   const [editTierModal, setEditTierModal] = useState<{ isOpen: boolean; tier: MemberTier | null }>({
     isOpen: false,
     tier: null,
   });
-
-  const { isAdmin, initialized, user, profile } = useAuthStore(
-    useShallow((state) => ({
-      isAdmin: state.isAdmin,
-      initialized: state.initialized,
-      user: state.user,
-      profile: state.profile,
-    })),
-  );
-  const router = useRouter();
-
-  useEffect(() => {
-    const isAuthFullyLoaded = initialized && (!user || profile !== null);
-    if (isAuthFullyLoaded && !isAdmin()) {
-      router.push('/');
-    }
-  }, [initialized, isAdmin, router, user, profile]);
 
   const fetchTiers = useCallback(async () => {
     setLoading(true);
@@ -83,7 +76,6 @@ export default function MemberTiersPage() {
   }, []);
 
   useEffect(() => {
-    if (!initialized || !isAdmin()) return;
     let active = true;
     supabase
       .from('member_tiers')
@@ -111,28 +103,10 @@ export default function MemberTiersPage() {
     return () => {
       active = false;
     };
-  }, [initialized, isAdmin]);
-
-  const isAuthFullyLoaded = initialized && (!user || profile !== null);
-
-  if (!isAuthFullyLoaded) {
-    return <PageLoadingSpinner />;
-  }
-
-  if (!isAdmin()) {
-    return (
-      <AmbientLayout>
-        <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
-          <IconShieldLock className="mb-4 h-16 w-16 text-neutral-300 dark:text-neutral-700" />
-          <h2 className="mb-2 text-xl font-bold text-neutral-900 dark:text-white">Akses Ditolak</h2>
-          <p className="text-neutral-500">Halaman ini hanya dapat diakses oleh Administrator.</p>
-        </div>
-      </AmbientLayout>
-    );
-  }
+  }, []);
 
   return (
-    <AmbientLayout>
+    <>
       <PullToRefresh
         onRefresh={fetchTiers}
         pullingContent={
@@ -279,6 +253,6 @@ export default function MemberTiersPage() {
           initialMinPurchase={editTierModal.tier.min_purchase_amount ?? 0}
         />
       )}
-    </AmbientLayout>
+    </>
   );
 }

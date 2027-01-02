@@ -1,13 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import {
   IconUsersGroup,
   IconUserPlus,
-  IconShieldLock,
   IconArrowDown,
   IconSearch,
 } from '@tabler/icons-react';
@@ -17,7 +14,6 @@ import {
   AmbientLayout,
   DropdownMenu,
   ModernPagination,
-  PageLoadingSpinner,
   Spinner,
   RowChevronHint,
   INTERACTIVE_ROW_CLASSES,
@@ -26,8 +22,7 @@ import {
   getInteractiveRowKeyDown,
   shouldIgnoreRowActivation,
 } from '@/components/ui';
-import { useRouter } from 'next/navigation';
-import { AdminOnly } from '@/components/role';
+import { AdminOnly, RoleGuard } from '@/components/role';
 import MemberModal from './MemberModal';
 import { formatDateWIB, sanitizeSearchQuery } from '@/lib/utils';
 
@@ -50,6 +45,20 @@ interface Member {
 }
 
 export default function MembersPage() {
+  return (
+    <AmbientLayout>
+      <RoleGuard
+        mode="page"
+        roles={['admin']}
+        description="Halaman ini hanya dapat diakses oleh Administrator."
+      >
+        <MembersContent />
+      </RoleGuard>
+    </AmbientLayout>
+  );
+}
+
+function MembersContent() {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -61,29 +70,12 @@ export default function MembersPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const LIMIT = 10;
 
-  const { isAdmin, initialized, user, profile } = useAuthStore(
-    useShallow((state) => ({
-      isAdmin: state.isAdmin,
-      initialized: state.initialized,
-      user: state.user,
-      profile: state.profile,
-    })),
-  );
-  const router = useRouter();
-
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery);
     }, 300);
     return () => clearTimeout(timer);
   }, [searchQuery]);
-
-  useEffect(() => {
-    const isAuthFullyLoaded = initialized && (!user || profile !== null);
-    if (isAuthFullyLoaded && !isAdmin()) {
-      router.push('/');
-    }
-  }, [initialized, isAdmin, router, user, profile]);
 
   const buildMembersQuery = useCallback((targetPage: number, searchTerm: string) => {
     const from = (targetPage - 1) * LIMIT;
@@ -123,7 +115,6 @@ export default function MembersPage() {
   }, [buildMembersQuery, page, debouncedSearch]);
 
   useEffect(() => {
-    if (!initialized || !isAdmin()) return;
     let active = true;
     buildMembersQuery(page, debouncedSearch).then(({ data, count, error }) => {
       if (!active) return;
@@ -139,30 +130,12 @@ export default function MembersPage() {
     return () => {
       active = false;
     };
-  }, [buildMembersQuery, page, debouncedSearch, initialized, isAdmin, profile]);
+  }, [buildMembersQuery, page, debouncedSearch]);
 
   const [prevSearchQuery, setPrevSearchQuery] = useState(debouncedSearch);
   if (debouncedSearch !== prevSearchQuery) {
     setPrevSearchQuery(debouncedSearch);
     setPage(1);
-  }
-
-  const isAuthFullyLoaded = initialized && (!user || profile !== null);
-
-  if (!isAuthFullyLoaded) {
-    return <PageLoadingSpinner />;
-  }
-
-  if (!isAdmin()) {
-    return (
-      <AmbientLayout>
-        <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
-          <IconShieldLock className="mb-4 h-16 w-16 text-neutral-300 dark:text-neutral-700" />
-          <h2 className="mb-2 text-xl font-bold text-neutral-900 dark:text-white">Akses Ditolak</h2>
-          <p className="text-neutral-500">Halaman ini hanya dapat diakses oleh Administrator.</p>
-        </div>
-      </AmbientLayout>
-    );
   }
 
   const totalPages = Math.ceil(totalCount / LIMIT) || 1;
@@ -180,7 +153,7 @@ export default function MembersPage() {
   };
 
   return (
-    <AmbientLayout>
+    <>
       <PullToRefresh
         onRefresh={fetchMembers}
         pullingContent={
@@ -465,6 +438,6 @@ export default function MembersPage() {
         }}
         initialData={editMemberData}
       />
-    </AmbientLayout>
+    </>
   );
 }

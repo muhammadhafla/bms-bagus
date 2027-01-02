@@ -3,8 +3,7 @@
 import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasRole, useHasAnyRole } from '@/lib/auth';
 import {
   RolePermissions,
   getModuleTabsByPathname,
@@ -12,19 +11,15 @@ import {
 
 export function ModuleTabs() {
   const pathname = usePathname();
-  const { hasRole, hasAnyRole } = useAuthStore(
-    useShallow((state) => ({
-      hasRole: state.hasRole,
-      hasAnyRole: state.hasAnyRole,
-    })),
-  );
-
   const isAdminUser = useIsAdmin();
-  const isFinanceUser = hasRole('finance') || isAdminUser;
-  const isWarehouseUser = hasAnyRole(['kepala_cabang', 'staff_gudang', 'admin']);
-  const isKepalaCabang = hasRole('kepala_cabang') || isAdminUser;
+  const isFinance = useHasRole('finance');
+  const isWarehouseUser = useHasAnyRole(['kepala_cabang', 'staff_gudang', 'admin']);
+  const isKepalaCabangRole = useHasRole('kepala_cabang');
+  const isKasirRole = useHasRole('kasir');
+  const isFinanceUser = isFinance || isAdminUser;
+  const isKepalaCabang = isKepalaCabangRole || isAdminUser;
   const isKepalaGudang = isKepalaCabang;
-  const isKasir = hasRole('kasir') || isAdminUser;
+  const isKasir = isKasirRole || isAdminUser;
 
   const perms: RolePermissions = useMemo(
     () => ({

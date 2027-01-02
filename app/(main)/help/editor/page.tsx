@@ -28,10 +28,11 @@ import {
 import { Button, Card, CardHeader, CardTitle, CardContent, Badge, PageLoadingSpinner, useConfirm } from '@/components/ui';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { helpDocsApi } from '@/lib/api/help-docs';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { toast } from 'sonner';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
+
+import { RoleGuard } from '@/components/role';
 
 function EditorContent() {
   const router = useRouter();
@@ -39,9 +40,6 @@ function EditorContent() {
   const confirm = useConfirm();
   const editId = searchParams.get('id');
   const queryClient = useQueryClient();
-
-  const initialized = useAuthStore((state) => state.initialized);
-  const isAdminUser = useIsAdmin();
 
   // Form State
   const [title, setTitle] = useState('');
@@ -221,28 +219,6 @@ function EditorContent() {
       onConfirm: handleDelete,
     });
   };
-
-  // Non-admin guard
-  if (initialized && !isAdminUser) {
-    return (
-      <div className="mx-auto max-w-lg p-8 text-center space-y-4">
-        <div className="flex h-16 w-16 mx-auto items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-400">
-          <IconAlertTriangle size={32} />
-        </div>
-        <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Akses Terbatas</h2>
-        <p className="text-xs text-neutral-500">
-          Halaman Editor Dokumen Help hanya dapat diakses oleh akun dengan wewenang Administrator.
-        </p>
-        <Link
-          href="/help"
-          className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700"
-        >
-          <IconArrowLeft size={16} />
-          <span>Kembali ke Pusat Bantuan</span>
-        </Link>
-      </div>
-    );
-  }
 
   if (articleLoading) {
     return <PageLoadingSpinner />;
@@ -585,8 +561,15 @@ function ToolbarButton({
 
 export default function EditorPage() {
   return (
-    <React.Suspense fallback={<PageLoadingSpinner />}>
-      <EditorContent />
-    </React.Suspense>
+    <RoleGuard
+      mode="page"
+      roles={['admin']}
+      title="Akses Terbatas"
+      description="Halaman Editor Dokumen Help hanya dapat diakses oleh akun dengan wewenang Administrator."
+    >
+      <React.Suspense fallback={<PageLoadingSpinner />}>
+        <EditorContent />
+      </React.Suspense>
+    </RoleGuard>
   );
 }

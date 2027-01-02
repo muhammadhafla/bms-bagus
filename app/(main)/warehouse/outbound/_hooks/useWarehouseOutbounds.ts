@@ -13,7 +13,7 @@ import {
   StatusPengeluaranGudang,
   TipePengeluaranGudang,
 } from '@/types/warehouse';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { getLocalDateString } from '@/lib/utils';
 import { queryKeys, invalidateWarehouseMutation } from '@/lib/queryKeys';
 import type { WarehouseSearchResultItem } from '@/components/warehouse/WarehouseBarcodeSearch';
@@ -65,21 +65,19 @@ export function useWarehouseOutbounds({
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const { user, profile, initialized, profileLoading, hasAnyRole, isAdmin } = useAuthStore(
+  const { user, profile, initialized, profileLoading } = useAuthStore(
     useShallow((state) => ({
       user: state.user,
       profile: state.profile,
       initialized: state.initialized,
       profileLoading: state.profileLoading,
-      hasAnyRole: state.hasAnyRole,
-      isAdmin: state.isAdmin,
     })),
   );
 
   const authReady = initialized && !profileLoading;
-  const adminUser = isAdmin();
-  const isSupervisorOrAdmin =
-    adminUser || hasAnyRole(['kepala_cabang', 'kepala_gudang']);
+  const adminUser = useIsAdmin();
+  const isBranchLead = useHasAnyRole(['kepala_cabang', 'kepala_gudang']);
+  const isSupervisorOrAdmin = adminUser || isBranchLead;
   const userGudangId = profile?.default_gudang_id || '';
   const isRestrictedBranchUser = !adminUser && !!userGudangId;
 

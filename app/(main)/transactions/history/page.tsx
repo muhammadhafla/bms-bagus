@@ -55,7 +55,7 @@ const RiwayatReturPembelianTab = dynamic(
   () => import('@/components/transactions/RiwayatReturPembelianTab').then((m) => m.RiwayatReturPembelianTab),
   { ssr: false, loading: () => <TabSkeleton /> },
 );
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasRole, useHasAnyRole } from '@/lib/auth';
 
 type HistoryType = 'penjualan' | 'pembelian' | 'retur_penjualan' | 'retur_pembelian';
 
@@ -117,10 +117,10 @@ function TransactionsHistoryContent() {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const initialized = useAuthStore((state) => state.initialized);
   const isAdminUser = useIsAdmin();
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const hasAnyRole = useAuthStore((state) => state.hasAnyRole);
-  const canViewHpp = isAdminUser || hasRole('finance');
-  const canViewReturPembelian = canViewHpp || hasAnyRole(['kepala_cabang', 'kepala_gudang']);
+  const isFinance = useHasRole('finance');
+  const isBranchLead = useHasAnyRole(['kepala_cabang', 'kepala_gudang']);
+  const canViewHpp = isAdminUser || isFinance;
+  const canViewReturPembelian = canViewHpp || isBranchLead;
 
   const tabItems = useMemo(() => [
     { id: 'penjualan', label: 'Penjualan', icon: <IconShoppingCart className="h-4 w-4" /> },

@@ -25,6 +25,7 @@ const reasonLabels: Record<string, string> = {
 export default function DifferenceReportPage() {
   return (
     <RoleGuard
+      mode="page"
       roles={['admin', 'finance']}
       loadingFallback={
         <AmbientLayout>

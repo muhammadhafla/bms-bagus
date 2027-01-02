@@ -7,7 +7,7 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { warehouseStockApi, gudangApi } from '@/lib/api/warehouse';
 import { useKategoris } from '@/lib/hooks/useKategoris';
 import { WarehouseItemStock, Gudang } from '@/types/warehouse';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasRole } from '@/lib/auth';
 import { queryKeys } from '@/lib/queryKeys';
 
 export type StockStatusFilter = 'all' | 'low' | 'empty' | 'available';
@@ -20,9 +20,9 @@ export function useWarehouseStocks() {
   const queryClient = useQueryClient();
 
   const profile = useAuthStore((state) => state.profile);
-  const isAdmin = useAuthStore((state) => state.isAdmin);
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const canEditThresholds = isAdmin() || hasRole('kepala_cabang');
+  const isAdmin = useIsAdmin();
+  const isKepalaCabang = useHasRole('kepala_cabang');
+  const canEditThresholds = isAdmin || isKepalaCabang;
 
   const [selectedGudangId, setSelectedGudangId] = useState<string>(
     searchParams.get('gudangId') || profile?.default_gudang_id || '',

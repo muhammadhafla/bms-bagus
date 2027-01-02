@@ -16,6 +16,7 @@ import {
 import { karyawanApi } from '@/lib/api/payroll/karyawan';
 import { queryKeys } from '@/lib/queryKeys';
 import { Button, useConfirm } from '@/components/ui';
+import { RoleGuard } from '@/components/role';
 import { 
   IconClock, 
   IconCalendarEvent, 
@@ -50,9 +51,15 @@ const ReviewBandingModal = dynamic(
 
 export default function AdminKehadiranPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-neutral-500">Memuat halaman...</div>}>
-      <AdminKehadiranContent />
-    </Suspense>
+    <RoleGuard
+      mode="page"
+      roles={['admin', 'finance']}
+      description="Halaman Data Kehadiran hanya dapat diakses oleh Administrator atau Finance."
+    >
+      <Suspense fallback={<div className="p-8 text-center text-neutral-500">Memuat halaman...</div>}>
+        <AdminKehadiranContent />
+      </Suspense>
+    </RoleGuard>
   );
 }
 

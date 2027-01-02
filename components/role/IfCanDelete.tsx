@@ -16,12 +16,19 @@ export const IfCanDelete: React.FC<IfCanDeleteProps> = ({
   status,
   fallback = null,
 }) => {
-  const { isAdmin, user } = useAuthStore(
+  const { initialized, profile, profileLoading, isAdmin, user } = useAuthStore(
     useShallow((state) => ({
+      initialized: state.initialized,
+      profile: state.profile,
+      profileLoading: state.profileLoading,
       isAdmin: state.isAdmin(),
       user: state.user,
     })),
   );
+
+  if (!initialized || (!profile && profileLoading) || !profile) {
+    return <>{fallback}</>;
+  }
 
   if (isAdmin) {
     return <>{children}</>;

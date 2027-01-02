@@ -39,6 +39,21 @@ module.exports = [
           ],
         },
       ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.name='useAuthStore'] > ArrowFunctionExpression[body.type='MemberExpression'][body.property.name=/^(isAdmin|hasRole|hasAnyRole|isFinance|isKepalaCabang|isKepalaGudang|isStaffGudang|isKasir|isStaff)$/]",
+          message:
+            'Jangan mengambil referensi fungsi role mentah dari useAuthStore (rawan stale saat profile selesai dimuat). Gunakan hook reaktif useIsAdmin(), useHasRole(), useHasAnyRole(), atau <RoleGuard mode="page">.',
+        },
+        {
+          selector:
+            "CallExpression[callee.name='useAuthStore'] CallExpression[callee.name='useShallow'] ArrowFunctionExpression Property[value.type='MemberExpression'][value.property.name=/^(isAdmin|hasRole|hasAnyRole|isFinance|isKepalaCabang|isKepalaGudang|isStaffGudang|isKasir|isStaff)$/]",
+          message:
+            'Jangan mengambil referensi fungsi role mentah di dalam useShallow (rawan stale saat profile selesai dimuat). Gunakan hook reaktif useIsAdmin(), useHasRole(), useHasAnyRole(), atau <RoleGuard mode="page">.',
+        },
+      ],
     },
   },
 ];

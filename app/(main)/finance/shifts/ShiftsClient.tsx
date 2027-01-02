@@ -6,14 +6,12 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 import {
   IconArrowDown,
   IconChevronLeft,
   IconHistory,
   IconRefresh,
-  IconShieldOff,
   IconX,
 } from '@tabler/icons-react';
 import {
@@ -22,11 +20,11 @@ import {
   FilterButton,
   PageLoadingSpinner,
 } from '@/components/ui';
+import { RoleGuard } from '@/components/role';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { TransactionModal } from '@/components/dashboard/TransactionModal';
 import { shiftsApi } from '@/lib/api';
 import { gudangApi } from '@/lib/api/warehouse';
-import { useAuthStore } from '@/lib/auth';
 import { queryKeys } from '@/lib/queryKeys';
 import { formatDateForInputWIB } from '@/lib/utils';
 import { isValidUuid } from '@/lib/utils/shiftReport';
@@ -47,20 +45,30 @@ const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), {
 const LIMIT = 20;
 
 export function ShiftsClient() {
+  return (
+    <RoleGuard
+      mode="page"
+      roles={['admin', 'finance']}
+      title="Akses Dibatasi"
+      description="Halaman Riwayat Tutup Kasir hanya tersedia untuk pengguna dengan peran Admin atau Finance."
+      loadingFallback={
+        <AmbientLayout>
+          <PageLoadingSpinner message="Memverifikasi akses..." />
+        </AmbientLayout>
+      }
+    >
+      <ShiftsContent />
+    </RoleGuard>
+  );
+}
+
+function ShiftsContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const { initialized, isAdmin, isFinance } = useAuthStore(
-    useShallow((state) => ({
-      initialized: state.initialized,
-      isAdmin: state.isAdmin,
-      isFinance: state.isFinance,
-    })),
-  );
-
-  const isAllowed = initialized && (isAdmin() || isFinance());
+  const isAllowed = true;
 
   const [defaultFilters] = useState<ShiftFilterState>(() => {
     const today = new Date();
@@ -288,33 +296,6 @@ export function ShiftsClient() {
     }
     return badges;
   }, [filters, defaultFilters, gudangList, kasirList]);
-
-  if (!initialized) {
-    return <PageLoadingSpinner message="Memverifikasi akses..." />;
-  }
-
-  if (!isAllowed) {
-    return (
-      <AmbientLayout>
-        <div className="mx-auto max-w-md rounded-3xl border border-neutral-200 bg-white p-8 text-center shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-          <IconShieldOff className="mx-auto mb-3 h-10 w-10 text-rose-500" />
-          <h1 className="text-lg font-bold text-neutral-900 dark:text-white">
-            Akses Dibatasi
-          </h1>
-          <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">
-            Halaman Riwayat Tutup Kasir hanya tersedia untuk pengguna dengan peran Admin atau Finance.
-          </p>
-          <Button
-            variant="primary"
-            className="mt-5"
-            onClick={() => router.push('/dashboard')}
-          >
-            Kembali ke Dashboard
-          </Button>
-        </div>
-      </AmbientLayout>
-    );
-  }
 
   const listError =
     listRes?.error?.message ||

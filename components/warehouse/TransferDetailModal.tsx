@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui';
 import { ResponsivePanel } from '@/components/ui/ResponsivePanel';
 import { downloadOrShareFile } from '@/lib/utils/file-share';
-import { useAuthStore } from '@/lib/auth';
+import { useIsAdmin } from '@/lib/auth';
 import { TransferStok } from '@/types/warehouse';
 
 export interface ReceiveItemState {
@@ -51,7 +51,7 @@ export default function TransferDetailModal({
   userGudangId,
   renderStatusBadge,
 }: TransferDetailModalProps) {
-  const isAdmin = useAuthStore((state) => state.isAdmin);
+  const isAdmin = useIsAdmin();
 
   if (!selectedTransfer) return null;
 
@@ -654,7 +654,7 @@ export default function TransferDetailModal({
 
                   {selectedTransfer.status === 'IN_TRANSIT' && (() => {
                     const isUserDestinationStaff =
-                      isAdmin() ||
+                      isAdmin ||
                       !userGudangId ||
                       selectedTransfer.gudang_tujuan_id === userGudangId;
 

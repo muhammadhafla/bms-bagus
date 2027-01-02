@@ -34,6 +34,7 @@ vi.mock('@/lib/api/warehouse', () => ({
 
 vi.mock('@/components/role', () => ({
   AdminOnly: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  RoleGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 vi.mock('@/components/ui/Portal', () => ({

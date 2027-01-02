@@ -36,7 +36,7 @@ import { inventoryApi } from '@/lib/api';
 import { supabase } from '@/lib/api/client';
 import { Gudang, TransferStok } from '@/types/warehouse';
 import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { useTransferStore, type TransferBulkQtyMode } from '@/lib/store/useTransferStore';
 import { invalidateWarehouseMutation } from '@/lib/queryKeys';
 import { WarehouseBarcodeSearch, WarehouseBarcodeSearchRef, WarehouseSearchResultItem } from '@/components/warehouse/WarehouseBarcodeSearch';
@@ -63,14 +63,13 @@ function NewTransferContent() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const isConfirmOpen = useIsConfirmOpen();
-  const { user, profile, isAdmin } = useAuthStore(
+  const { user, profile } = useAuthStore(
     useShallow((state) => ({
       user: state.user,
       profile: state.profile,
-      isAdmin: state.isAdmin,
     })),
   );
-  const canChangeOriginWarehouse = isAdmin();
+  const canChangeOriginWarehouse = useIsAdmin();
 
   const paramAsal = searchParams.get('asal') || (!canChangeOriginWarehouse ? profile?.default_gudang_id : null);
   const paramBarcode = searchParams.get('itemBarcode');

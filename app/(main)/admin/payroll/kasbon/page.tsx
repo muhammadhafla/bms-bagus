@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query';
 import AdminKasbonClient from './AdminKasbonClient';
+import { RoleGuard } from '@/components/role';
 import { kasbonApi } from '@/lib/api/payroll';
 import { PageLoadingSpinner } from '@/components/ui';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -44,9 +45,15 @@ export default async function AdminKasbonPage(props: Props) {
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <Suspense fallback={<PageLoadingSpinner />}>
-        <AdminKasbonClient />
-      </Suspense>
+      <RoleGuard
+        mode="page"
+        roles={['admin', 'finance']}
+        description="Halaman Persetujuan Kasbon hanya dapat diakses oleh Administrator atau Finance."
+      >
+        <Suspense fallback={<PageLoadingSpinner />}>
+          <AdminKasbonClient />
+        </Suspense>
+      </RoleGuard>
     </HydrationBoundary>
   );
 }

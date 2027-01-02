@@ -35,7 +35,7 @@ import {
   invalidatePurchasingMutation,
   invalidateWarehouseMutation,
 } from '@/lib/queryKeys';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasAnyRole } from '@/lib/auth';
 
 const RETURN_DETAIL_STALE_TIME = 2 * 60 * 1000;
 
@@ -83,7 +83,8 @@ export function ReturnTransactionModal({
   const [rejectReason, setRejectReason] = useState('');
   const [rejectDate, setRejectDate] = useState(() => getLocalDateString());
   const isAdmin = useIsAdmin();
-  const hasAnyRole = useAuthStore((state) => state.hasAnyRole);
+  const hasRestockRole = useHasAnyRole(['admin', 'finance', 'kepala_cabang', 'kepala_gudang']);
+  const hasWriteoffRole = useHasAnyRole(['admin', 'finance']);
   const queryClient = useQueryClient();
 
   const handleClose = () => {
@@ -229,9 +230,8 @@ export function ReturnTransactionModal({
     ['BELUM_DIPAKAI', 'MENUNGGU_REFUND', 'MENUNGGU_PENGGANTI'].includes(statusKomp) &&
     nominalTerpakai === 0;
   const allocations: any[] = Array.isArray(displayData?.allocations) ? displayData.allocations : [];
-  const canRejectRestock =
-    isAdmin || hasAnyRole(['admin', 'finance', 'kepala_cabang', 'kepala_gudang']);
-  const canRejectWriteoff = isAdmin || hasAnyRole(['admin', 'finance']);
+  const canRejectRestock = isAdmin || hasRestockRole;
+  const canRejectWriteoff = isAdmin || hasWriteoffRole;
   const activeReturnItems: any[] = isPembelianReturn
     ? (displayData?.items || []).filter(
         (item: any) => !item.voided_at && getActiveReturnItemQty(item) > 0,

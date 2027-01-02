@@ -4,7 +4,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { IconPackage } from '@tabler/icons-react';
 import { InventoryItem } from '@/types/inventory';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { INQUIRY_HANDOFF_STORAGE_KEY } from '@/types/inquiry';
 import {
   useInventoryTableState,
@@ -35,8 +35,8 @@ export const InventoryTable = React.memo(function InventoryTable({
 }: InventoryTableProps) {
   const router = useRouter();
   const isAdmin = useIsAdmin();
-  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
-  const canCreateInquiry = isAdmin || hasAnyRole(['kepala_gudang', 'kepala_cabang', 'finance']);
+  const hasInquiryRole = useHasAnyRole(['kepala_gudang', 'kepala_cabang', 'finance']);
+  const canCreateInquiry = isAdmin || hasInquiryRole;
   const state = useInventoryTableState({
     items,
     onUpdate,

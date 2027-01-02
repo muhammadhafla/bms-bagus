@@ -236,6 +236,7 @@ export default function OcrSettingsPage() {
   return (
     <AmbientLayout>
       <RoleGuard
+        mode="page"
         roles={['admin']}
         loadingFallback={<PageLoadingSpinner />}
         fallback={

@@ -467,7 +467,9 @@ export const APP_NAVIGATION_ITEMS: AppNavItem[] = [
     section: 'settings',
     tabGroup: 'member-loyalty',
     keywords: ['member', 'pelanggan', 'customer', 'loyalty', 'poin member'],
-    isAllowedForRole: (p) => p.isAdminUser || p.isKasir,
+    // Backoffice `/members` khusus admin. RLS tabel `members` di Supabase sengaja tetap
+    // mengizinkan admin & kasir agar kasir dapat membuat member baru dari POS.
+    isAllowedForRole: (p) => p.isAdminUser,
   },
   {
     id: 'nav-members-tiers',

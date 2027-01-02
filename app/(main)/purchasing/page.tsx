@@ -64,7 +64,7 @@ import { Button, AmbientLayout, Badge, Banner, Modal, TextInput, PageLoadingSpin
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Portal } from '@/components/ui/Portal';
 import { RoleGuard } from '@/components/role';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasRole } from '@/lib/auth';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { NewItemDialog } from './NewItemDialog';
 import { ItemCart } from './ItemCart';
@@ -257,11 +257,10 @@ function usePembelianPageState() {
     [supplierList, selectedSupplierId],
   );
 
-  const isAdmin = useAuthStore((state) => state.isAdmin);
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const hasAnyRole = useAuthStore((state) => state.hasAnyRole);
+  const isAdmin = useIsAdmin();
+  const isFinance = useHasRole('finance');
   const profile = useAuthStore((state) => state.profile);
-  const canViewHpp = isAdmin() || hasRole('finance');
+  const canViewHpp = isAdmin || isFinance;
 
   const { data: gudangRes } = useQuery({
     queryKey: queryKeys.warehouse.list,
@@ -634,14 +633,24 @@ function usePembelianPageState() {
 
   const canTransferLastPurchase = useMemo(() => {
     if (!lastSavedPurchase?.id) return false;
+    const roles = profile?.roles ?? [];
+    const hasAnyRoleForTransfer = (targetRoles: string[]) => {
+      if (roles.includes('admin')) return true;
+      return targetRoles.some((r) => {
+        if (r === 'kepala_cabang' || r === 'kepala_gudang') {
+          return roles.includes('kepala_cabang') || roles.includes('kepala_gudang');
+        }
+        return roles.includes(r);
+      });
+    };
     return canUserTransferFromWarehouse({
-      isAdmin: isAdmin(),
-      hasAnyRole,
+      isAdmin,
+      hasAnyRole: hasAnyRoleForTransfer,
       userGudangId: profile?.default_gudang_id,
       sourceGudangId: lastSavedPurchase.gudangId || defaultGudang?.id || null,
       activeWarehouseCount: gudangList.length,
     });
-  }, [lastSavedPurchase, isAdmin, hasAnyRole, profile?.default_gudang_id, defaultGudang?.id, gudangList.length]);
+  }, [lastSavedPurchase, isAdmin, profile?.roles, profile?.default_gudang_id, defaultGudang?.id, gudangList.length]);
 
   const executeTransferFromLastPurchase = useCallback(async () => {
     if (!lastSavedPurchase?.id) return;
@@ -844,7 +853,6 @@ function PembelianPageContent() {
   return (
     <ErrorBoundary>
       <AmbientLayout>
-        <RoleGuard roles={['kepala_gudang', 'kepala_cabang', 'finance']}>
           <div className="flex min-h-[calc(100vh-2rem)] flex-col lg:h-[calc(100vh-2rem)]">
             {/* Source Inquiry Banner */}
             {s.sourceInquiry && !s.editId && (
@@ -1100,7 +1108,6 @@ function PembelianPageContent() {
               s.focusInput();
             }}
           />
-        </RoleGuard>
       </AmbientLayout>
     </ErrorBoundary>
   );
@@ -1108,9 +1115,15 @@ function PembelianPageContent() {
 
 export default function PembelianPage() {
   return (
-    <Suspense fallback={<PageLoadingSpinner />}>
-      <PembelianPageContent />
-    </Suspense>
+    <RoleGuard
+      mode="page"
+      roles={['kepala_gudang', 'kepala_cabang', 'finance']}
+      description="Halaman Pembelian Stok hanya dapat diakses oleh Administrator, Kepala Cabang, Kepala Gudang, atau Finance."
+    >
+      <Suspense fallback={<PageLoadingSpinner />}>
+        <PembelianPageContent />
+      </Suspense>
+    </RoleGuard>
   );
 }
 

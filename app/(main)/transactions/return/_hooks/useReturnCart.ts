@@ -16,7 +16,7 @@ import {
 } from '@/lib/api/return';
 import { gudangApi } from '@/lib/api/warehouse';
 import { useSuppliers } from '@/lib/hooks/useSuppliers';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasRole } from '@/lib/auth';
 import { queryKeys } from '@/lib/queryKeys';
 import { getLocalDateString } from '@/lib/utils';
 import { Gudang } from '@/types/warehouse';
@@ -189,9 +189,9 @@ export function buildAggregatedReturnItems(
 
 export function useReturnCart() {
   const profileDefaultGudangId = useAuthStore((state) => state.profile?.default_gudang_id ?? null);
-  const isAdmin = useAuthStore((state) => state.isAdmin());
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const canSwitchGudang = isAdmin || hasRole('finance');
+  const isAdmin = useIsAdmin();
+  const isFinance = useHasRole('finance');
+  const canSwitchGudang = isAdmin || isFinance;
 
   const { data: suppliers = [] } = useSuppliers();
 

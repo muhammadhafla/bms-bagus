@@ -4,8 +4,7 @@ import { format, subDays } from 'date-fns';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { kasApi } from '@/lib/api';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin } from '@/lib/auth';
 import { Button, FilterButton, AmbientLayout } from '@/components/ui';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import {
@@ -33,10 +32,8 @@ const PullToRefresh = dynamic(() => import('react-simple-pull-to-refresh'), { ss
 
 export default function CashFlowPage() {
   const queryClient = useQueryClient();
-  const { profile, isAdmin: checkIsAdmin } = useAuthStore(
-    useShallow((state) => ({ profile: state.profile, isAdmin: state.isAdmin })),
-  );
-  const isAdmin = checkIsAdmin();
+  const profile = useAuthStore((state) => state.profile);
+  const isAdmin = useIsAdmin();
   const currentUserId = profile?.id;
 
   const { data: gudangRes } = useQuery({

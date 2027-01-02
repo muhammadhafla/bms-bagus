@@ -4,8 +4,7 @@ import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/api/client';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useIsKepalaCabang, useIsKepalaGudang } from '@/lib/auth';
 import { playChime } from '@/lib/utils/audio-feedback';
 import { toast } from 'sonner';
 import { PosAuthorization } from '@/types/pos-auth';
@@ -100,18 +99,14 @@ const DEFAULT_ACTION_STYLE: ActionStyle = {
 export function PosAuthRealtimeListener() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { profile, isAdmin, isKepalaGudang, isKepalaCabang } = useAuthStore(
-    useShallow((state) => ({
-      profile: state.profile,
-      isAdmin: state.isAdmin,
-      isKepalaGudang: state.isKepalaGudang,
-      isKepalaCabang: state.isKepalaCabang,
-    })),
-  );
+  const profile = useAuthStore((state) => state.profile);
+  const isAdmin = useIsAdmin();
+  const isKepalaGudang = useIsKepalaGudang();
+  const isKepalaCabang = useIsKepalaCabang();
 
   useEffect(() => {
     // Hanya pasang listener jika user adalah Admin, Kepala Gudang, atau Kepala Cabang
-    const canAuthorize = Boolean(isAdmin?.() || isKepalaGudang?.() || isKepalaCabang?.());
+    const canAuthorize = Boolean(isAdmin || isKepalaGudang || isKepalaCabang);
     if (!profile || !canAuthorize) return;
 
     const channel = supabase
@@ -132,7 +127,7 @@ export function PosAuthRealtimeListener() {
             const newReq = payload.new as PosAuthorization;
 
             // Jika kepala gudang / kepala cabang (non-admin), verifikasi kesesuaian cabang
-            if (!isAdmin?.() && (isKepalaGudang?.() || isKepalaCabang?.())) {
+            if (!isAdmin && (isKepalaGudang || isKepalaCabang)) {
               if (newReq.gudang_id && newReq.gudang_id !== profile.default_gudang_id) {
                 return; // Bukan untuk cabang user ini
               }

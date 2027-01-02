@@ -12,7 +12,7 @@ import {
 import { InventoryStock } from '@/types/warehouse';
 import { inventoryApi, kategoriApi, complimentaryApi } from '@/lib/api';
 import { warehouseStockApi } from '@/lib/api/warehouse';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasRole } from '@/lib/auth';
 import { useConfirm } from '@/components/ui';
 import type { DraftComplimentaryItem } from '../ComplimentaryItemsEditor';
 
@@ -113,9 +113,10 @@ export function useInventoryTableState({
   const parentRefsPromiseRef = useRef<Promise<ComplimentaryParentRef[]> | null>(null);
 
   const isAdminUser = useIsAdmin();
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const canViewHPP = isAdminUser || hasRole('finance');
-  const canEdit = isAdminUser || hasRole('kepala_cabang');
+  const isFinance = useHasRole('finance');
+  const isKepalaCabang = useHasRole('kepala_cabang');
+  const canViewHPP = isAdminUser || isFinance;
+  const canEdit = isAdminUser || isKepalaCabang;
 
   useEffect(() => {
     const validIds = new Set(items.map((item) => item.id));

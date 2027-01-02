@@ -40,7 +40,7 @@ import { RoleGuard } from '@/components/role';
 import { SharedBarcodeSearch } from '@/components/inventory/SharedBarcodeSearch';
 import { InquiryComparisonMatrix } from '@/components/purchasing/InquiryComparisonMatrix';
 import { NewItemDialog } from '@/app/(main)/purchasing/NewItemDialog';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { useSuppliers } from '@/lib/hooks/useSuppliers';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 import { usePembelianStore } from '@/lib/store';
@@ -96,7 +96,7 @@ function InquiryDetailContent() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const isAdmin = useIsAdmin();
-  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const canConvertInquiry = useHasAnyRole(['admin', 'finance', 'kepala_gudang', 'kepala_cabang']);
   const canDeleteHeader = isAdmin;
   const { submitting, runWithLock } = useSubmitLock();
 
@@ -697,7 +697,7 @@ function InquiryDetailContent() {
   };
 
   const canConvertNow =
-    isEditableHeader && activeConvertibleItems.length > 0 && hasAnyRole(['admin', 'finance', 'kepala_gudang', 'kepala_cabang']);
+    isEditableHeader && activeConvertibleItems.length > 0 && canConvertInquiry;
 
   return (
     <AmbientLayout>
@@ -1340,7 +1340,11 @@ function InquiryDetailContent() {
 
 export default function InquiryDetailPage() {
   return (
-    <RoleGuard roles={['kepala_gudang', 'kepala_cabang', 'finance']}>
+    <RoleGuard
+      mode="page"
+      roles={['kepala_gudang', 'kepala_cabang', 'finance']}
+      description="Halaman detail Inquiry Supplier hanya dapat diakses oleh Administrator, Kepala Cabang, Kepala Gudang, atau Finance."
+    >
       <Suspense fallback={<PageLoadingSpinner message="Memuat detail inquiry..." />}>
         <InquiryDetailContent />
       </Suspense>

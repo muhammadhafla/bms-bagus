@@ -22,8 +22,7 @@ import {
   getSuggestedCommands,
   RolePermissions,
 } from './commandItems';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasRole, useHasAnyRole } from '@/lib/auth';
 import { useDarkMode } from '@/components/DarkModeProvider';
 import { useSidebarContext } from '@/components/layout/SidebarProvider';
 import { inventoryApi } from '@/lib/api';
@@ -57,14 +56,12 @@ export function CommandPalette() {
 function CommandPaletteDialog() {
   const router = useRouter();
   const close = useCommandPaletteStore((state) => state.close);
-  const { user, hasRole, hasAnyRole } = useAuthStore(
-    useShallow((state) => ({
-      user: state.user,
-      hasRole: state.hasRole,
-      hasAnyRole: state.hasAnyRole,
-    })),
-  );
+  const user = useAuthStore((state) => state.user);
   const isAdminUser = useIsAdmin();
+  const isFinanceRole = useHasRole('finance');
+  const isWarehouseRole = useHasAnyRole(['kepala_cabang', 'staff_gudang', 'admin']);
+  const isKepalaCabangRole = useHasRole('kepala_cabang');
+  const isKasirRole = useHasRole('kasir');
   const { theme, toggleTheme } = useDarkMode();
   const { setAutoHideEnabled } = useSidebarContext();
 
@@ -94,10 +91,10 @@ function CommandPaletteDialog() {
 
   // Permissions context
   const rolePermissions: RolePermissions = useMemo(() => {
-    const isFinance = hasRole('finance') || isAdminUser;
-    const isWarehouse = hasAnyRole(['kepala_cabang', 'staff_gudang', 'admin']);
-    const isKepalaGudang = hasRole('kepala_cabang') || isAdminUser;
-    const isKasir = hasRole('kasir') || isAdminUser;
+    const isFinance = isFinanceRole || isAdminUser;
+    const isWarehouse = isWarehouseRole;
+    const isKepalaGudang = isKepalaCabangRole || isAdminUser;
+    const isKasir = isKasirRole || isAdminUser;
 
     return {
       isAdminUser,
@@ -106,7 +103,7 @@ function CommandPaletteDialog() {
       isKepalaGudang,
       isKasir,
     };
-  }, [hasRole, hasAnyRole, isAdminUser]);
+  }, [isFinanceRole, isWarehouseRole, isKepalaCabangRole, isKasirRole, isAdminUser]);
 
   // Allowed commands based on active user role
   const availableCommands = useMemo(() => {

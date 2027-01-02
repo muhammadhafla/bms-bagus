@@ -8,8 +8,21 @@ import { toast } from 'sonner';
 import { queryKeys } from '@/lib/queryKeys';
 
 import { Button, DataTable, Modal, TextInput, SelectInput, Badge, type Column } from '@/components/ui';
+import { RoleGuard } from '@/components/role';
 
 export default function LokasiKerjaAdminPage() {
+  return (
+    <RoleGuard
+      mode="page"
+      roles={['admin']}
+      description="Halaman Lokasi Outlet hanya dapat diakses oleh Administrator."
+    >
+      <LokasiKerjaAdminContent />
+    </RoleGuard>
+  );
+}
+
+function LokasiKerjaAdminContent() {
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);

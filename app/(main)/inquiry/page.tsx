@@ -42,7 +42,7 @@ import {
 import { InquiryListSkeleton } from '@/components/purchasing/InquiryListSkeleton';
 import { RoleGuard } from '@/components/role';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { useSuppliers } from '@/lib/hooks/useSuppliers';
 import { inventoryApi } from '@/lib/api/inventory';
 import { gudangApi } from '@/lib/api/warehouse';
@@ -119,9 +119,9 @@ function InquiryListContent() {
   const searchParams = useSearchParams();
 
   const isAdmin = useIsAdmin();
-  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const isFinance = useHasAnyRole(['finance']);
   const userGudangId = useAuthStore((s) => s.profile?.default_gudang_id ?? null);
-  const isAdminOrFinance = isAdmin || hasAnyRole(['finance']);
+  const isAdminOrFinance = isAdmin || isFinance;
 
   const [page, setPage] = useState<number>(() => parseInitialPage(searchParams.get('page')));
   const [search, setSearch] = useState<string>(() => searchParams.get('q') || '');
@@ -996,7 +996,11 @@ function InquiryListContent() {
 
 export default function InquiryListPage() {
   return (
-    <RoleGuard roles={['kepala_gudang', 'kepala_cabang', 'finance']}>
+    <RoleGuard
+      mode="page"
+      roles={['kepala_gudang', 'kepala_cabang', 'finance']}
+      description="Halaman Inquiry Supplier hanya dapat diakses oleh Administrator, Kepala Cabang, Kepala Gudang, atau Finance."
+    >
       <Suspense fallback={<PageLoadingSpinner message="Memuat Inquiry Supplier..." />}>
         <InquiryListContent />
       </Suspense>

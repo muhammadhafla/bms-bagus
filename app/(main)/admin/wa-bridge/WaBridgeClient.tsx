@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useWaBridge } from '@/lib/hooks/useWaBridge';
-import { useAuthStore } from '@/lib/auth';
+import { RoleGuard } from '@/components/role';
 import { BridgeStatusHeader } from '@/components/admin/wa-bridge/BridgeStatusHeader';
 import { QrScanCard } from '@/components/admin/wa-bridge/QrScanCard';
 import { QueueStatsCard } from '@/components/admin/wa-bridge/QueueStatsCard';
@@ -17,13 +17,22 @@ import {
   IconReceipt,
   IconSparkles,
   IconCalendarEvent,
-  IconShieldLock,
 } from '@tabler/icons-react';
 
 export default function WaBridgeClient() {
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const isAdmin = hasRole('admin');
+  return (
+    <RoleGuard
+      mode="page"
+      roles={['admin']}
+      title="Akses Dibatasi"
+      description="Halaman Manajemen Sesi WhatsApp Bridge hanya dapat diakses oleh Administrator dan Owner."
+    >
+      <WaBridgeContent />
+    </RoleGuard>
+  );
+}
 
+function WaBridgeContent() {
   const {
     status,
     settings,
@@ -49,23 +58,6 @@ export default function WaBridgeClient() {
   const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<'history' | 'promo' | 'inactivity'>('history');
   const [isTestModalOpen, setIsTestModalOpen] = useState(false);
-
-  // Guard for non-admin
-  if (!isAdmin) {
-    return (
-      <div className="flex h-96 flex-col items-center justify-center p-6 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 mb-4">
-          <IconShieldLock className="h-8 w-8" />
-        </div>
-        <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">
-          Akses Dibatasi
-        </h2>
-        <p className="mt-2 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
-          Halaman Manajemen Sesi WhatsApp Bridge hanya dapat diakses oleh Administrator dan Owner.
-        </p>
-      </div>
-    );
-  }
 
   const handlePromptReset = () => {
     void confirm({

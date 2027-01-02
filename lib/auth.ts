@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { User } from '@supabase/supabase-js';
+import { isDefinitiveSessionError } from '@/lib/api/retry';
 import { safeQuery } from '@/lib/api/utils';
 import { supabase } from './supabase';
 
@@ -23,6 +24,7 @@ interface AuthState {
   profile: Profile | null;
   loading: boolean;
   profileLoading: boolean;
+  profileError: boolean;
   initialized: boolean;
   isRefreshing: boolean;
   sessionExpiryTime: number | null;
@@ -44,6 +46,7 @@ interface AuthState {
   setSessionExpiry: (expiryTimestamp: number) => void;
   refreshSession: () => Promise<boolean>;
   checkAndRefreshSession: () => Promise<boolean>;
+  reloadProfile: () => Promise<boolean>;
   initialize: () => Promise<void>;
   cleanup: () => void;
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
@@ -89,7 +92,7 @@ async function loadProfileForUser(
 ): Promise<void> {
   const fetchId = ++profileFetchSeq;
   if (!get().profile) {
-    set({ profileLoading: true });
+    set({ profileLoading: true, profileError: false });
   }
 
   try {
@@ -108,15 +111,21 @@ async function loadProfileForUser(
 
     if (fetchId === profileFetchSeq && get().user?.id === userId) {
       if (profile) {
-        set({ profile, profileLoading: false });
+        set({ profile, profileLoading: false, profileError: false });
+      } else if (get().profile) {
+        // Pertahankan profil aktif bila fetch ulang (mis. TOKEN_REFRESHED) gagal sementara
+        set({ profileLoading: false, profileError: false });
       } else {
-        set({ profileLoading: false });
+        set({ profileLoading: false, profileError: true });
       }
     }
   } catch (err) {
     console.error('[loadProfileForUser] Error:', err);
     if (fetchId === profileFetchSeq) {
-      set({ profileLoading: false });
+      set({
+        profileLoading: false,
+        profileError: !get().profile,
+      });
     }
   }
 }
@@ -161,6 +170,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   profile: null,
   loading: false,
   profileLoading: false,
+  profileError: false,
   initialized: false,
   isRefreshing: false,
   sessionExpiryTime: null,
@@ -295,18 +305,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               const currentProfile = get().profile;
               const isSameUser = currentUser?.id === currentData.session.user.id;
               if (!isSameUser || !currentProfile) {
-                set({ profileLoading: true });
+                set({ profileLoading: true, profileError: false });
                 const fetchId = ++profileFetchSeq;
                 const profile = await fetchProfile(currentData.session.user.id);
+                const nextProfile =
+                  fetchId === profileFetchSeq
+                    ? (profile ?? (isSameUser ? currentProfile : null))
+                    : get().profile;
                 set({
                   user: currentData.session.user,
-                  profile:
-                    fetchId === profileFetchSeq
-                      ? (profile ?? (isSameUser ? currentProfile : null))
-                      : get().profile,
+                  profile: nextProfile,
                   isRefreshing: false,
                   initialized: true,
                   profileLoading: false,
+                  profileError: !nextProfile,
                 });
               } else {
                 set({
@@ -314,6 +326,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                   isRefreshing: false,
                   initialized: true,
                   profileLoading: false,
+                  profileError: false,
                 });
               }
               get().setSessionExpiry(currentData.session.expires_at * 1000);
@@ -326,13 +339,34 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
           if (error || !data.session) {
             console.error('Session refresh failed:', error);
-            // Jangan langsung menghapus user jika browser offline
             const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
             if (isOffline) {
               set({ isRefreshing: false });
               return false;
             }
-            set({ user: null, profile: null, isRefreshing: false, initialized: true });
+
+            let shouldClearSession = isDefinitiveSessionError(error);
+            if (!error && !data.session) {
+              // Bila SDK mengembalikan null tanpa error, verifikasi ulang lewat getSession()
+              const { data: verifyData, error: verifyError } = await supabase.auth.getSession();
+              shouldClearSession =
+                !verifyError && !verifyData?.session;
+            }
+
+            if (!shouldClearSession) {
+              // Error transient (jaringan baru bangun/timeout/5xx) — pertahankan sesi aktif
+              set({ isRefreshing: false });
+              return false;
+            }
+
+            set({
+              user: null,
+              profile: null,
+              profileError: false,
+              isRefreshing: false,
+              initialized: true,
+              profileLoading: false,
+            });
             return false;
           }
 
@@ -340,18 +374,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           const isSameUser = get().user?.id === data.session.user.id;
           const existingProfile = isSameUser ? get().profile : null;
           if (!existingProfile) {
-            set({ profileLoading: true });
+            set({ profileLoading: true, profileError: false });
           }
           const fetchId = ++profileFetchSeq;
           const profile = await fetchProfile(data.session.user.id);
 
           if (fetchId === profileFetchSeq) {
+            const nextProfile = profile ?? existingProfile;
             set({
               user: data.session.user,
-              profile: profile ?? existingProfile,
+              profile: nextProfile,
               isRefreshing: false,
               initialized: true,
               profileLoading: false,
+              profileError: !nextProfile,
             });
           } else {
             set({
@@ -370,11 +406,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } catch (error) {
           console.error('Session refresh exception:', error);
           const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-          if (isOffline) {
+          if (isOffline || !isDefinitiveSessionError(error)) {
             set({ isRefreshing: false });
             return false;
           }
-          set({ user: null, profile: null, isRefreshing: false, initialized: true });
+          set({
+            user: null,
+            profile: null,
+            profileError: false,
+            isRefreshing: false,
+            initialized: true,
+            profileLoading: false,
+          });
           return false;
         }
       });
@@ -445,6 +488,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  reloadProfile: async () => {
+    const currentUser = get().user;
+    if (!currentUser) {
+      return false;
+    }
+    await loadProfileForUser(currentUser.id, set, get, { allowRetry: true });
+    return Boolean(get().profile);
+  },
+
   cleanup: () => {
     const { authSubscription, sessionWarningTimerId, initTimeoutId } = get();
     profileFetchSeq++;
@@ -457,6 +509,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       authSubscription: null,
       initialized: false,
       profileLoading: false,
+      profileError: false,
       sessionWarningTimerId: null,
       initTimeoutId: null,
       isRefreshing: false,
@@ -504,6 +557,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             set({
               user: null,
               profile: null,
+              profileError: false,
               initialized: true,
               isRefreshing: false,
               profileLoading: false,
@@ -514,7 +568,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             if (!session) {
               lastUserId = null;
               profileFetchSeq++;
-              set({ user: null, profile: null, profileLoading: false });
+              set({ user: null, profile: null, profileError: false, profileLoading: false });
               return;
             }
             // Token refreshed, update user
@@ -540,6 +594,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 initialized: true,
                 isRefreshing: false,
                 profileLoading: !existingProfile,
+                profileError: false,
               });
               // Set session expiry tracking
               if (session.expires_at) {
@@ -553,6 +608,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               set({
                 user: null,
                 profile: null,
+                profileError: false,
                 initialized: true,
                 isRefreshing: false,
                 profileLoading: false,
@@ -602,10 +658,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ authSubscription: subscription });
 
       // Safety timeout: if initialization hasn't completed within 10 seconds, force ready state
+      // tanpa menghapus user/profile yang sudah sempat tersedia.
       const timerId = setTimeout(() => {
         if (!get().initialized) {
           console.warn('Auth initialization timeout - forcing initialized');
-          set({ initialized: true, user: null, profile: null, profileLoading: false });
+          set({ initialized: true, profileLoading: false });
         }
       }, 10000);
       set({ initTimeoutId: timerId });
@@ -682,6 +739,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       profile: null,
       loading: false,
       profileLoading: false,
+      profileError: false,
       initialized: true,
       authSubscription: null,
       isRefreshing: false,
@@ -753,6 +811,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 }));
+
+// Standar resmi hook RBAC reaktif berbasis nilai primitif `boolean`.
+// Jangan mengambil referensi fungsi mentah seperti `useAuthStore((s) => s.hasRole)` tanpa `profile`.
 
 // Custom hook to check if current user is an admin
 export const useIsAdmin = () => {

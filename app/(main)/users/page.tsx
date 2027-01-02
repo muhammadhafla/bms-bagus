@@ -2,10 +2,9 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore } from '@/lib/auth';
 import { invalidateOnboardingStatus } from '@/lib/queryKeys';
 import { supabase } from '@/lib/supabase';
+import { RoleGuard } from '@/components/role';
 import {
   IconUsers,
   IconUserPlus,
@@ -20,7 +19,6 @@ import {
   AmbientLayout,
   ModernPagination,
   FilterButton,
-  PageLoadingSpinner,
   Spinner,
   RowChevronHint,
   INTERACTIVE_ROW_CLASSES,
@@ -29,7 +27,6 @@ import {
   getInteractiveRowKeyDown,
   shouldIgnoreRowActivation,
 } from '@/components/ui';
-import { useRouter } from 'next/navigation';
 import CreateUserModal from './CreateUserModal';
 import EditUserModal from './EditUserModal';
 import { formatDateWIB, sanitizeSearchQuery } from '@/lib/utils';
@@ -61,6 +58,20 @@ const ROLE_DISPLAY_MAP: Record<string, { label: string; bg: string; text: string
 };
 
 export default function UsersPage() {
+  return (
+    <AmbientLayout>
+      <RoleGuard
+        mode="page"
+        roles={['admin']}
+        description="Halaman Manajemen Pengguna hanya dapat diakses oleh Administrator."
+      >
+        <UsersContent />
+      </RoleGuard>
+    </AmbientLayout>
+  );
+}
+
+function UsersContent() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -86,15 +97,6 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const LIMIT = 10;
-  const { isAdmin, initialized, user, profile } = useAuthStore(
-    useShallow((state) => ({
-      isAdmin: state.isAdmin,
-      initialized: state.initialized,
-      user: state.user,
-      profile: state.profile,
-    })),
-  );
-  const router = useRouter();
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -103,13 +105,6 @@ export default function UsersPage() {
     }, 300);
     return () => clearTimeout(timer);
   }, [search]);
-
-  useEffect(() => {
-    const isAuthFullyLoaded = initialized && (!user || profile !== null);
-    if (isAuthFullyLoaded && !isAdmin()) {
-      router.push('/');
-    }
-  }, [initialized, isAdmin, router, user, profile]);
 
   const buildUsersQuery = useCallback(
     (targetPage: number, searchTerm: string, targetRole: string) => {
@@ -155,7 +150,6 @@ export default function UsersPage() {
   }, [buildUsersQuery, page, debouncedSearch, roleFilter]);
 
   useEffect(() => {
-    if (!initialized || !isAdmin()) return;
     let active = true;
     buildUsersQuery(page, debouncedSearch, roleFilter).then(({ data, count, error }) => {
       if (!active) return;
@@ -170,7 +164,7 @@ export default function UsersPage() {
     return () => {
       active = false;
     };
-  }, [buildUsersQuery, page, debouncedSearch, roleFilter, initialized, isAdmin, profile]);
+  }, [buildUsersQuery, page, debouncedSearch, roleFilter]);
 
   const userFilterKey = `${debouncedSearch}|${roleFilter}`;
   const [prevUserFilterKey, setPrevUserFilterKey] = useState(userFilterKey);
@@ -179,20 +173,12 @@ export default function UsersPage() {
     setPage(1);
   }
 
-  if (!initialized) {
-    return <PageLoadingSpinner />;
-  }
-
-  if (!isAdmin()) {
-    return null;
-  }
-
   const totalPages = Math.ceil(totalCount / LIMIT) || 1;
   const pagedUsers = users;
   const filteredUsers = users;
 
   return (
-    <AmbientLayout>
+    <>
       <PullToRefresh
         onRefresh={fetchUsers}
         pullingContent={
@@ -567,6 +553,6 @@ export default function UsersPage() {
         initialRoles={editUserModal.userRoles}
         initialDefaultGudangId={editUserModal.defaultGudangId}
       />
-    </AmbientLayout>
+    </>
   );
 }

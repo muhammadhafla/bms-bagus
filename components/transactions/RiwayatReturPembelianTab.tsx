@@ -19,7 +19,7 @@ import {
   shouldIgnoreRowActivation,
 } from '@/components/ui';
 import { ReturnTransactionModal } from '@/components/dashboard/ReturnTransactionModal';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { useRowPrefetch } from '@/hooks/useRowPrefetch';
 import { queryKeys } from '@/lib/queryKeys';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
@@ -79,9 +79,8 @@ export function RiwayatReturPembelianTab({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   const isAdminUser = useIsAdmin();
-  const hasAnyRole = useAuthStore((state) => state.hasAnyRole);
-  const canAccess =
-    isAdminUser || hasAnyRole(['admin', 'finance', 'kepala_cabang', 'kepala_gudang']);
+  const hasAllowedRole = useHasAnyRole(['admin', 'finance', 'kepala_cabang', 'kepala_gudang']);
+  const canAccess = isAdminUser || hasAllowedRole;
   const queryClient = useQueryClient();
 
   const prefetchReturn = useCallback(

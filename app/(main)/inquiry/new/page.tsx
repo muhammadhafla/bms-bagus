@@ -36,7 +36,7 @@ import { PurchaseHistoryModal } from '@/components/inventory/PurchaseHistoryModa
 import { InquirySupplierPicker } from '@/components/purchasing/InquirySupplierPicker';
 import { InquiryBulkActionBar } from '@/components/purchasing/InquiryBulkActionBar';
 import { QtyDraftInput } from '@/components/purchasing/QtyDraftInput';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { useSuppliers } from '@/lib/hooks/useSuppliers';
 import { useSubmitLock } from '@/hooks/useSubmitLock';
 import { supabase } from '@/lib/api/client';
@@ -94,9 +94,9 @@ function InquiryNewContent() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const isAdmin = useIsAdmin();
-  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const isFinance = useHasAnyRole(['finance']);
   const userGudangId = useAuthStore((s) => s.profile?.default_gudang_id ?? null);
-  const isAdminOrFinance = isAdmin || hasAnyRole(['finance']);
+  const isAdminOrFinance = isAdmin || isFinance;
 
   const { data: suppliers = [] } = useSuppliers({ activeOnly: true });
   const { data: gudangRes } = useQuery({
@@ -1441,7 +1441,11 @@ function InquiryNewContent() {
 
 export default function InquiryNewPage() {
   return (
-    <RoleGuard roles={['kepala_gudang', 'kepala_cabang', 'finance']}>
+    <RoleGuard
+      mode="page"
+      roles={['kepala_gudang', 'kepala_cabang', 'finance']}
+      description="Halaman pembuatan Inquiry Supplier hanya dapat diakses oleh Administrator, Kepala Cabang, Kepala Gudang, atau Finance."
+    >
       <Suspense fallback={<PageLoadingSpinner message="Menyiapkan workspace inquiry..." />}>
         <InquiryNewContent />
       </Suspense>

@@ -11,7 +11,7 @@ import {
   IconMapPin,
 } from '@tabler/icons-react';
 import { Button, Badge, ModernPagination } from '@/components/ui';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useIsAdmin, useHasAnyRole } from '@/lib/auth';
 import { WarehouseItemStock, Gudang } from '@/types/warehouse';
 
 interface StockDataSectionProps {
@@ -52,8 +52,8 @@ export function StockDataSection({
   onNavigateCatalog,
 }: StockDataSectionProps) {
   const isAdmin = useIsAdmin();
-  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
-  const canCreateInquiry = isAdmin || hasAnyRole(['kepala_gudang', 'kepala_cabang', 'finance']);
+  const hasInquiryRole = useHasAnyRole(['kepala_gudang', 'kepala_cabang', 'finance']);
+  const canCreateInquiry = isAdmin || hasInquiryRole;
   const buildInquiryHref = (inventoryId: string) => {
     const qs = new URLSearchParams({ addItemIds: inventoryId });
     if (activeGudangId) qs.set('gudangId', activeGudangId);

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useQuery } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
-import { useAuthStore, useIsAdmin } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasRole, useHasAnyRole } from '@/lib/auth';
 import { posAuthApi } from '@/lib/api/pos-auth';
 import { ConfirmDialog } from '@/components/ui';
 import { useDarkMode } from '@/components/DarkModeProvider';
@@ -122,22 +122,23 @@ const formatRolesLabel = (roles?: string[]) => {
 };
 
 export function Sidebar() {
-  const { user, profile, initialized, signOut, hasRole, hasAnyRole } = useAuthStore(
+  const { user, profile, initialized, signOut } = useAuthStore(
     useShallow((state) => ({
       user: state.user,
       profile: state.profile,
       initialized: state.initialized,
       signOut: state.signOut,
-      hasRole: state.hasRole,
-      hasAnyRole: state.hasAnyRole,
     })),
   );
   const isAdminUser = useIsAdmin();
-  const isFinanceUser = hasRole('finance') || isAdminUser;
-  const isWarehouseUser = hasAnyRole(['kepala_cabang', 'staff_gudang', 'admin']);
-  const isKepalaCabang = hasRole('kepala_cabang') || isAdminUser;
+  const isFinanceRole = useHasRole('finance');
+  const isWarehouseUser = useHasAnyRole(['kepala_cabang', 'staff_gudang', 'admin']);
+  const isKepalaCabangRole = useHasRole('kepala_cabang');
+  const isKasirRole = useHasRole('kasir');
+  const isFinanceUser = isFinanceRole || isAdminUser;
+  const isKepalaCabang = isKepalaCabangRole || isAdminUser;
   const isKepalaGudang = isKepalaCabang;
-  const isKasir = hasRole('kasir') || isAdminUser;
+  const isKasir = isKasirRole || isAdminUser;
 
   const perms: RolePermissions = useMemo(
     () => ({

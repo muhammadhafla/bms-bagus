@@ -9,7 +9,7 @@ import { inventoryApi } from '@/lib/api';
 import type { PreviousPurchasePriceSummary } from '@/lib/api/inventory';
 import { useBulkPrintStore } from '@/lib/store';
 import { useTransferStore } from '@/lib/store/useTransferStore';
-import { useAuthStore } from '@/lib/auth';
+import { useAuthStore, useIsAdmin, useHasRole } from '@/lib/auth';
 import type { Gudang, TransferStok } from '@/types/warehouse';
 import { formatCurrency, formatDateWIB, formatDateTimeWIB } from '@/lib/utils';
 import { queryKeys } from '@/lib/queryKeys';
@@ -191,9 +191,8 @@ export function RiwayatPembelianTab({
 
   const router = useRouter();
   const queryClient = useQueryClient();
-  const isAdmin = useAuthStore((s) => s.isAdmin);
-  const hasRole = useAuthStore((s) => s.hasRole);
-  const hasAnyRole = useAuthStore((s) => s.hasAnyRole);
+  const isAdmin = useIsAdmin();
+  const isFinance = useHasRole('finance');
   const profile = useAuthStore((s) => s.profile);
   const resetBulkPrint = useBulkPrintStore((state) => state.reset);
   const addBulkPrintItem = useBulkPrintStore((state) => state.addItem);
@@ -270,14 +269,24 @@ export function RiwayatPembelianTab({
 
   const canTransferSelected = useMemo(() => {
     if (!detail || !detail.items || detail.items.length === 0) return false;
+    const roles = profile?.roles ?? [];
+    const hasAnyRoleForTransfer = (targetRoles: string[]) => {
+      if (roles.includes('admin')) return true;
+      return targetRoles.some((r) => {
+        if (r === 'kepala_cabang' || r === 'kepala_gudang') {
+          return roles.includes('kepala_cabang') || roles.includes('kepala_gudang');
+        }
+        return roles.includes(r);
+      });
+    };
     return canUserTransferFromWarehouse({
-      isAdmin: isAdmin(),
-      hasAnyRole,
+      isAdmin,
+      hasAnyRole: hasAnyRoleForTransfer,
       userGudangId: profile?.default_gudang_id,
       sourceGudangId: detail.gudang_id || defaultGudang?.id || null,
       activeWarehouseCount: gudangList.length,
     });
-  }, [detail, isAdmin, hasAnyRole, profile?.default_gudang_id, defaultGudang?.id, gudangList.length]);
+  }, [detail, isAdmin, profile?.roles, profile?.default_gudang_id, defaultGudang?.id, gudangList.length]);
 
   const detailItems = detail?.items;
   const uniqueInventoryIds = useMemo(() => {
@@ -428,7 +437,7 @@ export function RiwayatPembelianTab({
           existingTransfers: linkedTransfers,
           fallbackGudangId: defaultGudang?.id || '',
           forceFullFallback,
-          includeSupplierInLabel: isAdmin() || hasRole('finance'),
+          includeSupplierInLabel: isAdmin || isFinance,
         });
 
         if (prefill.items.length === 0) {
@@ -462,7 +471,7 @@ export function RiwayatPembelianTab({
         setPreparingTransfer(false);
       }
     },
-    [detail, linkedTransfers, defaultGudang?.id, isAdmin, hasRole, router, handleCloseSlideOver],
+    [detail, linkedTransfers, defaultGudang?.id, isAdmin, isFinance, router, handleCloseSlideOver],
   );
 
   const handleClickTransfer = useCallback(() => {
